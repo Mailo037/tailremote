@@ -41,13 +41,15 @@ static void drawControl(int id) {
         drawToggleSwitch(0.0f, 0.0f, float(bw), float(bh), toggleAnim, hot, enabled);
     } else if (id == DirPortPill) {
         auto text = controls[DirPortPill].text;
-        auto *tf = fmtMono ? fmtMono.Get() : fmtSmall.Get();
+        auto *tf = fmtSmall.Get();
         float tw = measureTextWidth(text, tf);
         float pillW = std::min(float(bw), tw + pxf(14.0f));
         float pillH = float(bh) - pxf(1.0f);
-        COLORREF fill = pressed ? segSelected : hot ? btnHover : tint;
-        fillRoundRect(0.0f, pxf(0.5f), pillW, pillH, pxf(6.0f), fill, line, highContrast ? 1.0f : 0.0f,
-                      highContrast ? 1.0f : 0.0f);
+        // Quiet text next to the title; the button surface only appears on hover.
+        if (hot || pressed || highContrast) {
+            fillRoundRect(0.0f, pxf(0.5f), pillW, pillH, pxf(6.0f), pressed ? segSelected : tint, line,
+                          highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
+        }
         drawText(text, tf, 0.0f, 0.0f, pillW, float(bh), hot ? ink : muted, DWRITE_TEXT_ALIGNMENT_CENTER);
     } else if (id == DirAddrCombo) {
         COLORREF fill = !enabled ? bg : pressed ? segSelected : hot ? btnHover : tint;
@@ -531,6 +533,8 @@ void paint() {
         if (shareTab == ShareTab::Tailscale) {
             drawLaptopTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), false,
                            model.deviceType == "desktop");
+        } else {
+            drawNetworkTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), model.directEnabled);
         }
 
         // My Devices grouped card (flat Variant C surface, 16px radius, no shadow or outline)

@@ -99,7 +99,7 @@ float desiredCardHeight() {
         return (isTailscaleHttpsRequired() || isTailscaleUnexpectedError()) ? 114.0f : 72.0f;
     }
     if (model.directEnabled)
-        return model.directError.empty() ? 182.0f : 224.0f;
+        return model.directError.empty() ? 176.0f : 218.0f;
     return model.directError.empty() ? 72.0f : 114.0f;
 }
 
@@ -224,15 +224,16 @@ void layout() {
         putScrollable(TsCopyAiBtn, 36, cardTop + 68, tsAiW, 32);
     }
 
-    // Direct Network inline card controls (top-right toggle pinned at cardTop + 22)
-    float dirTitleW = std::min(float(width - 190), measureTextWidth(controls[DirectTitle].text, fmtHost.Get()) /
+    // Direct Network card: same icon tile, text column, and 88dip QR as the Tailscale card.
+    // Address row aligns with the QR top edge, action row with its bottom edge.
+    float dirTitleW = std::min(float(width - 236), measureTextWidth(controls[DirectTitle].text, fmtHost.Get()) /
                                                        (float(dpi * textScale) / 9600.0f) + 6.0f);
     int dirTitleDip = std::max(40, int(std::ceil(dirTitleW)));
     const int dirErrShift = model.directError.empty() ? 0 : 42;
-    putScrollable(DirectTitle, 36, cardTop + 14, dirTitleDip, 21);
-    putScrollable(DirPortPill, 36 + dirTitleDip + 6, cardTop + 14, 58, 20);
-    putScrollable(DirToggle, width - 36 - 38, cardTop + 22, 38, 22);
-    putScrollable(DirectSubtitle, 36, cardTop + 37, width - 122, 18);
+    putScrollable(DirectTitle, 88, cardTop + 14, dirTitleDip, 21);
+    putScrollable(DirPortPill, 88 + dirTitleDip, cardTop + 15, 54, 20);
+    putScrollable(DirToggle, width - 36 - 38, cardTop + 24, 38, 22);
+    putScrollable(DirectSubtitle, 88, cardTop + 36, width - 172, 18);
     {
         float scaleF = float(dpi * textScale) / 9600.0f;
         int dirAiW = std::clamp(
@@ -240,11 +241,11 @@ void layout() {
             std::max(116, width - 72));
         putScrollable(DirCopyAiBtn, 36, cardTop + 68, dirAiW, 30);
     }
-    putScrollable(DirAddrCombo, 36, cardTop + 88 + dirErrShift, std::min(220, width - 170), 28);
-    putScrollable(NoInterface, 36, cardTop + 92 + dirErrShift, std::min(260, width - 160), 20);
-    putScrollable(DirCopyBtn, 36, cardTop + 127 + dirErrShift, 116, 30);
-    putScrollable(DirResetBtn, 160, cardTop + 127 + dirErrShift, 34, 30);
-    putScrollable(DirQrBtn, width - 36 - 88, cardTop + 78 + dirErrShift, 88, 88);
+    putScrollable(DirAddrCombo, 36, cardTop + 72 + dirErrShift, std::min(220, width - 176), 34);
+    putScrollable(NoInterface, 36, cardTop + 79 + dirErrShift, std::min(260, width - 160), 20);
+    putScrollable(DirCopyBtn, 36, cardTop + 126 + dirErrShift, 116, 34);
+    putScrollable(DirResetBtn, 160, cardTop + 126 + dirErrShift, 34, 34);
+    putScrollable(DirQrBtn, width - 36 - 88, cardTop + 72 + dirErrShift, 88, 88);
 
     layoutDevices();
 

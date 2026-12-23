@@ -168,6 +168,7 @@ ComPtr<ID2D1StrokeStyle> roundStroke();
 void drawBrandIcon(float x, float y, float w, float h);
 void drawLaptopTile(float x, float y, float w, float h, float radius, bool offlineTint = false, bool isDesktop = false,
                     bool active = false);
+void drawNetworkTile(float x, float y, float w, float h, bool enabled);
 void drawLinkIcon(float cx, float cy, COLORREF color);
 void drawCheckIcon(float cx, float cy, COLORREF color);
 void drawArrowUpRight(float cx, float cy, COLORREF color);

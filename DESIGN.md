@@ -57,8 +57,9 @@
 ## Windows Host Window (`windows/panel/`)
 
 - Uses the same surfaces, radii, and text levels as the web viewer.
+- The Tailscale and LAN / VPN cards share one grid: `40px` icon tile, title and subtitle column, `34px` controls, `88px` QR code with `16px` insets.
 - Buttons, device icons, the logo tile, and signal bars stay neutral (`--s2` / `--s3` fills with `--t1` glyphs and text).
-- The accent marks only what is selected or connected right now: the device controlling this PC, the connected status dot, check marks, and switched-on toggle knobs. It is also used for the available-update badge and the keyboard focus ring.
+- The accent marks only what is selected or connected right now: the device controlling this PC, the connected status dot, and check marks. Switched-on toggles use a `--t1` track with a dark knob. It is also used for the available-update badge and the keyboard focus ring.
 
 ## Exceptions & Reasons
 

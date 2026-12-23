@@ -311,6 +311,35 @@ void drawLaptopTile(float x, float y, float w, float h, float radius, bool offli
     theme.drawingTarget()->FillRoundedRectangle(baseRR, strokeBr.Get());
 }
 
+void drawNetworkTile(float x, float y, float w, float h, bool enabled) {
+    fillRoundRect(x, y, w, h, pxf(10.0f), theme.tint, theme.ink, theme.highContrast ? 1.0f : 0.0f,
+                  theme.highContrast ? 1.0f : 0.0f);
+    const COLORREF glyphCol = enabled ? theme.ink : theme.muted;
+    const float cx = x + w * 0.5f, cy = y + h * 0.5f, s = w / 36.0f;
+    auto br = makeBrush(glyphCol);
+    auto fillBr = makeBrush(glyphCol, theme.darkMode ? 0.26f : 0.20f);
+    auto st = roundStroke();
+    const float sw = std::max(1.45f, 1.65f * s);
+    auto *rt = theme.drawingTarget();
+    auto line = [&](float x0, float y0, float x1, float y1) {
+        rt->DrawLine(D2D1::Point2F(cx + x0 * s, cy + y0 * s), D2D1::Point2F(cx + x1 * s, cy + y1 * s), br.Get(), sw,
+                     st.Get());
+    };
+    line(0.0f, -2.6f, 0.0f, 0.3f);
+    line(-5.4f, 0.3f, 5.4f, 0.3f);
+    line(-5.4f, 0.3f, -5.4f, 2.8f);
+    line(5.4f, 0.3f, 5.4f, 2.8f);
+    auto node = [&](float nx, float ny) {
+        auto rr = D2D1::RoundedRect(D2D1::RectF(cx + (nx - 2.5f) * s, cy + (ny - 2.2f) * s, cx + (nx + 2.5f) * s,
+                                                cy + (ny + 2.2f) * s), 1.4f * s, 1.4f * s);
+        rt->FillRoundedRectangle(rr, fillBr.Get());
+        rt->DrawRoundedRectangle(rr, br.Get(), sw, st.Get());
+    };
+    node(0.0f, -4.9f);
+    node(-5.4f, 5.0f);
+    node(5.4f, 5.0f);
+}
+
 void drawLinkIcon(float cx, float cy, COLORREF color) {
     auto br = makeBrush(color);
     auto st = roundStroke();
@@ -449,7 +478,7 @@ void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, boo
     t = std::clamp(t, 0.0f, 1.0f);
     float r = pxf(10.0f);
     COLORREF offBg = theme.darkMode ? RGB(39, 39, 42) : RGB(218, 220, 226);
-    COLORREF onBg = theme.highContrast ? theme.accent : theme.line;
+    COLORREF onBg = theme.highContrast ? theme.accent : hot ? theme.good : theme.ink;
     auto blend = [&](COLORREF a, COLORREF b) -> COLORREF {
         return RGB(int(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t + 0.5f),
                    int(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t + 0.5f),
@@ -464,9 +493,8 @@ void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, boo
     float knobY = y + pad;
     const bool on = t >= 0.5f && enabled;
     COLORREF knobCol = theme.highContrast ? (on ? theme.accentText : theme.ink)
-                       : !on              ? theme.muted
-                       : hot              ? theme.accentHover
-                                          : theme.accent;
+                       : on               ? theme.card
+                                          : theme.muted;
     fillRoundRect(knobX, knobY, knobD, knobD, pxf(6.0f), knobCol, knobCol, 0.0f, 0.0f);
 }
 
