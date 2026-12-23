@@ -54,6 +54,12 @@
   - Both `#panel` and `#revealBar` dynamically anchor to the current toolbar position so popovers never clip off-screen and auto-hide reveals from the docked edge.
 - **Persistence**: Stored in `localStorage` under `tailremote.toolbarPos`.
 
+## Windows Host Window (`windows/panel/`)
+
+- Uses the same surfaces, radii, and text levels as the web viewer.
+- Buttons, device icons, the logo tile, and signal bars stay neutral (`--s2` / `--s3` fills with `--t1` glyphs and text).
+- The accent marks only what is selected or connected right now: the device controlling this PC, the connected status dot, check marks, and switched-on toggle knobs. It is also used for the available-update badge and the keyboard focus ring.
+
 ## Exceptions & Reasons
 
 - **System font stack**: TailRemote ships a ~0.5 MB native host binary across macOS, Windows, and Linux. Embedding font files directly would noticeably inflate the host binary, so the web viewer uses the native platform sans-serif stack (`-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif`) with zero runtime network font fetches.

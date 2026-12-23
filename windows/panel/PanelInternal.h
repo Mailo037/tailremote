@@ -158,8 +158,6 @@ ComPtr<ID2D1SolidColorBrush> makeBrush(COLORREF c, float a = 1.0f);
 void ensureD2D();
 void fillRoundRect(float x, float y, float w, float h, float r, COLORREF fill, COLORREF edge,
                    float edgeAlpha = 1.0f, float stroke = 1.0f);
-void fillGradientButton(float x, float y, float w, float h, float r, COLORREF topCol, COLORREF botCol,
-                        float highlightAlpha = 0.14f);
 void ensureShadows();
 void drawNineSliceShadow(ID2D1Bitmap *bmp, float x, float y, float w, float h, int cornerPx, int blurPx, float yOff);
 void drawText(const std::wstring &text, IDWriteTextFormat *fmt, float x, float y, float w, float h, COLORREF color,
@@ -168,7 +166,8 @@ float measureTextWidth(const std::wstring &text, IDWriteTextFormat *fmt);
 void updateQrFont(HWND popup);
 ComPtr<ID2D1StrokeStyle> roundStroke();
 void drawBrandIcon(float x, float y, float w, float h);
-void drawLaptopTile(float x, float y, float w, float h, float radius, bool connectedTint = false, bool isDesktop = false);
+void drawLaptopTile(float x, float y, float w, float h, float radius, bool offlineTint = false, bool isDesktop = false,
+                    bool active = false);
 void drawLinkIcon(float cx, float cy, COLORREF color);
 void drawCheckIcon(float cx, float cy, COLORREF color);
 void drawArrowUpRight(float cx, float cy, COLORREF color);

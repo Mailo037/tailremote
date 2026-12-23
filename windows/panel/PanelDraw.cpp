@@ -73,7 +73,7 @@ static void drawControl(int id) {
         float gap = pxf(6.0f), arrowW = pxf(10.0f);
         float totalW = tw + gap + arrowW;
         float startX = std::max(pxf(10.0f), (float(bw) - totalW) * 0.5f);
-        COLORREF fg = hot ? theme.accentHover : accent;
+        COLORREF fg = ink;
         drawText(name, fmtSemiBold.Get(), startX, 0.0f, tw + pxf(2.0f), float(bh), fg);
         drawArrowUpRight(startX + tw + gap + arrowW * 0.5f, float(bh) * 0.5f, fg);
     } else if (id == TsCopyAiBtn || id == DirCopyAiBtn) {
@@ -86,12 +86,12 @@ static void drawControl(int id) {
                       highContrast ? 1.0f : 0.0f);
         auto name = controls[id].text;
         float tw = measureTextWidth(name, fmtSemiBold.Get());
-        COLORREF fg = isCopied ? accent : ink;
+        COLORREF fg = ink;
         if (isCopied) {
             float gap = pxf(6.0f), iconW = pxf(10.0f);
             float totalW = iconW + gap + tw;
             float startX = std::max(pxf(10.0f), (float(bw) - totalW) * 0.5f);
-            drawCheckIcon(startX + iconW * 0.5f, float(bh) * 0.5f, fg);
+            drawCheckIcon(startX + iconW * 0.5f, float(bh) * 0.5f, accent);
             drawText(name, fmtSemiBold.Get(), startX + iconW + gap, 0.0f, tw + pxf(2.0f), float(bh), fg);
         } else {
             drawText(name, fmtSemiBold.Get(), pxf(8.0f), 0.0f, float(bw) - pxf(16.0f), float(bh), fg,
@@ -107,7 +107,7 @@ static void drawControl(int id) {
         auto text = controls[StatusLabel].text;
         bool ok = (!model.url.empty() || model.directEnabled) && model.displays > 0;
         bool hasConn = ok && model.connections > 0;
-        COLORREF dotCol = ok ? accent : muted;
+        COLORREF dotCol = hasConn ? accent : ok ? ink : muted;
         COLORREF textCol = hasConn ? ink : muted;
         float dotR = pxf(3.2f);
         auto dotBr = makeBrush(dotCol);
@@ -191,7 +191,8 @@ static void drawControl(int id) {
 
         float iconSize = pxf(34.0f);
         float iconY = (float(bh) - iconSize) * 0.5f;
-        drawLaptopTile(pxf(14.0f), iconY, iconSize, iconSize, pxf(9.0f), isOffline, peer.deviceType == "desktop");
+        drawLaptopTile(pxf(14.0f), iconY, iconSize, iconSize, pxf(9.0f), isOffline, peer.deviceType == "desktop",
+                       isControlling);
         float nameW = std::max(pxf(60.0f), textRight - pxf(72.0f));
         drawText(peer.name, fmtPeer.Get(), pxf(60.0f), pxf(8.0f), nameW, pxf(22.0f), ink);
         if (isCopied) {
@@ -283,22 +284,10 @@ static void drawControl(int id) {
 
         if (hasAction) {
             const bool isConnecting = isOffline ? (wakingPeers.count(fbKey) != 0) : isPeerConnecting(peers[index].dns);
-            const bool secondaryBtn = isViewing || isOffline;
-            COLORREF btnFg = secondaryBtn ? ink : accentText;
-            if (secondaryBtn) {
-                COLORREF pillBg = pressed ? segSelected
-                                : hot     ? btnHover
-                                          : tint;
-                fillRoundRect(btnX, btnY, btnW, btnH, pxf(10.0f), pillBg, line, highContrast ? 1.0f : 0.0f,
-                              highContrast ? 1.0f : 0.0f);
-            } else {
-                COLORREF btnCol = isConnecting ? theme.accentHover
-                                : pressed      ? accent
-                                : hot          ? theme.accentHover
-                                               : accent;
-                fillRoundRect(btnX, btnY, btnW, btnH, pxf(10.0f), btnCol, ink, highContrast ? 1.0f : 0.0f,
-                              highContrast ? 1.0f : 0.0f);
-            }
+            COLORREF btnFg = ink;
+            COLORREF btnBg = (hot || pressed || isConnecting) ? btnHover : tint;
+            fillRoundRect(btnX, btnY, btnW, btnH, pxf(10.0f), btnBg, line, highContrast ? 1.0f : 0.0f,
+                          highContrast ? 1.0f : 0.0f);
             if (isConnecting) {
                 const std::wstring dots = L"\u00B7\u00B7\u00B7";
                 float dotsW = measureTextWidth(dots, fmtSemiBold.Get());
@@ -428,26 +417,17 @@ static void drawControl(int id) {
         } else {
             auto name = controls[id].text;
             bool copied = (id == Copy && tsCopied) || (id == DirCopyBtn && directCopied);
-            COLORREF fg = !enabled ? muted : primary ? (copied ? accent : accentText) : ink;
-            if (primary && enabled) {
-                COLORREF fill = copied  ? segSelected
-                              : pressed ? accent
-                              : hot     ? theme.accentHover
-                                        : accent;
-                fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, ink,
-                              highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
-            } else {
-                COLORREF fill = !enabled ? bg : pressed ? segSelected : hot ? btnHover : tint;
-                fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line,
-                              highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
-            }
+            COLORREF fg = enabled ? ink : muted;
+            COLORREF fill = !enabled ? bg : pressed ? segSelected : (hot || copied) ? btnHover : tint;
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line, highContrast ? 1.0f : 0.0f,
+                          highContrast ? 1.0f : 0.0f);
             if (primary) {
                 float tw = measureTextWidth(name, fmtSemiBold.Get());
                 float iconW = pxf(14.0f), gap = pxf(6.0f);
                 float totalW = iconW + gap + tw;
                 float startX = std::max(pxf(10.0f), (float(bw) - totalW) * 0.5f);
                 if (copied)
-                    drawCheckIcon(startX + iconW * 0.5f, float(bh) * 0.5f, fg);
+                    drawCheckIcon(startX + iconW * 0.5f, float(bh) * 0.5f, accent);
                 else
                     drawLinkIcon(startX + iconW * 0.5f, float(bh) * 0.5f, fg);
                 drawText(name, fmtSemiBold.Get(), startX + iconW + gap, 0.0f, float(bw) - (startX + iconW + gap) - pxf(6.0f),

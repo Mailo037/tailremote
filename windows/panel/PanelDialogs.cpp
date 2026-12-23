@@ -52,10 +52,9 @@ void drawPrimaryPopoverButton(const DRAWITEMSTRUCT &d) {
 
     bool hot = (d.hwndItem == hotButton);
     bool pressed = (d.itemState & ODS_SELECTED) != 0;
-    COLORREF topC = pressed ? RGB(32, 96, 212) : hot ? RGB(48, 120, 242) : RGB(45, 117, 240);
-    COLORREF botC = pressed ? RGB(40, 106, 224) : hot ? RGB(66, 138, 252) : RGB(58, 130, 246);
-    fillGradientButton(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), topC, botC, pressed ? 0.08f : 0.16f);
-    drawText(getText(d.hwndItem), theme.fmtSemiBold.Get(), 0.0f, 0.0f, float(bw), float(bh), theme.accentText,
+    fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), (hot || pressed) ? theme.btnHover : theme.tint, theme.line,
+                  theme.highContrast ? 1.0f : 0.0f, theme.highContrast ? 1.0f : 0.0f);
+    drawText(getText(d.hwndItem), theme.fmtSemiBold.Get(), 0.0f, 0.0f, float(bw), float(bh), theme.ink,
              DWRITE_TEXT_ALIGNMENT_CENTER);
     theme.d2dRT->EndDraw();
 
@@ -268,7 +267,7 @@ void paintVddDialog(HWND w) {
         auto statusStr = dialogs.vddStatusLbl ? getText(dialogs.vddStatusLbl) : L"";
         if (!statusStr.empty()) {
             float statusW = dialogs.vddBusy ? (float(cw) - pxf(40.0f)) : (float(cw) - pxf(230.0f));
-            drawText(statusStr, theme.fmtSmall.Get(), pxf(20.0f), pxf(102.0f), statusW, pxf(24.0f), theme.accent);
+            drawText(statusStr, theme.fmtSmall.Get(), pxf(20.0f), pxf(102.0f), statusW, pxf(24.0f), theme.muted);
         }
 
         theme.d2dRT->EndDraw();
@@ -300,16 +299,15 @@ void drawVddButton(const DRAWITEMSTRUCT &d) {
     bool hot = (d.hwndItem == hotButton);
     bool pressed = (d.itemState & ODS_SELECTED) != 0;
     bool enabled = !(d.itemState & ODS_DISABLED);
-    COLORREF fg = !enabled ? theme.muted : primary ? theme.accentText : theme.ink;
+    COLORREF fg = enabled ? theme.ink : theme.muted;
 
     if (primary && enabled) {
-        COLORREF topC = pressed ? RGB(32, 96, 212) : hot ? RGB(48, 120, 242) : RGB(45, 117, 240);
-        COLORREF botC = pressed ? RGB(40, 106, 224) : hot ? RGB(66, 138, 252) : RGB(58, 130, 246);
-        fillGradientButton(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), topC, botC, pressed ? 0.08f : 0.16f);
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), pressed ? theme.tint : theme.line, theme.ink,
+                      theme.highContrast ? 1.0f : 0.0f, theme.highContrast ? 1.0f : 0.0f);
     } else {
         COLORREF fill = !enabled ? theme.bg : pressed ? theme.tint : hot ? theme.btnHover : theme.bg;
-        COLORREF edge = !enabled ? theme.line : hot ? theme.muted : theme.line;
-        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, theme.line, theme.highContrast ? 1.0f : 0.0f,
+                      theme.highContrast ? 1.0f : 0.0f);
     }
     drawText(getText(d.hwndItem), theme.fmtSemiBold.Get(), 0.0f, 0.0f, float(bw), float(bh), fg,
              DWRITE_TEXT_ALIGNMENT_CENTER);

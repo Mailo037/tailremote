@@ -78,14 +78,6 @@ void fillRoundRect(float x, float y, float w, float h, float r, COLORREF fill, C
     }
 }
 
-void fillGradientButton(float x, float y, float w, float h, float r, COLORREF topCol, COLORREF /*botCol*/,
-                        float /*highlightAlpha*/) {
-    if (w <= 0 || h <= 0)
-        return;
-    fillRoundRect(x, y, w, h, r, topCol, theme.ink, theme.highContrast ? 1.0f : 0.0f,
-                  theme.highContrast ? 1.0f : 0.0f);
-}
-
 namespace {
 ComPtr<ID2D1Bitmap> buildShadowBitmap(int cornerPx, int blurPx, COLORREF color, float opacity) {
     if (!theme.hwndRT || blurPx < 1)
@@ -257,9 +249,9 @@ ComPtr<ID2D1StrokeStyle> roundStroke() {
 }
 
 void drawBrandIcon(float x, float y, float w, float h) {
-    fillRoundRect(x, y, w, h, pxf(6.0f), theme.accent, theme.ink, 0.0f, 0.0f);
+    fillRoundRect(x, y, w, h, pxf(6.0f), theme.highContrast ? theme.accent : theme.line, theme.ink, 0.0f, 0.0f);
     float cx = x + w * 0.5f, cy = y + h * 0.5f;
-    auto br = makeBrush(theme.accentText);
+    auto br = makeBrush(theme.highContrast ? theme.accentText : theme.ink);
     auto st = roundStroke();
     float sw = std::max(1.4f, pxf(1.55f));
     theme.drawingTarget()->DrawRoundedRectangle(
@@ -271,11 +263,12 @@ void drawBrandIcon(float x, float y, float w, float h) {
                           D2D1::Point2F(cx + pxf(3.4f), cy + pxf(5.7f)), br.Get(), sw, st.Get());
 }
 
-void drawLaptopTile(float x, float y, float w, float h, float radius, bool offlineTint, bool isDesktop) {
+void drawLaptopTile(float x, float y, float w, float h, float radius, bool offlineTint, bool isDesktop,
+                    bool active) {
     float tileR = pxf(10.0f);
     (void)radius;
     COLORREF tileFill = theme.tint;
-    COLORREF glyphCol = offlineTint ? theme.muted : theme.accent;
+    COLORREF glyphCol = offlineTint ? theme.muted : active ? theme.accent : theme.ink;
     fillRoundRect(x, y, w, h, tileR, tileFill, theme.ink, theme.highContrast ? 1.0f : 0.0f,
                   theme.highContrast ? 1.0f : 0.0f);
     float cx = x + w * 0.5f, cy = y + h * 0.5f;
@@ -301,7 +294,7 @@ void drawLaptopTile(float x, float y, float w, float h, float radius, bool offli
         return;
     }
 
-    // Screen body (soft translucent accent fill + crisp rounded outline, resting flush on the base)
+    // Screen body (soft translucent glyph fill + crisp rounded outline, resting flush on the base)
     float scrL = cx - 6.8f * s;
     float scrR = cx + 6.8f * s;
     float scrT = cy - 4.9f * s;
@@ -358,10 +351,15 @@ void drawArrowUpRight(float cx, float cy, COLORREF color) {
 void drawCheckbox(float x, float y, float size, bool checked, bool hot, bool enabled) {
     float r = pxf(6.0f);
     if (checked) {
-        COLORREF boxFill = !enabled ? theme.muted : (hot ? theme.accentHover : theme.accent);
+        // Neutral box, accent only on the check mark (same as selected rows in the web viewer).
+        COLORREF boxFill = !theme.highContrast ? theme.line : !enabled ? theme.muted : theme.accent;
+        COLORREF checkCol = theme.highContrast ? theme.accentText
+                            : !enabled         ? theme.muted
+                            : hot              ? theme.accentHover
+                                               : theme.accent;
         fillRoundRect(x, y, size, size, r, boxFill, theme.ink, theme.highContrast ? 1.0f : 0.0f,
                       theme.highContrast ? 1.0f : 0.0f);
-        auto br = makeBrush(theme.accentText);
+        auto br = makeBrush(checkCol);
         auto st = roundStroke();
         float sw = std::max(1.5f, pxf(1.7f));
         theme.drawingTarget()->DrawLine(D2D1::Point2F(x + size * 0.24f, y + size * 0.52f),
@@ -370,7 +368,7 @@ void drawCheckbox(float x, float y, float size, bool checked, bool hot, bool ena
                               D2D1::Point2F(x + size * 0.77f, y + size * 0.30f), br.Get(), sw, st.Get());
     } else {
         COLORREF boxFill = hot ? theme.segSelected : theme.tint;
-        COLORREF boxEdge = hot ? theme.accent : theme.line;
+        COLORREF boxEdge = theme.line;
         fillRoundRect(x, y, size, size, r, boxFill, boxEdge, theme.highContrast ? 1.0f : 0.0f,
                       theme.highContrast ? 1.0f : 0.0f);
     }
@@ -451,7 +449,7 @@ void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, boo
     t = std::clamp(t, 0.0f, 1.0f);
     float r = pxf(10.0f);
     COLORREF offBg = theme.darkMode ? RGB(39, 39, 42) : RGB(218, 220, 226);
-    COLORREF onBg = hot ? theme.accentHover : theme.accent;
+    COLORREF onBg = theme.highContrast ? theme.accent : theme.line;
     auto blend = [&](COLORREF a, COLORREF b) -> COLORREF {
         return RGB(int(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t + 0.5f),
                    int(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t + 0.5f),
@@ -464,7 +462,11 @@ void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, boo
     float knobD = h - pad * 2.0f;
     float knobX = x + pad + t * (w - knobD - pad * 2.0f);
     float knobY = y + pad;
-    COLORREF knobCol = (t >= 0.5f && enabled) ? theme.accentText : theme.ink;
+    const bool on = t >= 0.5f && enabled;
+    COLORREF knobCol = theme.highContrast ? (on ? theme.accentText : theme.ink)
+                       : !on              ? theme.muted
+                       : hot              ? theme.accentHover
+                                          : theme.accent;
     fillRoundRect(knobX, knobY, knobD, knobD, pxf(6.0f), knobCol, knobCol, 0.0f, 0.0f);
 }
 
@@ -479,7 +481,8 @@ void initThemeColors() {
     auto pick = [&](int role, COLORREF a, COLORREF b) {
         return theme.highContrast ? GetSysColor(role) : light ? a : b;
     };
-    // Variant C design tokens (DESIGN.md): flat grey/black surfaces + single muted blue accent (#8fb4e8)
+    // Variant C design tokens (DESIGN.md): flat grey/black surfaces; the muted blue accent
+    // (#8fb4e8) only marks the current selection or an active connection, never plain buttons or icons.
     theme.bg = pick(COLOR_WINDOW, RGB(246, 246, 248), RGB(14, 14, 15));
     theme.card = pick(COLOR_WINDOW, RGB(255, 255, 255), RGB(26, 26, 28));
     theme.ink = pick(COLOR_WINDOWTEXT, RGB(20, 20, 22), RGB(241, 241, 242));
@@ -490,7 +493,7 @@ void initThemeColors() {
     theme.accentHover = pick(COLOR_HIGHLIGHT, RGB(52, 104, 188), RGB(164, 196, 240));
     theme.accentText = pick(COLOR_HIGHLIGHTTEXT, RGB(255, 255, 255), RGB(16, 17, 19));
     theme.tint = pick(COLOR_WINDOW, RGB(236, 238, 243), RGB(39, 39, 42));
-    theme.good = pick(COLOR_WINDOWTEXT, RGB(64, 118, 204), RGB(143, 180, 232));
+    theme.good = pick(COLOR_WINDOWTEXT, RGB(70, 72, 78), RGB(181, 181, 184));
     theme.goodPill = pick(COLOR_WINDOW, RGB(236, 238, 243), RGB(26, 26, 28));
     theme.goodText = pick(COLOR_WINDOWTEXT, RGB(20, 20, 22), RGB(241, 241, 242));
     theme.rowHover = pick(COLOR_WINDOW, RGB(244, 245, 248), RGB(39, 39, 42));
