@@ -962,14 +962,106 @@ async fn check_github_update(current_version: Option<String>) -> OfflineUpdateRe
     })
 }
 
+fn has_sibling_host_exe() -> bool {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            #[cfg(target_os = "windows")]
+            return dir.join("TailRemote.exe").exists();
+            #[cfg(not(target_os = "windows"))]
+            return dir.join("tailremote").exists();
+        }
+    }
+    false
+}
+
+#[cfg(target_os = "windows")]
+fn try_acquire_single_instance_or_focus() -> Option<*mut std::ffi::c_void> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexW(lpMutexAttributes: *mut std::ffi::c_void, bInitialOwner: i32, lpName: *const u16) -> *mut std::ffi::c_void;
+        fn GetLastError() -> u32;
+        fn CloseHandle(hObject: *mut std::ffi::c_void) -> i32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> *mut std::ffi::c_void;
+        fn ShowWindow(hWnd: *mut std::ffi::c_void, nCmdShow: i32) -> i32;
+        fn SetForegroundWindow(hWnd: *mut std::ffi::c_void) -> i32;
+    }
+
+    let name: Vec<u16> = OsStr::new("Local\\TailRemote.Hub")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let handle = unsafe { CreateMutexW(ptr::null_mut(), 0, name.as_ptr()) };
+    if handle.is_null() {
+        return None;
+    }
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        let title: Vec<u16> = OsStr::new("TailRemote")
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let hwnd = unsafe { FindWindowW(ptr::null(), title.as_ptr()) };
+        if !hwnd.is_null() {
+            unsafe {
+                ShowWindow(hwnd, 9); // SW_RESTORE
+                SetForegroundWindow(hwnd);
+            }
+        }
+        unsafe { CloseHandle(handle) };
+        return None;
+    }
+    Some(handle)
+}
+
+fn maybe_autostart_sibling_host() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(dir) = exe.parent() else { return };
+    #[cfg(target_os = "windows")]
+    let host = dir.join("TailRemote.exe");
+    #[cfg(not(target_os = "windows"))]
+    let host = dir.join("tailremote");
+
+    if !host.exists() || !check_host_web_ok(&host) {
+        return;
+    }
+    let port = api_port();
+    if std::net::TcpStream::connect_timeout(
+        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        Duration::from_millis(250),
+    )
+    .is_ok()
+    {
+        return;
+    }
+    let mut cmd = Command::new(&host);
+    cmd.current_dir(dir);
+    #[cfg(target_os = "windows")]
+    {
+        cmd.arg("--tray");
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let _ = cmd.spawn();
+}
+
 #[tauri::command]
 fn window_minimize(window: tauri::Window) {
     let _ = window.minimize();
 }
 
 #[tauri::command]
-fn window_close(window: tauri::Window) {
-    let _ = window.hide();
+fn window_close(window: tauri::Window, app: tauri::AppHandle) {
+    if has_sibling_host_exe() {
+        app.exit(0);
+    } else {
+        let _ = window.hide();
+    }
 }
 
 #[tauri::command]
@@ -979,49 +1071,63 @@ fn window_quit(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    let _instance_mutex = match try_acquire_single_instance_or_focus() {
+        Some(h) => h,
+        None => return,
+    };
+
+    if has_sibling_host_exe() {
+        std::thread::spawn(maybe_autostart_sibling_host);
+    }
+
     tauri::Builder::default()
         .setup(|app| {
-            let open_item = MenuItem::with_id(app, "open", "Open TailRemote", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
+            // When installed alongside TailRemote.exe, the host owns the tray icon
+            // so we avoid showing duplicate TailRemote tray icons.
+            if !has_sibling_host_exe() {
+                let open_item = MenuItem::with_id(app, "open", "Open TailRemote", true, None::<&str>)?;
+                let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
 
-            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
-                .menu(&menu)
-                .tooltip("TailRemote")
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.unminimize();
-                            let _ = w.show();
-                            let _ = w.set_focus();
+                let mut tray_builder = TrayIconBuilder::with_id("main-tray")
+                    .menu(&menu)
+                    .tooltip("TailRemote")
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "open" => {
+                            if let Some(w) = app.get_webview_window("main") {
+                                let _ = w.unminimize();
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
                         }
-                    }
-                    "quit" => {
-                        app.exit(0);
-                    }
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        let app = tray.app_handle();
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.unminimize();
-                            let _ = w.show();
-                            let _ = w.set_focus();
+                        "quit" => {
+                            app.exit(0);
                         }
-                    }
-                });
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            let app = tray.app_handle();
+                            if let Some(w) = app.get_webview_window("main") {
+                                let _ = w.unminimize();
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
+                        }
+                    });
 
-            if let Some(icon) = app.default_window_icon() {
-                tray_builder = tray_builder.icon(icon.clone());
+                if let Some(icon) = app.default_window_icon() {
+                    tray_builder = tray_builder.icon(icon.clone());
+                }
+                let _ = tray_builder.build(app)?;
             }
-            let _ = tray_builder.build(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

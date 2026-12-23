@@ -6,6 +6,7 @@ param(
     [string]$OutputDir=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist'),
     [string]$SignThumbprint=$env:SIGN_THUMBPRINT,
     [string]$SignTimestampServer=$(if ($env:SIGN_TIMESTAMP_SERVER) { $env:SIGN_TIMESTAMP_SERVER } else { 'http://timestamp.sectigo.com' }),
+    [string]$HubExe='',
     [switch]$SkipBuild
 )
 $ErrorActionPreference='Stop'
@@ -72,6 +73,17 @@ try {
         $dst=Join-Path $bundle $name
         Copy-Item -LiteralPath $src -Destination $dst -Force
         Invoke-CodeSign $dst
+    }
+    $resolvedHub = $HubExe
+    if (-not $resolvedHub) {
+        $defaultHub = Join-Path $root 'hub\src-tauri\target\release\tailremote-hub.exe'
+        if (Test-Path -LiteralPath $defaultHub) { $resolvedHub = $defaultHub }
+    }
+    if ($resolvedHub -and (Test-Path -LiteralPath $resolvedHub)) {
+        $dstHub = Join-Path $bundle 'TailRemoteHub.exe'
+        Copy-Item -LiteralPath $resolvedHub -Destination $dstHub -Force
+        Invoke-CodeSign $dstHub
+        Write-Host "Bundled Tauri Hub UI: $dstHub"
     }
     Copy-Item -LiteralPath (Join-Path $out 'Web') -Destination (Join-Path $bundle 'Web') -Recurse -Force
     $stagedIcon180 = Join-Path $bundle 'Web\icon-180.png'

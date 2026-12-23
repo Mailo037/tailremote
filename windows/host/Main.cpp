@@ -213,13 +213,20 @@ HANDLE acquireTrayMutexWithHandoff(bool serviceMode, bool managedService, bool o
 }
 
 void panel(const wchar_t* params) {
-    auto app = tv::fs::join(tv::executableDirectory(), L"TailRemote.exe");
+    const auto dir = tv::executableDirectory();
+    const auto hubExe = tv::fs::join(dir, L"TailRemoteHub.exe");
+    if (tv::fs::exists(hubExe)) {
+        const wchar_t* hubParams = (params && *params) ? params : nullptr;
+        ShellExecuteW(nullptr, L"open", hubExe.c_str(), hubParams, dir.c_str(), SW_SHOWNORMAL);
+        return;
+    }
+    auto app = tv::fs::join(dir, L"TailRemote.exe");
     std::wstring fullParams = L"--panel";
     if (params && *params) {
         fullParams += L" ";
         fullParams += params;
     }
-    ShellExecuteW(nullptr, L"open", app.c_str(), fullParams.c_str(), nullptr, SW_SHOWNORMAL);
+    ShellExecuteW(nullptr, L"open", app.c_str(), fullParams.c_str(), dir.c_str(), SW_SHOWNORMAL);
 }
 
 LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {

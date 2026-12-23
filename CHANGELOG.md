@@ -3,6 +3,17 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.6.3 (2026-12-23)
+
+> Single integrated Windows installer bundling the Tauri Hub UI (`TailRemoteHub.exe`) alongside the native host and Web assets.
+
+### Highlights
+- **Integrated Windows app installer**: `TailRemote-2.6.3-windows-x64-setup.exe` and `.zip` now bundle `TailRemoteHub.exe` directly into the installed app folder (`Program Files\TailRemote`). Opening TailRemote from the Start Menu, Desktop shortcut, or System Tray launches the new Tauri Hub UI instead of the legacy Win32 panel.
+- **Single-instance Hub and clean tray ownership**: Opening TailRemote while the Hub window is already open focuses the existing window; when installed alongside `TailRemote.exe`, the host owns the tray icon so no duplicate tray icons appear, and the Hub auto-starts the sibling host if needed.
+
+### Fixes
+- **Clean upgrades and uninstalls**: Updated `InstallerCore.cpp` and `UpdaterApply.cpp` to cleanly stop, replace, and remove `TailRemoteHub.exe` during upgrades, OTA updates, and uninstallation.
+
 ## v2.6.2 (2026-12-23)
 
 > Bugfix release for Windows Remote Unlock elevation, host CLI argument parsing, and missing Web asset detection.

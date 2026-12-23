@@ -88,47 +88,6 @@ jobs:
           path: out-android/TailRemote-${{ needs.meta.outputs.version }}-android.apk
           if-no-files-found: error
 
-  build-windows:
-    name: Build Windows x64 (.exe & .zip)
-    needs: meta
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Cache Mbed TLS (Windows x64)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: tailrtc/.deps/mbedtls-min
-          key: mbedtls-win-x64-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.ps1', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/cng_alt/**') }}
-
-      - name: Install pinned esbuild
-        shell: pwsh
-        run: |
-          npm install -g --ignore-scripts "esbuild@$env:ESBUILD_VERSION"
-          $npmRoot = (npm root -g).Trim()
-          $resolved = $null
-          foreach ($cand in @(
-            (Join-Path $npmRoot 'esbuild\node_modules\@esbuild\win32-x64\esbuild.exe'),
-            (Join-Path $npmRoot '@esbuild\win32-x64\esbuild.exe')
-          )) {
-            if (Test-Path -LiteralPath $cand) { $resolved = $cand; break }
-          }
-          if (-not $resolved) { throw "Pinned esbuild binary not found under $npmRoot" }
-          "ESBUILD_PATH=$resolved" >> $env:GITHUB_ENV
-
-      - name: Build and package Windows x64
-        shell: pwsh
-        run: |
-          ./windows/release.ps1 -Architecture x64 -Version "${{ needs.meta.outputs.version }}"
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: windows-x64
-          path: |
-            dist/TailRemote-${{ needs.meta.outputs.version }}-windows-x64-setup.exe
-            dist/TailRemote-${{ needs.meta.outputs.version }}-windows-x64.zip
-          if-no-files-found: error
-
   build-hub-windows:
     name: Build Tauri Hub Windows x64 (.exe)
     needs: meta
@@ -151,12 +110,58 @@ jobs:
         run: |
           cargo build --release --manifest-path hub/src-tauri/Cargo.toml
           New-Item -ItemType Directory -Force -Path out-hub | Out-Null
-          Copy-Item hub/src-tauri/target/release/tailremote-hub.exe "out-hub/TailRemote-${{ needs.meta.outputs.version }}-hub-windows-x64.exe" -Force
+          Copy-Item hub/src-tauri/target/release/tailremote-hub.exe "out-hub/TailRemoteHub.exe" -Force
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: hub-windows-x64
-          path: out-hub/TailRemote-${{ needs.meta.outputs.version }}-hub-windows-x64.exe
+          path: out-hub/TailRemoteHub.exe
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x64 (.exe & .zip)
+    needs: [meta, build-hub-windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: hub-windows-x64
+          path: hub-staged
+
+      - name: Cache Mbed TLS (Windows x64)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-win-x64-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.ps1', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/cng_alt/**') }}
+
+      - name: Install pinned esbuild
+        shell: pwsh
+        run: |
+          npm install -g --ignore-scripts "esbuild@$env:ESBUILD_VERSION"
+          $npmRoot = (npm root -g).Trim()
+          $resolved = $null
+          foreach ($cand in @(
+            (Join-Path $npmRoot 'esbuild\node_modules\@esbuild\win32-x64\esbuild.exe'),
+            (Join-Path $npmRoot '@esbuild\win32-x64\esbuild.exe')
+          )) {
+            if (Test-Path -LiteralPath $cand) { $resolved = $cand; break }
+          }
+          if (-not $resolved) { throw "Pinned esbuild binary not found under $npmRoot" }
+          "ESBUILD_PATH=$resolved" >> $env:GITHUB_ENV
+
+      - name: Build and package Windows x64 (Host + Tauri Hub)
+        shell: pwsh
+        run: |
+          ./windows/release.ps1 -Architecture x64 -Version "${{ needs.meta.outputs.version }}" -HubExe "hub-staged/TailRemoteHub.exe"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-x64
+          path: |
+            dist/TailRemote-${{ needs.meta.outputs.version }}-windows-x64-setup.exe
+            dist/TailRemote-${{ needs.meta.outputs.version }}-windows-x64.zip
           if-no-files-found: error
 
   build-macos:
@@ -264,7 +269,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     # macOS is attached afterwards: hosted Mac runners can be unavailable for a long time.
-    needs: [meta, build-android, build-windows, build-hub-windows, build-linux]
+    needs: [meta, build-android, build-windows, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -279,11 +284,6 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows-x64
-          path: release-files
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: hub-windows-x64
           path: release-files
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

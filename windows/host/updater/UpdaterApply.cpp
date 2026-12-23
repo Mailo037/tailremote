@@ -146,6 +146,7 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
                 do {
                     if (pe.th32ProcessID == selfPid) continue;
                     if (_wcsicmp(pe.szExeFile, L"TailRemote.exe") != 0 &&
+                        _wcsicmp(pe.szExeFile, L"TailRemoteHub.exe") != 0 &&
                         _wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") != 0)
                         continue;
                     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);

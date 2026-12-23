@@ -255,6 +255,8 @@ static void stopRunningInstances() {
             do {
                 if (pe.th32ProcessID == selfPid || (gSetupUiPid && pe.th32ProcessID == gSetupUiPid)) continue;
                 if (_wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") == 0 ||
+                    _wcsicmp(pe.szExeFile, L"TailRemoteHub.exe") == 0 ||
+                    _wcsicmp(pe.szExeFile, L"tailremote-hub.exe") == 0 ||
                     _wcsicmp(pe.szExeFile, L"TailRemote.exe") == 0) {
                     if (HANDLE proc = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID)) {
                         TerminateProcess(proc, 1);
@@ -605,7 +607,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
         } else {
             // Fallback for legacy installs predating install-manifest.txt
             relFiles = {
-                L"TailRemote.exe", L"tailremote.com", L"LICENSE", L"THIRD_PARTY_LICENSES.md",
+                L"TailRemote.exe", L"TailRemoteHub.exe", L"tailremote.com", L"LICENSE", L"THIRD_PARTY_LICENSES.md",
                 L"Uninstall.exe", L"install-manifest.txt",
             };
             auto webDir = fs::join(targetDir, L"Web");
