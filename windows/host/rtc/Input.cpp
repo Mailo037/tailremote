@@ -9,6 +9,7 @@
 namespace tv {
 namespace {
 constexpr uint8_t kControlLeftScan = 0x1Du;
+constexpr uint8_t kControlRightScan = 0x9Du;
 constexpr uint8_t kPauseSlot = 0x45u;
 constexpr uint8_t kHangulSlot = 0x7Fu;
 constexpr uint8_t kHanjaSlot = 0xFFu;
@@ -131,6 +132,13 @@ LONG stepAxis(double& acc, double delta) {
     }
     return whole;
 }
+double normalizeCtrlWheelDelta(double delta, bool ctrlHeld) {
+    if (!ctrlHeld || !std::isfinite(delta) || delta == 0.0) return delta;
+    const double magnitude = std::abs(delta);
+    const double ticks = std::round(magnitude / 100.0);
+    if (ticks < 1.0 || ticks > 20.0 || std::abs(magnitude - ticks * 100.0) > 20.0) return delta;
+    return std::copysign(ticks * 120.0, delta);
+}
 }
 void Input::sendInputs(UINT count, INPUT* events) {
     if (sink_) {
@@ -199,10 +207,11 @@ void Input::handleKey(std::string_view code, bool down) {
         sendKey(encoded, true);
     }
 }
-void Input::handleWheel(double dxRaw, double dyRaw) {
+void Input::handleWheel(double dxRaw, double dyRaw, bool ctrlModifier) {
     if (!std::isfinite(dxRaw) || !std::isfinite(dyRaw)) return;
-    const LONG dy = stepAxis(wheelY_, -dyRaw);
-    const LONG dx = stepAxis(wheelX_, dxRaw);
+    const bool ctrlHeld = ctrlModifier || isKeyHeld(kControlLeftScan) || isKeyHeld(kControlRightScan);
+    const LONG dy = stepAxis(wheelY_, -normalizeCtrlWheelDelta(dyRaw, ctrlHeld));
+    const LONG dx = stepAxis(wheelX_, normalizeCtrlWheelDelta(dxRaw, ctrlHeld));
     if (dy) mouse(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(dy));
     if (dx) mouse(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(dx));
 }
@@ -288,7 +297,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
                 normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
                 normCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
         }
-        handleWheel(static_cast<double>(dxRaw), static_cast<double>(dyRaw));
+        handleWheel(static_cast<double>(dxRaw), static_cast<double>(dyRaw), (data[1] & 0x02u) != 0);
         break;
     }
     case 0x05:   // keydown: type(u8=5), mods(u8), repeat(u8), codeLen(u8), utf8(code)

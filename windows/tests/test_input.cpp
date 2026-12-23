@@ -622,9 +622,10 @@ void testLiveSendInput() {
 }
 
 void testFractionalWheelAndClose() {
-    auto makeBinaryWheel = [](float dx, float dy) {
+    auto makeBinaryWheel = [](float dx, float dy, uint8_t modifiers = 0) {
         std::vector<uint8_t> buf(15, 0);
         buf[0] = 0x04u;
+        buf[1] = modifiers;
         std::memcpy(buf.data() + 7, &dx, sizeof(float));
         std::memcpy(buf.data() + 11, &dy, sizeof(float));
         return buf;
@@ -682,6 +683,18 @@ void testFractionalWheelAndClose() {
     input.release();
     input.receiveBinary(sub.data(), sub.size());
     CHECK(sink.events.empty());
+
+    // Windows apps expect Ctrl+wheel steps in WHEEL_DELTA units. Browser mouse
+    // events commonly arrive as 100-pixel steps, so normalize those steps only
+    // while Ctrl is held and preserve pixel-precise scrolling otherwise.
+    sink.clear();
+    Input ctrlInput(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
+    sendBinKey(ctrlInput, true, "ControlLeft");
+    auto ctrlTick = makeBinaryWheel(0.0f, 100.0f, 0x02u);
+    ctrlInput.receiveBinary(ctrlTick.data(), ctrlTick.size());
+    CHECK(sink.events.size() == 2);
+    CHECK(sink.events[1].mi.dwFlags == MOUSEEVENTF_WHEEL && static_cast<LONG>(sink.events[1].mi.mouseData) == -120);
+    ctrlInput.release();
 
     // close() releases held keys/buttons and drops subsequent inputs.
     sink.clear();
