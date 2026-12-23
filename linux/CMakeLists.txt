@@ -16,7 +16,8 @@ if((CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREA
     set(TR_RELEASE_OPT_FLAG "-Oz")
   endif()
 endif()
-check_linker_flag(C "-Wl,-z,pack-relative-relocs" TR_HAVE_LD_PACK_REL)
+# Some linkers (aarch64) only warn that they ignore this option, so treat warnings as "not supported".
+check_linker_flag(C "-Wl,--fatal-warnings,-z,pack-relative-relocs" TR_HAVE_LD_PACK_REL)
 
 # Reuse shared pure-C11 TailRTC with system OpenSSL 3
 set(TAILRTC_BUILD_TESTS OFF CACHE BOOL "" FORCE)

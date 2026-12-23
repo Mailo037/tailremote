@@ -8,11 +8,12 @@ using namespace tv;
 
 static int g_checks = 0;
 
+// The condition is not printed: MSVC warns (C4129) when it stringizes raw string literals.
 #define CHECK(cond)                                                              \
     do {                                                                         \
         ++g_checks;                                                              \
         if (!(cond)) {                                                           \
-            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+            std::fprintf(stderr, "FAIL %s:%d\n", __FILE__, __LINE__);            \
             std::exit(1);                                                        \
         }                                                                        \
     } while (0)

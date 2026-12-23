@@ -96,9 +96,6 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         pingPool = Executors.newCachedThreadPool();
 
-        getWindow().setStatusBarColor(Color.parseColor("#0E0E0F"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0E0E0F"));
-
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#0E0E0F"));
         setContentView(webView);
@@ -241,7 +238,6 @@ public class MainActivity extends Activity {
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        ws.setDatabaseEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(true);
@@ -485,17 +481,21 @@ public class MainActivity extends Activity {
                 }
             }
         } else {
-            @SuppressWarnings("deprecation")
-            int flags = remote
-                    ? (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        | View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
-                    : View.SYSTEM_UI_FLAG_VISIBLE;
-            getWindow().getDecorView().setSystemUiVisibility(flags);
+            setLegacyImmersive(remote);
         }
+    }
+
+    // Android 10 and older have no WindowInsetsController.
+    @SuppressWarnings("deprecation")
+    private void setLegacyImmersive(boolean immersive) {
+        getWindow().getDecorView().setSystemUiVisibility(immersive
+                ? (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+                : View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
     private void deliverExternalUrl() {
@@ -604,6 +604,8 @@ public class MainActivity extends Activity {
         }
     }
 
+    // getAllNetworks() has no synchronous replacement and is needed for VPNs that are not the default network.
+    @SuppressWarnings("deprecation")
     private boolean isAnyVpnActive() {
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);

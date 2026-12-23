@@ -81,8 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Self.installMainMenu(on: NSApp)
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
+        let localKeyURL: URL? = uiTestMode ? nil : LocalKeyStore.defaultURL
         #else
         let uiTestMode = false
+        let localKeyURL: URL? = LocalKeyStore.defaultURL
         #endif
         let headlessLaunch = CommandLine.arguments.contains("--headless")
         let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
@@ -135,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             },
             authorizeTransfer: { [host] request in await host.permitsViewer(request) },
-            localKeyURL: uiTestMode ? nil : LocalKeyStore.defaultURL
+            localKeyURL: localKeyURL
         )
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }

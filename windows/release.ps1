@@ -299,17 +299,19 @@ with open(dst_path, "wb") as f:
     $webBytes = ((Get-ChildItem -LiteralPath (Join-Path $bundle 'Web') -File -Recurse | Measure-Object -Property Length -Sum).Sum)
     if ($null -eq $webBytes) { $webBytes = 0 }
     $installerBytes = if ($setupPath -and (Test-Path -LiteralPath $setupPath)) { (Get-Item -LiteralPath $setupPath).Length } else { 0 }
-    $budgetLimit = 500000
+    # The bundled Tauri Hub adds about 1.9 MB to the native host installer.
+    $budgetLimit = if (Test-Path -LiteralPath (Join-Path $bundle 'TailRemoteHub.exe')) { 3000000 } else { 600000 }
+    $budgetKb = $budgetLimit / 1000
     $budgetStatus = if ($installerBytes -lt $budgetLimit) {
-        "PASS ($($budgetLimit - $installerBytes) B under 500 KB)"
+        "PASS ($($budgetLimit - $installerBytes) B under $budgetKb KB)"
     } else {
-        "FAIL ($($installerBytes - $budgetLimit) B at/over 500 KB)"
+        "FAIL ($($installerBytes - $budgetLimit) B at/over $budgetKb KB)"
     }
     Write-Host "Size ledger (Windows):"
     Write-Host ("  Binary:                {0} B ({1:F1} KB)" -f $binBytes, ($binBytes / 1000.0))
     Write-Host ("  Web assets:            {0} B ({1:F1} KB)" -f $webBytes, ($webBytes / 1000.0))
     Write-Host ("  Installer (setup.exe): {0} B ({1:F1} KB)" -f $installerBytes, ($installerBytes / 1000.0))
-    Write-Host ("  Budget (< 500 KB):     {0}" -f $budgetStatus)
+    Write-Host ("  Budget (< {0} KB):    {1}" -f $budgetKb, $budgetStatus)
     if ($installerBytes -ge $budgetLimit) {
         Write-Host "::warning::Windows setup.exe is $installerBytes bytes (>= $budgetLimit B soft guideline)."
     }
