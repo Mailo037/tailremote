@@ -3,6 +3,13 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.6.4 (2026-12-23)
+
+> Redesigned Windows installer and uninstaller windows to match the Tauri Hub UI.
+
+### Highlights
+- **Hub-matched Windows Install & Uninstall UI**: Replaced the legacy blue installer icon and checkboxes in `windows/installer/Installer.cpp` with the flat Variant C titlebar, neutral monitor tile, version badge, Hub-style toggle switches, dedicated rounded `Change...` button, full untruncated `Privacy & Terms` link, compact Uninstall view with `Cancel` and destructive red `Uninstall` action, animated progress bar, and zero focus outlines.
+
 ## v2.6.3 (2026-12-23)
 
 > Single integrated Windows installer bundling the Tauri Hub UI (`TailRemoteHub.exe`) alongside the native host and Web assets.
