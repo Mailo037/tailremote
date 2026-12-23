@@ -3,6 +3,24 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.5.0 (2026-12-23)
+
+> First minor release of this fork, based on TailRemote v2.4.0. The new host window is available on Windows; the Linux and macOS windows follow in a later release.
+
+### Highlights
+- **New viewer design**: Calm grey and black surfaces, matching icons, custom dropdowns and context menus, and a toolbar that can be dragged anywhere or docked to an edge or corner.
+- **Android app**: Lightweight viewer with a saved host list, online status, custom names, icons or images, and optional auto-connect.
+- **New Windows host window**: Same design as the viewer, with even spacing, no outlines, and neutral buttons. Highlighted buttons mean an action is needed.
+- **Rename devices on Windows**: Give every device its own name, one of 11 icons, or your own image from the three-dot or right-click menu.
+- **Tailscale control on Windows**: See whether Tailscale is on, off, signed out, or missing, and fix it with one button. The status now says "LAN only" or "Offline" instead of "Ready" when Tailscale is not running.
+- **Automatic builds**: Windows, macOS, Linux, and Android packages are built for every release.
+
+### Fixes
+- **Input**: Fixed duplicated digits and a missing Enter with Samsung keyboards, and Ctrl+wheel steps in Windows apps.
+- **Windows**: Fixed audio dropouts from a loopback buffer that was too small, and driver crashes when virtual displays change.
+- **Linux**: Read PipeWire MemFd frames that arrive without a mapping, and stop drawing new panel frames while the display is off.
+- **Network**: Offer both IPv4 and IPv6 Tailscale addresses, which helps with shared devices.
+
 ## v2.4.0 (2026-12-21)
 
 > Native apps for iPad, Android, Desktop & Steam Deck: [tailremote.com/apps](https://tailremote.com/apps/) (feedback: [#179](https://github.com/LewisOrton/tailremote/issues/179)).

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Optional release version (e.g. 2.1.0). Leave empty for automatic 2.0.<run>'
+        description: 'Optional release version (e.g. 2.1.0). Leave empty for <base>.0, then <base>.<run>'
         required: false
         default: ''
 
@@ -40,7 +40,12 @@ jobs:
             VERSION="${INPUT_VERSION#v}"
           else
             BASE=$(grep -oE 'TAILREMOTE_VERSION\s+"[0-9]+\.[0-9]+' windows/CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+' | head -n 1 || echo "2.0")
-            VERSION="${BASE}.${GITHUB_RUN_NUMBER}"
+            # The first release of a new base is <base>.0, later pushes get <base>.<run>.
+            if git ls-remote --exit-code --tags origin "refs/tags/v${BASE}.0" >/dev/null; then
+              VERSION="${BASE}.${GITHUB_RUN_NUMBER}"
+            else
+              VERSION="${BASE}.0"
+            fi
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
@@ -227,7 +232,8 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [meta, build-android, build-windows, build-macos, build-linux]
+    # macOS is attached afterwards: hosted Mac runners can be unavailable for a long time.
+    needs: [meta, build-android, build-windows, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -242,11 +248,6 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows-x64
-          path: release-files
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: macos-arm64
           path: release-files
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -268,8 +269,35 @@ jobs:
           ls -lh
           cd ..
           TAG="${{ needs.meta.outputs.tag }}"
+          NOTES=(--generate-notes)
+          if python3 scripts/extract-changelog.py "$TAG" --out release-notes.md; then
+            NOTES=(--notes-file release-notes.md)
+          fi
           gh release create "$TAG" release-files/* \
             --title "TailRemote ${TAG}" \
             --target "${GITHUB_SHA}" \
-            --generate-notes \
+            "${NOTES[@]}" \
             --latest
+
+  attach-macos:
+    name: Attach macOS files to the release
+    needs: [meta, build-macos, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: macos-arm64
+          path: release-files
+
+      - name: Upload macOS files and update checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern SHA256SUMS.txt --dir sums
+          (cd release-files && sha256sum *) >> sums/SHA256SUMS.txt
+          sort -u -k2 -o sums/SHA256SUMS.txt sums/SHA256SUMS.txt
+          gh release upload "$TAG" release-files/* sums/SHA256SUMS.txt --clobber
