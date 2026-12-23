@@ -38,6 +38,7 @@ typedef struct {
     struct wl_keyboard *keyboard;
 
     struct wl_surface *surface;
+    struct wl_callback *frame_callback;
     struct xdg_surface *xdg_surface;
     struct xdg_toplevel *xdg_toplevel;
     struct zxdg_toplevel_decoration_v1 *toplevel_decoration;

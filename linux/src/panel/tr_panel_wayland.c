@@ -47,6 +47,17 @@ static const struct wl_buffer_listener g_buffer_listener = {
     .release = on_buffer_release,
 };
 
+static void on_frame_done(void *data, struct wl_callback *callback, uint32_t time) {
+    (void)time;
+    tr_wl_panel_t *p = (tr_wl_panel_t *)data;
+    if (p->frame_callback == callback) p->frame_callback = NULL;
+    wl_callback_destroy(callback);
+}
+
+static const struct wl_callback_listener g_frame_listener = {
+    .done = on_frame_done,
+};
+
 static int create_shm_fd(size_t size) {
     int fd = -1;
 #ifdef SYS_memfd_create
@@ -129,7 +140,10 @@ void tr_panel_apply_window_geometry_and_input(tr_wl_panel_t *p) {
 }
 
 static void draw_and_commit(tr_wl_panel_t *p) {
-    if (!p->configured || !p->surface || !p->shm) return;
+    /* A frame callback throttles commits to the compositor's presentation
+     * rate. In particular, compositors stop completing it while an output is
+     * powered off, which prevents an unbounded queue of shm buffers. */
+    if (!p->configured || !p->surface || !p->shm || p->frame_callback) return;
 
     int pad = p->state.shadow_pad;
     int surf_w = p->width + 2 * pad;
@@ -161,7 +175,14 @@ static void draw_and_commit(tr_wl_panel_t *p) {
     p->gfx.destroy(cr);
     p->gfx.surface_destroy(surf);
 
+    struct wl_callback *frame_callback = wl_surface_frame(p->surface);
+    if (!frame_callback || wl_callback_add_listener(frame_callback, &g_frame_listener, p) != 0) {
+        if (frame_callback) wl_callback_destroy(frame_callback);
+        return;
+    }
+
     slot->busy = true;
+    p->frame_callback = frame_callback;
     tr_panel_apply_window_geometry_and_input(p);
     tr_panel_apply_surface_scale(p, use_viewport);
     wl_surface_attach(p->surface, slot->buffer, 0, 0);
@@ -359,6 +380,10 @@ bool tr_panel_wayland_create_window(tr_wl_panel_t *p) {
 
 void tr_panel_wayland_destroy_window(tr_wl_panel_t *p) {
     if (!p) return;
+    if (p->frame_callback) {
+        wl_callback_destroy(p->frame_callback);
+        p->frame_callback = NULL;
+    }
     shm_buf_destroy(&p->bufs[0]);
     shm_buf_destroy(&p->bufs[1]);
     if (p->toplevel_decoration) { zxdg_toplevel_decoration_v1_destroy(p->toplevel_decoration); p->toplevel_decoration = NULL; }

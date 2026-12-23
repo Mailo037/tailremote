@@ -52,6 +52,12 @@ export function installSoftKeyboard({
   const spacer = '\u200b';
   let compositionTimer = 0;
   let compositionCancelled = false;
+  let compositionActive = false;
+  let compositionResultPending = false;
+  // Some Android IMEs retain text that was already sent after the field was
+  // reset. Keep the last committed value so a later composition can discard
+  // that stale prefix instead of sending it a second time.
+  let lastSentText = '';
 
   function resetField() {
     softKeyboard.value = spacer;
@@ -62,6 +68,9 @@ export function installSoftKeyboard({
 
   function cancelSoftKeyboard() {
     compositionCancelled = true;
+    compositionActive = false;
+    compositionResultPending = false;
+    lastSentText = '';
     if (compositionTimer) {
       clearTimeout(compositionTimer);
       compositionTimer = 0;
@@ -71,9 +80,13 @@ export function installSoftKeyboard({
 
   function flushText() {
     const value = softKeyboard.value.replace(/^\u200b/, '');
-    if (value) {
-      if (latched.size && /^[a-z\d]$/i.test(value)) {
-        const code = /[a-z]/i.test(value) ? 'Key' + value.toUpperCase() : 'Digit' + value;
+    const allowStalePrefix = compositionActive || compositionResultPending;
+    const text = allowStalePrefix && lastSentText && value.startsWith(lastSentText)
+      ? value.slice(lastSentText.length)
+      : value;
+    if (text) {
+      if (latched.size && /^[a-z\d]$/i.test(text)) {
+        const code = /[a-z]/i.test(text) ? 'Key' + text.toUpperCase() : 'Digit' + text;
         const mods = modifiers();
         const clipAction = isClipboardShortcut(code, mods);
         if (clipAction === 'paste' && onBeforePaste) {
@@ -98,7 +111,7 @@ export function installSoftKeyboard({
         }
       } else {
         let chunk = '';
-        for (const character of value) {
+        for (const character of text) {
           if (chunk.length + character.length > 1024) {
             send({ type: 'text', text: chunk });
             chunk = '';
@@ -109,11 +122,12 @@ export function installSoftKeyboard({
         if (latched.size) clearLatched?.();
       }
     }
+    lastSentText = value;
+    compositionResultPending = false;
     resetField();
   }
 
   softKeyboard.addEventListener('beforeinput', (event) => {
-    if (event.isComposing) return;
     const special = {
       deleteContentBackward: 'Backspace',
       deleteContentForward: 'Delete',
@@ -122,14 +136,22 @@ export function installSoftKeyboard({
     }[event.inputType];
     if (special && event.cancelable) {
       event.preventDefault();
+      if (event.isComposing || compositionActive || compositionResultPending) flushText();
       keyTap(special);
+      return;
     }
+    if (event.isComposing) return;
   });
   softKeyboard.addEventListener('focus', () => {
     compositionCancelled = false;
+    compositionActive = false;
+    compositionResultPending = false;
+    lastSentText = '';
   });
   softKeyboard.addEventListener('compositionstart', () => {
     compositionCancelled = false;
+    compositionActive = true;
+    compositionResultPending = false;
   });
   softKeyboard.addEventListener('input', (event) => {
     if (event.isComposing) return;
@@ -147,6 +169,8 @@ export function installSoftKeyboard({
       resetField();
       return;
     }
+    compositionActive = false;
+    compositionResultPending = true;
     if (compositionTimer) clearTimeout(compositionTimer);
     compositionTimer = setTimeout(() => {
       compositionTimer = 0;
