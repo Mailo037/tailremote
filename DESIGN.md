@@ -1,0 +1,61 @@
+# TailRemote Web Viewer Design System
+
+## Design Language
+
+- **Feel**: Dark, calm, spacious remote desktop chrome that stays out of the way of the remote screen. Near-black surfaces with one muted blue accent.
+- **Surface**: Flat solid surfaces (`--s1`, `--s2`, `--s3`) over `#0e0e0f`. Controls stand out by surface step and spacing, never by drop shadows, frosted glass blur, or bright outlines.
+- **Shape**: One primary corner radius (`--radius: 16px`), one parallel nested radius (`--inner: 10px` inside `6px`-padded containers), and one small radius (`--radius-sm: 6px`) for tiny controls and badges. `50%` only for status dots and spinners. When the toolbar docks flush to a viewport corner, only the free corner stays rounded (`--radius`).
+- **Colour**: Fixed neutral dark grey/black scale (`#0e0e0f` / `#1a1a1c` / `#27272a` / `#343438`), one text ink (`#f1f1f2`) at four strengths (`100% / 72% / 60% / 22%`), one muted blue accent (`#8fb4e8`) reserved for active states and primary actions, and semantic red (`#e5686a`) reserved exclusively for destructive actions and errors.
+- **Type**: Clean system sans-serif stack (`14px` toolbar, `14.5px` row/field labels, `12.5px` metadata), tabular numerals for resolutions and metrics, sentence case throughout, no ALL-CAPS labels.
+- **Motion**: `150–260ms` `cubic-bezier(0.22, 1, 0.36, 1)` for panels, docking snaps, and reveals; `180ms` blur cross-fade for icon state swaps. Under `prefers-reduced-motion: reduce`, transitions fall back to quick opacity fades without movement or blur.
+- **Signature**: A spacious floating toolbar that can be freely dragged across the viewport and snapped cleanly into any screen corner (flush corner geometry) or centered edge, with panels and auto-hide handle dynamically anchored to it.
+- **Never**: Pill (`999px`) buttons or badges, backdrop-filter glass blur, drop shadows, decorative gradients, outlines around cards/buttons, divider lines between rows, dead helper text lines, or native `<select>` popups.
+
+## Visual Preferences
+
+- **Corners**: Rounded (`--radius: 16px`, `--inner: 10px`, `--radius-sm: 6px`).
+- **Icons**: Custom rounded `16x16` SVGs with `stroke-linecap="round"`, `stroke-linejoin="round"`, and a half-filled (`fill-opacity: 0.28`) treatment in the toolbar.
+- **Density**: Spacious (`40px` desktop toolbar buttons, `44px` touch targets, `16px` panel padding and section gaps).
+
+## Design Tokens
+
+| Token | Value | Usage |
+| :--- | :--- | :--- |
+| `--bg` | `#0e0e0f` | Viewport backdrop, recessed segmented tracks, input fields |
+| `--s1` | `#1a1a1c` | Floating toolbar, dialogs, connection card, transfer queue, toasts, docks |
+| `--s2` | `#27272a` | Hover surfaces, active list rows, secondary buttons, custom select triggers |
+| `--s3` | `#343438` | Active toolbar items, active segmented options, subtle input borders |
+| `--t1` | `#f1f1f2` | Primary text and active labels |
+| `--t2` | `rgb(241 241 242 / 0.72)` | Secondary labels, inactive toolbar buttons |
+| `--t3` | `rgb(241 241 242 / 0.60)` | Metadata, resolutions, diagnostic readouts |
+| `--t4` | `rgb(241 241 242 / 0.22)` | Disabled chrome and subtle tracks |
+| `--accent` | `#8fb4e8` | Active icons, active display title, primary buttons, spinner arc |
+| `--accent-ink` | `#101113` | High-contrast label text on `--accent` primary buttons |
+| `--accent-tint` | `rgb(143 180 232 / 0.16)` | Subtle accent fill for snap preview and selected states |
+| `--danger` | `#e5686a` | Destructive actions (remove virtual display, cancel) and error text |
+| `--danger-tint` | `rgb(229 104 106 / 0.16)` | Hover fill for destructive buttons and context menu actions |
+| `--radius` | `16px` | Toolbar, dialogs, cards, context menus, docks, transfer queue, toasts |
+| `--inner` | `10px` | Nested buttons, rows, inputs, selects, segmented tracks |
+| `--radius-sm` | `6px` | Segmented buttons, keycaps, tiny badges, small icon buttons |
+| `--gap` | `16px` | Panel padding and major group spacing |
+| `--ease` | `cubic-bezier(0.22, 1, 0.36, 1)` | Standard motion curve |
+
+## Movable & Dockable Toolbar
+
+- **Default**: Floating `top-center` (`16px` top inset, `--radius` on all four corners).
+- **Snap Targets**:
+  - `top-center` / `bottom-center`: Floating centered (`16px` vertical edge inset, all corners `--radius`).
+  - `top-left` / `top-right` / `bottom-left` / `bottom-right`: Flush to the corner (`0` inset on touching edges, only the single inner corner uses `--radius`).
+  - `free`: Any other dropped coordinate clamped within the viewport (`12px` margin, all corners `--radius`).
+- **Interactions**:
+  - Drag via the left grip handle (`#toolbarDragHandle`) or empty toolbar chrome.
+  - Double-click the grip handle to reset to `top-center`.
+  - Right-click the toolbar (or long-press on touch) for quick docking presets and pin toggle.
+  - Both `#panel` and `#revealBar` dynamically anchor to the current toolbar position so popovers never clip off-screen and auto-hide reveals from the docked edge.
+- **Persistence**: Stored in `localStorage` under `tailremote.toolbarPos`.
+
+## Exceptions & Reasons
+
+- **System font stack**: TailRemote ships a ~0.5 MB native host binary across macOS, Windows, and Linux. Embedding font files directly would noticeably inflate the host binary, so the web viewer uses the native platform sans-serif stack (`-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif`) with zero runtime network font fetches.
+- **Remote desktop cursor & touch mouse dock**: The virtual touch mouse silhouette (`#mouseDock`) uses ergonomic clip-paths for left/right mouse keys while adopting the flat `--s1`/`--s2`/`--accent` token palette.
+- **Scroll-edge fade mask**: Only functional gradient allowed; applied dynamically on scrolling containers (`dialog`, transfer queue, release notes, custom dropdown menus) when overflow exists.

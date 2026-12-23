@@ -158,5 +158,14 @@
   "update.reconnectingTitle": "正在將主機更新至 v{version}…",
   "update.reconnectingSub": "主機重新啟動完成後將自動重新連線。",
   "update.completedToast": "主機已更新至 v{version}",
-  "update.failed": "主機更新失敗。"
+  "update.failed": "主機更新失敗。",
+  "toolbar.move": "移動工具列",
+  "toolbar.moveTitle": "拖曳移動 · 連按兩下重設",
+  "toolbar.dockTopCenter": "頂部置中",
+  "toolbar.dockTopLeft": "左上角",
+  "toolbar.dockTopRight": "右上角",
+  "toolbar.dockBottomCenter": "底部置中",
+  "toolbar.dockBottomLeft": "左下角",
+  "toolbar.dockBottomRight": "右下角",
+  "panel.switchDisplay": "切換至此顯示器"
 }

@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { attachContextMenu, attachScrollFade, closeFloatingMenus } from './ui-controls.js';
 
 export { formatNetworkPath };
 
@@ -63,6 +64,7 @@ export function installPanels({
   onCodecChange,
   showToast,
   restoreStageFocus,
+  positionPanel,
 }) {
   const content = $('panelContent');
   let activeTrigger = null;
@@ -99,7 +101,11 @@ export function installPanels({
     header.append(el('span', t('update.panelTitle'), 'updateTitle'),
       el('span', update.available ? `v${update.available}` : '', 'updateVersion'));
     card.append(header);
-    if (update.notes) card.append(el('div', update.notes, 'updateNotes'));
+    if (update.notes) {
+      const notes = el('div', update.notes, 'updateNotes');
+      card.append(notes);
+      attachScrollFade(notes);
+    }
     if (busyUpdate()) {
       const wrap = el('div', null, 'updateProgressWrap');
       const track = el('div', null, 'updateProgressTrack');
@@ -159,12 +165,14 @@ export function installPanels({
     activeTrigger = trigger || null;
     if (activeTrigger) activeTrigger.setAttribute('aria-expanded', 'true');
     if (!panel.open) panel.show();
+    positionPanel?.();
     clearHideTimer();
     return true;
   }
 
   panel.addEventListener('close', () => {
     if (panel.open) return;
+    closeFloatingMenus();
     delete panel.dataset.kind;
     disposeModes();
     syncDataSaverUi = null;
@@ -182,7 +190,7 @@ export function installPanels({
   });
   document.addEventListener('pointerdown', (e) => {
     if (!panel.open) return;
-    if (panel.contains(e.target) || toolbar.contains(e.target)) return;
+    if (panel.contains(e.target) || toolbar.contains(e.target) || e.target.closest?.('.uiFloatingMenu')) return;
     closePanel();
   });
   document.addEventListener('keydown', (e) => {
@@ -269,6 +277,34 @@ export function installPanels({
         link.append(rowIconSvg('M5.5 4.5h6v6M11.5 4.5l-7 7'));
         actions.append(link);
         row.append(main, actions);
+        attachContextMenu(row, () => {
+          const items = [];
+          if (!isCurrent) {
+            items.push({
+              label: t('panel.switchDisplay'),
+              onSelect: () => {
+                closePanel();
+                selectDisplay(d, true);
+              },
+            });
+          }
+          items.push({
+            label: t('panel.openNewTab'),
+            onSelect: () => window.open('/display/' + encodeURIComponent(d.id), '_blank', 'noopener'),
+          });
+          if (d.isVirtual) {
+            const removeBtn = actions.querySelector('.rowIconBtn.danger');
+            if (removeBtn && !removeBtn.disabled) {
+              items.push({ separator: true });
+              items.push({
+                label: t('panel.removeVirtual'),
+                danger: true,
+                onSelect: () => removeBtn.click(),
+              });
+            }
+          }
+          return items;
+        });
         nodes.push(row);
       }
 
@@ -427,6 +463,7 @@ export function installPanels({
     if (displayChanged) {
       renderModeControls(latestHost);
     }
+    if (panel.open) positionPanel?.();
   }
   $('displayButton').onclick = () => openDisplayPanel($('displayButton'));
 

@@ -158,5 +158,14 @@
   "update.reconnectingTitle": "호스트를 v{version}(으)로 업데이트 중…",
   "update.reconnectingSub": "호스트가 재시작되면 자동으로 다시 연결됩니다.",
   "update.completedToast": "호스트가 v{version}(으)로 업데이트되었습니다",
-  "update.failed": "호스트 업데이트에 실패했습니다."
+  "update.failed": "호스트 업데이트에 실패했습니다.",
+  "toolbar.move": "도구 모음 이동",
+  "toolbar.moveTitle": "드래그하여 이동 · 더블 클릭하여 초기화",
+  "toolbar.dockTopCenter": "상단 가운데",
+  "toolbar.dockTopLeft": "왼쪽 상단 모서리",
+  "toolbar.dockTopRight": "오른쪽 상단 모서리",
+  "toolbar.dockBottomCenter": "하단 가운데",
+  "toolbar.dockBottomLeft": "왼쪽 하단 모서리",
+  "toolbar.dockBottomRight": "오른쪽 하단 모서리",
+  "panel.switchDisplay": "이 디스플레이로 전환"
 }

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#09090b" />
+    <meta name="theme-color" content="#0e0e0f" />
     <meta name="apple-itunes-app" content="app-id=6843180609" />
     <title>TailRemote</title>
     <link rel="manifest" href="/viewer.webmanifest" />
@@ -27,9 +27,11 @@
     <link rel="modulepreload" href="/panels.js" />
     <link rel="modulepreload" href="/presentation-watchdog.js" />
     <link rel="modulepreload" href="/session.js" />
+    <link rel="modulepreload" href="/toolbar-dock.js" />
     <link rel="modulepreload" href="/transfer.js" />
     <link rel="modulepreload" href="/transfer-clipboard.js" />
     <link rel="modulepreload" href="/transfer-queue.js" />
+    <link rel="modulepreload" href="/ui-controls.js" />
     <link rel="modulepreload" href="/zoom.js" />
     <script>
       if (location.search.includes('token=')) {
@@ -174,6 +176,16 @@
         </div>
       </div>
       <nav id="toolbar" aria-label="Desktop controls" data-i18n-aria="toolbar.aria">
+        <button id="toolbarDragHandle" class="dragHandle iconOnly" type="button" aria-label="Move toolbar" data-i18n-aria="toolbar.move" title="Drag to move · Double-click to reset" data-i18n-title="toolbar.moveTitle">
+          <svg class="icon gripIcon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <circle cx="5.75" cy="4" r="1.2" />
+            <circle cx="10.25" cy="4" r="1.2" />
+            <circle cx="5.75" cy="8" r="1.2" />
+            <circle cx="10.25" cy="8" r="1.2" />
+            <circle cx="5.75" cy="12" r="1.2" />
+            <circle cx="10.25" cy="12" r="1.2" />
+          </svg>
+        </button>
         <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Pin toolbar" data-i18n-aria="toolbar.pin" title="Pin toolbar (keep visible)" data-i18n-title="toolbar.pinTitle">
           <svg class="icon pinIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z" />
@@ -207,14 +219,16 @@
           <span class="btnLabel" data-i18n="toolbar.stream">Stream</span>
         </button>
         <button id="sound" aria-pressed="true">
-          <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
-            <path d="m11 6 3 4m0-4-3 4" />
-          </svg>
-          <svg class="icon icon-on" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
-            <path d="M10.75 5.75a3.2 3.2 0 0 1 0 4.5M12.75 4a5.7 5.7 0 0 1 0 8" />
-          </svg>
+          <span class="iconSwap" aria-hidden="true">
+            <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
+              <path d="m11 6 3 4m0-4-3 4" />
+            </svg>
+            <svg class="icon icon-on" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
+              <path d="M10.75 5.75a3.2 3.2 0 0 1 0 4.5M12.75 4a5.7 5.7 0 0 1 0 8" />
+            </svg>
+          </span>
           <span class="btnLabel" data-i18n="toolbar.sound">Sound</span>
         </button>
         <button id="mouseButton" class="touch-only" aria-pressed="false" aria-label="Toggle mouse buttons" data-i18n-aria="toolbar.mouseAria">
@@ -225,23 +239,27 @@
           <span class="btnLabel" data-i18n="toolbar.mouse">Mouse</span>
         </button>
         <button id="updateButton" class="iconOnly" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Update host" data-i18n-aria="update.buttonAria" title="Update host" data-i18n-title="update.buttonAria">
-          <svg class="icon update-idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="6" />
-            <path d="M8 10.5V5.5M5.75 7.75 8 5.5l2.25 2.25" />
-          </svg>
-          <svg class="icon update-progress" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <circle class="ring-track" cx="8" cy="8" r="6" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.6" />
-            <circle class="ring-fill" cx="8" cy="8" r="6" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" pathLength="100" />
-          </svg>
+          <span class="iconSwap" aria-hidden="true">
+            <svg class="icon update-idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 10.5V5.5M5.75 7.75 8 5.5l2.25 2.25" />
+            </svg>
+            <svg class="icon update-progress" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle class="ring-track" cx="8" cy="8" r="6" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.6" />
+              <circle class="ring-fill" cx="8" cy="8" r="6" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" pathLength="100" />
+            </svg>
+          </span>
         </button>
         <span class="divider" aria-hidden="true"></span>
         <button id="full" aria-label="Toggle full screen" data-i18n-aria="toolbar.fullscreenAria">
-          <svg class="icon icon-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2.5 5.75V2.5h3.25M10.25 2.5h3.25v3.25M13.5 10.25v3.25h-3.25M5.75 13.5H2.5v-3.25" />
-          </svg>
-          <svg class="icon icon-exit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5.75 2.5v3.25H2.5M10.25 2.5v3.25h3.25M13.5 10.25h-3.25v3.25M2.5 10.25h3.25v3.25" />
-          </svg>
+          <span class="iconSwap" aria-hidden="true">
+            <svg class="icon icon-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 5.75V2.5h3.25M10.25 2.5h3.25v3.25M13.5 10.25v3.25h-3.25M5.75 13.5H2.5v-3.25" />
+            </svg>
+            <svg class="icon icon-exit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5.75 2.5v3.25H2.5M10.25 2.5v3.25h3.25M13.5 10.25h-3.25v3.25M2.5 10.25h3.25v3.25" />
+            </svg>
+          </span>
           <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
         </button>
       </nav>

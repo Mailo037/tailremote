@@ -1,4 +1,4 @@
-export const I18N_VERSION = '7b5fcc04e517';
+export const I18N_VERSION = 'b61e4fa678ab';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -70,6 +70,14 @@ const EN_DICT = {
   "conn.reverseControl": "{name} is controlling this device. Switching will disconnect its remote desktop sessions with this device.",
   "conn.kept": "Existing connection kept.",
   "toolbar.aria": "Desktop controls",
+  "toolbar.move": "Move toolbar",
+  "toolbar.moveTitle": "Drag to move · Double-click to reset",
+  "toolbar.dockTopCenter": "Top center",
+  "toolbar.dockTopLeft": "Top-left corner",
+  "toolbar.dockTopRight": "Top-right corner",
+  "toolbar.dockBottomCenter": "Bottom center",
+  "toolbar.dockBottomLeft": "Bottom-left corner",
+  "toolbar.dockBottomRight": "Bottom-right corner",
   "toolbar.pin": "Pin toolbar",
   "toolbar.pinTitle": "Pin toolbar (keep visible)",
   "toolbar.unpinTitle": "Unpin toolbar (auto-hide)",
@@ -93,6 +101,7 @@ const EN_DICT = {
   "panel.fit": "Fit",
   "panel.actual": "1:1",
   "panel.openNewTab": "Open in new tab",
+  "panel.switchDisplay": "Switch to display",
   "panel.openNamedNewTab": "Open {name} in new tab",
   "panel.removeVirtual": "Remove virtual display",
   "panel.addVirtualRow": "+ Add virtual display",

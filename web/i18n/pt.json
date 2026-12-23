@@ -158,5 +158,14 @@
   "update.reconnectingTitle": "Atualizando host para v{version}…",
   "update.reconnectingSub": "Reconectando automaticamente assim que o host reiniciar.",
   "update.completedToast": "Host atualizado para v{version}",
-  "update.failed": "Falha ao atualizar o host."
+  "update.failed": "Falha ao atualizar o host.",
+  "toolbar.move": "Mover barra",
+  "toolbar.moveTitle": "Arraste para mover · Clique duplo para redefinir",
+  "toolbar.dockTopCenter": "Topo centralizado",
+  "toolbar.dockTopLeft": "Canto superior esquerdo",
+  "toolbar.dockTopRight": "Canto superior direito",
+  "toolbar.dockBottomCenter": "Base centralizada",
+  "toolbar.dockBottomLeft": "Canto inferior esquerdo",
+  "toolbar.dockBottomRight": "Canto inferior direito",
+  "panel.switchDisplay": "Alternar para esta tela"
 }

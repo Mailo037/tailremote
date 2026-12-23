@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
-import { getLanguage, localizeError, t } from './i18n.js';
+import { getLanguage, localizeError, onLanguageChange, t } from './i18n.js';
 import { formatNetworkPath } from './panels.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -207,6 +207,7 @@ export function initOverlay({
   let hostCauseProbeInFlight = null;
   let hostCauseProbeAt = 0;
   let hostCauseCached = null;
+  let activeAuthPrompt = false;
   activeTouchCursorShape = 'default';
 
   const probeHostCaptureCause = async (force = false) => {
@@ -523,6 +524,7 @@ export function initOverlay({
   const showConnection = (title, failed = false, aiDiag = null) => {
     if (hostUpdating) return;
     const seq = ++connectionShowSeq;
+    activeAuthPrompt = false;
     $('connectionSub').hidden = true;
     clearConnectOverlay();
     $('connection').hidden = false;
@@ -632,6 +634,7 @@ export function initOverlay({
 
   const showAuth = (message = '') => {
     showConnection(t('conn.authPrompt'), true);
+    activeAuthPrompt = true;
     $('reconnect').hidden = true;
     $('authForm').hidden = false;
     $('authError').textContent = message;
@@ -639,6 +642,13 @@ export function initOverlay({
     $('authSubmit').disabled = false;
     setTimeout(() => $('authToken').focus(), 0);
   };
+
+  onLanguageChange(() => {
+    if (activeAuthPrompt && !$('connection').hidden && !$('authForm').hidden) {
+      $('connectionTitle').textContent = t('conn.authPrompt');
+    }
+    if (hudPath) setRevealRelayState(hudPath);
+  });
 
   $('authForm').onsubmit = async (event) => {
     event.preventDefault();

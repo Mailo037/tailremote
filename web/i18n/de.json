@@ -158,5 +158,14 @@
   "update.reconnectingTitle": "Host wird auf v{version} aktualisiert…",
   "update.reconnectingSub": "Verbindung wird nach dem Neustart automatisch wiederhergestellt.",
   "update.completedToast": "Host auf v{version} aktualisiert",
-  "update.failed": "Host-Update fehlgeschlagen."
+  "update.failed": "Host-Update fehlgeschlagen.",
+  "toolbar.move": "Leiste verschieben",
+  "toolbar.moveTitle": "Ziehen zum Verschieben · Doppelklick zum Zurücksetzen",
+  "toolbar.dockTopCenter": "Oben mittig",
+  "toolbar.dockTopLeft": "Ecke oben links",
+  "toolbar.dockTopRight": "Ecke oben rechts",
+  "toolbar.dockBottomCenter": "Unten mittig",
+  "toolbar.dockBottomLeft": "Ecke unten links",
+  "toolbar.dockBottomRight": "Ecke unten rechts",
+  "panel.switchDisplay": "Zu Bildschirm wechseln"
 }

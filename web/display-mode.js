@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { applyDomI18n, t } from './i18n.js';
+import { enhanceSelect } from './ui-controls.js';
 
 const size = (width, height) => width + ' × ' + height;
 let displayModeVersion = 0;
@@ -283,6 +284,7 @@ export function windowsDisplayModes(content, display, onChange, sessionID) {
   const label = document.createElement('span');
   label.textContent = t('mode.hostResolution');
   field.replaceChildren(label, select);
+  const enhancedSelect = enhanceSelect(select);
   const match = box.querySelector('[data-match]');
   const restore = box.querySelector('[data-restore]');
   const modeActions = box.querySelector('.modeActions');
@@ -312,6 +314,7 @@ export function windowsDisplayModes(content, display, onChange, sessionID) {
     restore.hidden = !display.canRestore;
     if (modeActions) modeActions.hidden = match.hidden && restore.hidden;
     select.value = sizeKey(display.pixelWidth,display.pixelHeight);
+    enhancedSelect?.sync?.();
   }
   async function apply(body) {
     if (!active() || busy) return;
@@ -351,6 +354,7 @@ export function windowsDisplayModes(content, display, onChange, sessionID) {
       return option;
     });
     if (options.length) select.replaceChildren(...options);
+    enhancedSelect?.sync?.();
   };
   if (Array.isArray(availableModes) && availableModes.length) {
     populateOptions(availableModes);
@@ -373,5 +377,8 @@ export function windowsDisplayModes(content, display, onChange, sessionID) {
   window.addEventListener('resize', render, {signal:controller.signal});
   screen?.orientation?.addEventListener?.('change', render, {signal:controller.signal});
   document.addEventListener('fullscreenchange', render, {signal:controller.signal});
-  return () => controller.abort();
+  return () => {
+    enhancedSelect?.destroy?.();
+    controller.abort();
+  };
 }

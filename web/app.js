@@ -10,6 +10,8 @@ import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { codecName, initSession } from './session.js';
+import { installToolbarDock } from './toolbar-dock.js';
+import { attachScrollFade, closeFloatingMenus } from './ui-controls.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -66,7 +68,7 @@ function startViewer() {
   const stage = $('stage');
   const toolbar = $('toolbar');
   const panel = $('panel');
-  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay;
+  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, toolbarDock;
   let hideTimer;
   let viewerHz = 60;
   let selectionGeneration = 0;
@@ -579,7 +581,35 @@ function startViewer() {
     }
   });
   stage.addEventListener('pointerdown', () => {
-    if (!toolbar.classList.contains('collapsed') && !panel.open) collapse();
+    if (!toolbar.classList.contains('collapsed') && !panel.open && !toolbarDock?.isDragging?.()) collapse();
+  });
+
+  attachScrollFade(panel);
+  attachScrollFade($('transferQueueList'));
+
+  for (const surface of [panel, $('connection')]) {
+    surface?.addEventListener('contextmenu', (e) => {
+      if (e.target.closest?.('input, textarea')) return;
+      e.preventDefault();
+    });
+  }
+
+  toolbarDock = installToolbarDock({
+    viewer: $('viewer'),
+    toolbar,
+    dragHandle: $('toolbarDragHandle'),
+    revealBar: $('revealBar'),
+    panel,
+    isPinned: () => toolbarPinned,
+    togglePin: () => $('pinBarButton').click(),
+    onDragStart: () => {
+      panels?.closePanel();
+      closeFloatingMenus();
+      clearTimeout(hideTimer);
+    },
+    onDragEnd: () => {
+      scheduleHide();
+    },
   });
 
   const zoom = touchViewer ? createZoom(stage, video) : createDesktopView(stage, video, $('desktopExtent'), () => (
@@ -643,6 +673,7 @@ function startViewer() {
     onCodecChange: session.resetHevcAutoFallback,
     showToast: (msg, ms) => transfer.showToast(msg, ms),
     restoreStageFocus,
+    positionPanel: () => toolbarDock?.positionPanel(),
   });
   displaySwitcher = installDisplaySwitcher({
     toolbar,

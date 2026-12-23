@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
+import { enhanceSelect } from './ui-controls.js';
 
 export function formatNetworkPath(path) {
   if (!path) return '';
@@ -43,14 +44,16 @@ export function segmentedField(parent, label, choices, selected, onChange) {
 }
 
 function selectField(parent, label, choices, selected, onChange) {
-  const row = el('label', null, 'field');
+  const row = el('div', null, 'field');
   const select = el('select');
+  select.setAttribute('aria-label', label);
   for (const [value, title] of choices) select.add(new Option(title, value));
   select.value = selected;
   select.onchange = () => onChange(select.value);
   row.append(el('span', label), select);
   parent.append(row);
-  return row;
+  const enhanced = enhanceSelect(select);
+  return { row, select, enhanced };
 }
 
 export function renderStreamPanel({
@@ -90,7 +93,6 @@ export function renderStreamPanel({
     if (modeButtons[0]) modeButtons[0].setAttribute('aria-pressed', String(!isSaver));
     if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
   };
-  content.append(el('p', t('panel.streamModeDesc'), 'sub'));
   segmentedField(
     content,
     t('panel.statsHud'),
@@ -123,14 +125,13 @@ export function renderStreamPanel({
   const supported = (getHost().codecs || []).filter(
     (c) => !browserCodecs || browserCodecs.some((b) => codecName(b.mimeType) === codecName(c)),
   );
-  const codecRow = selectField(
+  const { select: codecSelect, enhanced: codecEnhanced } = selectField(
     details,
     t('panel.codec'),
     [['auto', t('panel.automatic')], ...supported.map((c) => [c, c])],
     prefs.codec,
     (v) => preference('codec', v),
   );
-  const codecSelect = codecRow.querySelector('select');
   if (getDisplay()?.hdr === true) {
     segmentedField(details, t('panel.hdr'), [['off', t('panel.off')], ['on', t('panel.on')]],
       prefs.hdr ? 'on' : 'off', (v) => preference('hdr', v === 'on'));
@@ -278,8 +279,10 @@ export function renderStreamPanel({
     );
     if (!inbound) return;
     const codec = report.get(inbound.codecId)?.mimeType?.split('/')[1];
-    if (codec && getPrefs()?.codec === 'auto')
+    if (codec && getPrefs()?.codec === 'auto') {
       codecSelect.options[0].text = t('panel.automaticCodec', { codec });
+      codecEnhanced?.sync?.();
+    }
     if (!details.open) return;
     const pair = report.get(report.get(inbound.transportId)?.selectedCandidatePairId);
     const dt = previousReceiver ? (inbound.timestamp - previousReceiver.timestamp) / 1000 : 0;
@@ -347,6 +350,7 @@ export function renderStreamPanel({
       stopStats = null;
       clearTimeout(relayCopyTimer);
       relayCopyTimer = null;
+      codecEnhanced?.destroy?.();
     },
   };
 }

@@ -158,5 +158,14 @@
   "update.reconnectingTitle": "ホストを v{version} に更新中…",
   "update.reconnectingSub": "ホストの再起動後、自動的に再接続します。",
   "update.completedToast": "ホストを v{version} に更新しました",
-  "update.failed": "ホストの更新に失敗しました。"
+  "update.failed": "ホストの更新に失敗しました。",
+  "toolbar.move": "ツールバーを移動",
+  "toolbar.moveTitle": "ドラッグで移動 · ダブルクリックでリセット",
+  "toolbar.dockTopCenter": "上部中央",
+  "toolbar.dockTopLeft": "左上隅",
+  "toolbar.dockTopRight": "右上隅",
+  "toolbar.dockBottomCenter": "下部中央",
+  "toolbar.dockBottomLeft": "左下隅",
+  "toolbar.dockBottomRight": "右下隅",
+  "panel.switchDisplay": "このディスプレイに切り替え"
 }
