@@ -1,0 +1,275 @@
+name: Release All Platforms
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional release version (e.g. 2.1.0). Leave empty for automatic 2.0.<run>'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  ESBUILD_VERSION: '0.28.2'
+
+concurrency:
+  group: fork-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: Compute Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      version_code: ${{ steps.v.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: v
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -n "${INPUT_VERSION}" ]]; then
+            VERSION="${INPUT_VERSION#v}"
+          else
+            BASE=$(grep -oE 'TAILREMOTE_VERSION\s+"[0-9]+\.[0-9]+' windows/CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+' | head -n 1 || echo "2.0")
+            VERSION="${BASE}.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+  build-android:
+    name: Build Android APK
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build and sign APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" ]]; then
+            mkdir -p android/.keystore
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > android/.keystore/release.jks
+            export ANDROID_KEYSTORE_PATH="$(pwd)/android/.keystore/release.jks"
+          fi
+          chmod +x android/build.sh
+          ./android/build.sh "${{ needs.meta.outputs.version }}" "${{ needs.meta.outputs.version_code }}"
+          mkdir -p out-android
+          cp android/dist/TailRemote-android.apk "out-android/TailRemote-${{ needs.meta.outputs.version }}-android.apk"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-apk
+          path: out-android/TailRemote-${{ needs.meta.outputs.version }}-android.apk
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x64 (.exe & .zip)
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Cache Mbed TLS (Windows x64)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-win-x64-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.ps1', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/cng_alt/**') }}
+
+      - name: Install pinned esbuild
+        shell: pwsh
+        run: |
+          npm install -g --ignore-scripts "esbuild@$env:ESBUILD_VERSION"
+          $npmRoot = (npm root -g).Trim()
+          $resolved = $null
+          foreach ($cand in @(
+            (Join-Path $npmRoot 'esbuild\node_modules\@esbuild\win32-x64\esbuild.exe'),
+            (Join-Path $npmRoot '@esbuild\win32-x64\esbuild.exe')
+          )) {
+            if (Test-Path -LiteralPath $cand) { $resolved = $cand; break }
+          }
+          if (-not $resolved) { throw "Pinned esbuild binary not found under $npmRoot" }
+          "ESBUILD_PATH=$resolved" >> $env:GITHUB_ENV
+
+      - name: Build and package Windows x64
+        shell: pwsh
+        run: |
+          ./windows/release.ps1 -Architecture x64 -Version "${{ needs.meta.outputs.version }}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-x64
+          path: |
+            dist/TailRemote-${{ needs.meta.outputs.version }}-windows-x64-setup.exe
+            dist/TailRemote-${{ needs.meta.outputs.version }}-windows-x64.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS arm64 (.dmg & .zip)
+    needs: meta
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set macOS bundle version
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ needs.meta.outputs.version }}" macos/Packaging/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ needs.meta.outputs.version }}" macos/Packaging/Info.plist
+
+      - name: Cache Mbed TLS (macOS arm64)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-macos-${{ runner.arch }}-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.sh', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/apple_alt/**') }}
+
+      - name: Install pinned esbuild
+        run: |
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}"
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/darwin-arm64/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then
+            ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"
+          fi
+          [[ -x "$ESBUILD_BIN" ]] || { echo "::error::Pinned esbuild binary not found"; exit 1; }
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+
+      - name: Build and package macOS app
+        run: |
+          ./tailrtc/scripts/build_mbedtls_min.sh
+          TAILREMOTE_UI_TEST=0 ./macos/build.sh --release
+          APP="macos/.build/TailRemote.app"
+          V="${{ needs.meta.outputs.version }}"
+          mkdir -p out-macos dmg-staging
+          cp -R "$APP" dmg-staging/TailRemote.app
+          ln -s /Applications dmg-staging/Applications
+          hdiutil create -volname "TailRemote" -srcfolder dmg-staging -fs HFS+ -layout NONE -ov -format UDZO "out-macos/TailRemote-${V}-macos-arm64.dmg"
+          ditto -c -k --norsrc --noextattr --keepParent "$APP" "out-macos/TailRemote-${V}-macos-arm64.zip"
+          ls -lh out-macos/
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-arm64
+          path: |
+            out-macos/TailRemote-${{ needs.meta.outputs.version }}-macos-arm64.dmg
+            out-macos/TailRemote-${{ needs.meta.outputs.version }}-macos-arm64.zip
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux .deb (${{ matrix.arch }})
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            esbuild_pkg: linux-x64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            esbuild_pkg: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Linux build dependencies and pinned esbuild
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config \
+            libwayland-dev wayland-protocols libpipewire-0.3-dev \
+            libssl-dev libsystemd-dev libei-dev libx264-dev libopenh264-7 \
+            libxkbcommon0 python3 dpkg-dev binutils
+          ESBUILD_DIR="$RUNNER_TEMP/esbuild"
+          npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}"
+          ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/${{ matrix.esbuild_pkg }}/bin/esbuild"
+          if [[ ! -x "$ESBUILD_BIN" ]]; then
+            ESBUILD_BIN="$ESBUILD_DIR/node_modules/.bin/esbuild"
+          fi
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+
+      - name: Build and package .deb
+        run: |
+          cmake -S linux -B build-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTAILREMOTE_VERSION="${{ needs.meta.outputs.version }}"
+          cmake --build build-linux --parallel
+          ./linux/packaging/deb/build-deb.sh \
+            --binary build-linux/tailremote \
+            --version "${{ needs.meta.outputs.version }}" \
+            --arch "${{ matrix.arch }}" \
+            --out-dir out-linux
+          ls -lh out-linux/
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-deb-${{ matrix.arch }}
+          path: out-linux/tailremote_*.deb
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [meta, build-android, build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-apk
+          path: release-files
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-x64
+          path: release-files
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: macos-arm64
+          path: release-files
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-deb-amd64
+          path: release-files
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-deb-arm64
+          path: release-files
+
+      - name: Generate SHA-256 checksums and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release-files
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+          cd ..
+          TAG="${{ needs.meta.outputs.tag }}"
+          gh release create "$TAG" release-files/* \
+            --title "TailRemote ${TAG}" \
+            --target "${GITHUB_SHA}" \
+            --generate-notes \
+            --latest

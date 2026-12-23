@@ -8,12 +8,26 @@ const DICT = {
     'action.save': 'Save',
     'action.connect': 'Connect',
     'action.edit': 'Edit',
+    'action.changeIcon': 'Change icon',
     'action.remove': 'Remove host',
     'action.confirmRemove': 'Tap again to remove',
     'action.setDefault': 'Use for auto-connect',
     'action.retry': 'Retry',
     'field.address': 'Host address',
     'field.name': 'Name (optional)',
+    'field.icon': 'Icon',
+    'icon.desktop': 'Desktop',
+    'icon.laptop': 'Laptop',
+    'icon.gaming': 'Gaming',
+    'icon.server': 'Server',
+    'icon.terminal': 'Terminal',
+    'icon.home': 'Home',
+    'icon.work': 'Work',
+    'icon.tv': 'TV',
+    'icon.cloud': 'Cloud',
+    'icon.phone': 'Mobile',
+    'icon.studio': 'Media',
+    'icon.custom': 'Custom image',
     'error.invalidUrl': 'Enter a valid host address, e.g. my-pc.ts.net:7443',
     'error.unreachable': 'Could not reach {host}',
     'setting.autoConnect': 'Open automatically on launch',
@@ -30,12 +44,26 @@ const DICT = {
     'action.save': 'Speichern',
     'action.connect': 'Verbinden',
     'action.edit': 'Bearbeiten',
+    'action.changeIcon': 'Icon ändern',
     'action.remove': 'Host entfernen',
     'action.confirmRemove': 'Nochmal tippen zum Entfernen',
     'action.setDefault': 'Für automatischen Start nutzen',
     'action.retry': 'Erneut',
     'field.address': 'Host-Adresse',
     'field.name': 'Name (optional)',
+    'field.icon': 'Icon',
+    'icon.desktop': 'Desktop',
+    'icon.laptop': 'Laptop',
+    'icon.gaming': 'Gaming',
+    'icon.server': 'Server',
+    'icon.terminal': 'Terminal',
+    'icon.home': 'Zuhause',
+    'icon.work': 'Arbeit',
+    'icon.tv': 'Fernseher',
+    'icon.cloud': 'Cloud',
+    'icon.phone': 'Mobil',
+    'icon.studio': 'Medien',
+    'icon.custom': 'Eigenes Bild',
     'error.invalidUrl': 'Bitte eine gültige Adresse eingeben, z. B. mein-pc.ts.net:7443',
     'error.unreachable': '{host} nicht erreichbar',
     'setting.autoConnect': 'Beim Start automatisch verbinden',
@@ -44,6 +72,65 @@ const DICT = {
     'status.checking': 'Prüfe…',
   },
 };
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export const HOST_ICONS = {
+  desktop: [
+    ['rect', { x: '1.75', y: '2.5', width: '12.5', height: '8.5', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M5.5 13.75h5M8 11v2.75' }],
+  ],
+  laptop: [
+    ['rect', { x: '2.75', y: '3', width: '10.5', height: '7.5', rx: '1.75', class: 'iconFill' }],
+    ['path', { d: 'M1.5 12.75h13' }],
+  ],
+  gaming: [
+    ['path', { d: 'M3.5 5.25h9a2.5 2.5 0 0 1 2.4 3.2l-.7 2.6a1.75 1.75 0 0 1-3.1.6l-1-1.3H5.9l-1 1.3a1.75 1.75 0 0 1-3.1-.6l-.7-2.6a2.5 2.5 0 0 1 2.4-3.2Z', class: 'iconFill' }],
+    ['path', { d: 'M5.25 7.75v2M4.25 8.75h2M10.75 8h.01M12 9.25h.01' }],
+  ],
+  server: [
+    ['rect', { x: '2.25', y: '2.25', width: '11.5', height: '4.75', rx: '1.5', class: 'iconFill' }],
+    ['rect', { x: '2.25', y: '9', width: '11.5', height: '4.75', rx: '1.5', class: 'iconFill' }],
+    ['path', { d: 'M4.75 4.6h.01M4.75 11.4h.01M8.5 4.6h2.75M8.5 11.4h2.75' }],
+  ],
+  terminal: [
+    ['rect', { x: '1.75', y: '2.5', width: '12.5', height: '11', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M4.5 6.25 6.75 8 4.5 9.75M8 10h3.25' }],
+  ],
+  home: [
+    ['path', { d: 'M2.5 7.5 8 2.75 13.5 7.5v5a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5Z', class: 'iconFill' }],
+    ['path', { d: 'M6.5 14v-3.5h3V14' }],
+  ],
+  work: [
+    ['rect', { x: '2', y: '5', width: '12', height: '8.5', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M5.75 5V3.75A1.25 1.25 0 0 1 7 2.5h2a1.25 1.25 0 0 1 1.25 1.25V5M2 9h12' }],
+  ],
+  tv: [
+    ['rect', { x: '1.5', y: '3.25', width: '13', height: '8.75', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M5 14h6' }],
+  ],
+  cloud: [
+    ['path', { d: 'M4.75 12.75h7a2.5 2.5 0 0 0 .4-4.97 3.75 3.75 0 0 0-7.2-.93A2.75 2.75 0 0 0 4.75 12.75Z', class: 'iconFill' }],
+  ],
+  phone: [
+    ['rect', { x: '4.25', y: '1.75', width: '7.5', height: '12.5', rx: '1.8', class: 'iconFill' }],
+    ['path', { d: 'M7 11.75h2' }],
+  ],
+  studio: [
+    ['rect', { x: '2', y: '2.75', width: '12', height: '10.5', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M6.75 6.25 10.5 8l-3.75 1.75Z' }],
+  ],
+};
+
+export const HOST_ICON_KEYS = Object.keys(HOST_ICONS);
+
+export function resolveHostIconKey(host, livePlatform = '') {
+  if (host?.icon && HOST_ICONS[host.icon]) return host.icon;
+  const plat = String(livePlatform || host?.platform || '').toLowerCase();
+  if (plat === 'macos' || plat === 'darwin') return 'laptop';
+  if (plat === 'linux') return 'server';
+  return 'desktop';
+}
 
 const lang = (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
 document.documentElement.lang = lang;
@@ -66,6 +153,8 @@ let hosts = [];
 let settings = { autoConnect: false, defaultHostId: '' };
 const statusById = new Map();
 let editingId = null;
+let selectedIcon = '';
+let selectedCustomImage = '';
 let lastFailedUrl = '';
 let toastTimer = 0;
 
@@ -171,21 +260,28 @@ function formatPlatform(p) {
   return p;
 }
 
-function renderAutoConnect() {
-  const row = $('autoConnectRow');
-  if (hosts.length === 0) {
-    row.hidden = true;
-    return;
+function createHostIconSvg(key, size = 20) {
+  const shapes = HOST_ICONS[key] || HOST_ICONS.desktop;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of shapes) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    svg.append(node);
   }
-  row.hidden = false;
-  const target = hosts.find((h) => h.id === settings.defaultHostId) || hosts[0];
-  $('autoConnectTarget').textContent = target ? target.name || defaultHostName(target.url) : '';
-  $('autoConnectToggle').setAttribute('aria-checked', String(Boolean(settings.autoConnect)));
+  return svg;
 }
 
 function svgEl(paths, size = 16) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
+  const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.setAttribute('width', String(size));
   svg.setAttribute('height', String(size));
@@ -196,11 +292,23 @@ function svgEl(paths, size = 16) {
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
   for (const d of paths) {
-    const p = document.createElementNS(ns, 'path');
+    const p = document.createElementNS(SVG_NS, 'path');
     p.setAttribute('d', d);
     svg.append(p);
   }
   return svg;
+}
+
+function renderAutoConnect() {
+  const row = $('autoConnectRow');
+  if (hosts.length === 0) {
+    row.hidden = true;
+    return;
+  }
+  row.hidden = false;
+  const target = hosts.find((h) => h.id === settings.defaultHostId) || hosts[0];
+  $('autoConnectTarget').textContent = target ? target.name || defaultHostName(target.url) : '';
+  $('autoConnectToggle').setAttribute('aria-checked', String(Boolean(settings.autoConnect)));
 }
 
 function renderHosts() {
@@ -218,8 +326,22 @@ function renderHosts() {
     const main = document.createElement('button');
     main.type = 'button';
     main.className = 'hostMain';
+
+    const tile = document.createElement('span');
+    tile.className = 'hostIconTile' + (state.state === 'online' ? ' online' : '');
+    if (host.customIcon && typeof host.customIcon === 'string' && host.customIcon.startsWith('data:image/')) {
+      const img = document.createElement('img');
+      img.className = 'hostIconImg';
+      img.src = host.customIcon;
+      img.alt = '';
+      tile.append(img);
+    } else {
+      tile.append(createHostIconSvg(resolveHostIconKey(host, state.platform), 20));
+    }
     const dot = document.createElement('span');
     dot.className = 'statusDot ' + (state.state || 'offline');
+    tile.append(dot);
+
     const info = document.createElement('span');
     info.className = 'hostInfo';
     const title = document.createElement('span');
@@ -234,20 +356,20 @@ function renderHosts() {
     else if (state.state === 'checking') parts.push(t('status.checking'));
     meta.textContent = parts.join(' · ');
     info.append(title, meta);
-    main.append(dot, info);
+    main.append(tile, info);
     main.onclick = () => connectToHost(host);
 
     const more = document.createElement('button');
     more.type = 'button';
     more.className = 'hostMore';
     more.setAttribute('aria-label', host.name || displayHostAddress(host.url));
-    const dotsSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const dotsSvg = document.createElementNS(SVG_NS, 'svg');
     dotsSvg.setAttribute('viewBox', '0 0 16 16');
     dotsSvg.setAttribute('width', '16');
     dotsSvg.setAttribute('height', '16');
     dotsSvg.setAttribute('fill', 'currentColor');
     for (const cy of [4, 8, 12]) {
-      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      const c = document.createElementNS(SVG_NS, 'circle');
       c.setAttribute('cx', '8');
       c.setAttribute('cy', String(cy));
       c.setAttribute('r', '1.3');
@@ -263,6 +385,79 @@ function renderHosts() {
     card.append(main, more);
     list.append(card);
   }
+}
+
+function renderIconPicker() {
+  const picker = $('iconPicker');
+  if (!picker) return;
+  picker.replaceChildren();
+
+  for (const key of HOST_ICON_KEYS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'iconChoice';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-label', t('icon.' + key));
+    btn.title = t('icon.' + key);
+    const active = !selectedCustomImage && selectedIcon === key;
+    btn.setAttribute('aria-checked', String(active));
+    btn.append(createHostIconSvg(key, 20));
+    btn.onclick = () => {
+      selectedCustomImage = '';
+      selectedIcon = key;
+      renderIconPicker();
+    };
+    picker.append(btn);
+  }
+
+  const customBtn = document.createElement('button');
+  customBtn.type = 'button';
+  customBtn.className = 'iconChoice';
+  customBtn.setAttribute('role', 'radio');
+  customBtn.setAttribute('aria-label', t('icon.custom'));
+  customBtn.title = t('icon.custom');
+  customBtn.setAttribute('aria-checked', String(Boolean(selectedCustomImage)));
+  if (selectedCustomImage) {
+    const img = document.createElement('img');
+    img.src = selectedCustomImage;
+    img.alt = '';
+    customBtn.append(img);
+  } else {
+    customBtn.append(svgEl(['M2.5 4.25A1.75 1.75 0 0 1 4.25 2.5h7.5a1.75 1.75 0 0 1 1.75 1.75v7.5a1.75 1.75 0 0 1-1.75 1.75h-7.5A1.75 1.75 0 0 1 2.5 11.75Z', 'M2.75 11.25 6 8l2.5 2.5 1.75-1.75 3 3', 'M6 5.75h.01'], 18));
+  }
+  customBtn.onclick = () => {
+    const input = $('customIconInput');
+    if (input) {
+      input.value = '';
+      input.click();
+    }
+  };
+  picker.append(customBtn);
+}
+
+function resizeCustomImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const size = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/webp', 0.86));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function attachLongPress(el, onTrigger) {
@@ -344,6 +539,12 @@ function openHostMenu(host) {
       openHostSheet(host);
     },
   });
+  addItem(t('action.changeIcon'), {
+    onClick: (_, __, done) => {
+      done();
+      openHostSheet(host, { focusIcon: true });
+    },
+  });
   const isDefault = (settings.defaultHostId || hosts[0]?.id) === host.id;
   addItem(t('action.setDefault'), {
     active: isDefault,
@@ -387,17 +588,21 @@ function closeHostMenu() {
   setTimeout(() => { backdrop.hidden = true; }, 190);
 }
 
-function openHostSheet(host = null) {
+function openHostSheet(host = null, { focusIcon = false } = {}) {
   editingId = host?.id || null;
+  selectedCustomImage = host?.customIcon || '';
+  selectedIcon = host ? resolveHostIconKey(host, statusById.get(host.id)?.platform) : 'desktop';
   $('sheetTitle').textContent = host ? t('action.editHost') : t('action.addHost');
   $('hostUrlInput').value = host ? host.url : '';
   $('hostNameInput').value = host ? host.name || '' : '';
   $('sheetError').hidden = true;
+  renderIconPicker();
   const backdrop = $('sheetBackdrop');
   backdrop.hidden = false;
   requestAnimationFrame(() => {
     backdrop.classList.add('open');
-    $('hostUrlInput').focus();
+    if (focusIcon) $('iconPicker')?.querySelector('.iconChoice[aria-checked="true"]')?.focus?.();
+    else $('hostUrlInput').focus();
   });
 }
 
@@ -502,6 +707,16 @@ function init() {
     renderAutoConnect();
   };
 
+  $('customIconInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      selectedCustomImage = await resizeCustomImage(file);
+      selectedIcon = '';
+      renderIconPicker();
+    } catch {}
+  });
+
   $('hostSheet').onsubmit = (e) => {
     e.preventDefault();
     const url = normalizeHostUrl($('hostUrlInput').value);
@@ -517,6 +732,8 @@ function init() {
         target.url = url;
         target.name = enteredName || defaultHostName(url);
         target.customName = Boolean(enteredName);
+        target.icon = selectedCustomImage ? '' : selectedIcon;
+        target.customIcon = selectedCustomImage || '';
       }
     } else {
       const item = {
@@ -524,6 +741,8 @@ function init() {
         url,
         name: enteredName || defaultHostName(url),
         customName: Boolean(enteredName),
+        icon: selectedCustomImage ? '' : selectedIcon,
+        customIcon: selectedCustomImage || '',
       };
       hosts.unshift(item);
       if (!settings.defaultHostId) settings.defaultHostId = item.id;

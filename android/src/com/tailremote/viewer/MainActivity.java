@@ -203,8 +203,16 @@ public class MainActivity extends Activity {
                 fileUploadCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                String mime = "*/*";
+                if (params != null && params.getAcceptTypes() != null && params.getAcceptTypes().length > 0) {
+                    String first = params.getAcceptTypes()[0];
+                    if (first != null && !first.trim().isEmpty()) {
+                        mime = first.trim();
+                    }
+                }
+                intent.setType(mime);
+                boolean allowMultiple = params == null || params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple);
                 try {
                     startActivityForResult(intent, REQ_FILE_CHOOSER);
                     return true;
