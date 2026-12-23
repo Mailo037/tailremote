@@ -159,7 +159,7 @@ void startCardAnimation() {
 }
 
 bool compact() { return width < 448; }
-int deviceTop() { return 82 + int(std::round(currentCardH)) + 44; }
+int deviceTop() { return kShareCardTop + int(std::round(currentCardH)) + 44; }
 int devicesCardHeight() {
     if (peers.empty())
         return 56;
@@ -188,24 +188,25 @@ void layout() {
     height = std::max(380, MulDiv(r.bottom, 9600, dpi * textScale));
     scrollY = std::clamp(scrollY, 0, maxContentScroll());
 
-    // Fixed header: Left status | Center segmented Tailscale/LAN tabs | Right minimize & close
-    constexpr int kSegW = 178, kSegH = 26;
-    constexpr int statusX = 16;
-    int segX = (width - kSegW) / 2;
-    float stateTw = measureTextWidth(controls[StatusLabel].text, fmtSemiBold.Get()) / (float(dpi * textScale) / 9600.0f);
-    int maxStateW = std::max(68, segX - statusX - 10);
-    int statePillW = std::clamp(int(std::ceil(stateTw)) + 34, 68, std::min(compact() ? 104 : 124, maxStateW));
-    put(StatusLabel, statusX, 12, statePillW, 25);
-    put(TabTailscale, segX + 2, 13, 86, kSegH - 4);
-    put(TabDirect, segX + 90, 13, 86, kSegH - 4);
+    // Fixed custom titlebar: Left brand + quiet status | Center open drag area | Right minimize & close
+    float scaleF = float(dpi * textScale) / 9600.0f;
+    float brandW = measureTextWidth(L"TailRemote", fmtPeer.Get()) / scaleF;
+    int statusX = 50 + int(std::ceil(brandW)) + 14;
+    float stateTw = measureTextWidth(controls[StatusLabel].text, fmtSmall.Get()) / scaleF;
+    int maxStateW = std::max(64, (width - 96) - statusX);
+    int stateW = std::clamp(int(std::ceil(stateTw)) + 20, 64, maxStateW);
+    put(StatusLabel, statusX, 13, stateW, 22);
     put(WinMinBtn, width - 82, 8, 36, 32);
     put(WinCloseBtn, width - 44, 8, 36, 32);
 
-    // Scrollable middle content (Share This PC + My Devices)
-    putScrollable(SectionLabel, 22, 54, width - 44, 20);
+    // Scrollable middle content: Share header row (title left, Tailscale/LAN segmented toggle right)
+    int segX = width - 20 - kShareSegW;
+    putScrollable(SectionLabel, 22, kShareSegY + 3, std::max(80, segX - 30), 22);
+    putScrollable(TabTailscale, segX + 3, kShareSegY + 3, 86, kShareSegH - 6);
+    putScrollable(TabDirect, segX + 89, kShareSegY + 3, 86, kShareSegH - 6);
 
     // Tailscale card controls (card x = 20..width-20, h = 120; QR = 88x88 with exact 16dip top/bottom/right)
-    int cardTop = 82;
+    int cardTop = kShareCardTop;
     int textWidth = width - ((!model.url.empty() && !compact()) ? 226 : 124);
     putScrollable(HostLabel, 88, cardTop + 14, textWidth, 21);
     putScrollable(HintLabel, 88, cardTop + 36, textWidth, 18);
@@ -248,7 +249,6 @@ void layout() {
     layoutDevices();
 
     // Fixed footer: measure checkbox widths dynamically for right alignment.
-    float scaleF = float(dpi * textScale) / 9600.0f;
     int loginW = std::clamp(int(std::ceil(measureTextWidth(controls[Login].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);
     int unlockW =
         std::clamp(int(std::ceil(measureTextWidth(controls[RemoteUnlock].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);

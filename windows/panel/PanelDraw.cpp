@@ -31,24 +31,12 @@ static void drawControl(int id) {
     } else if (id == TabTailscale || id == TabDirect) {
         bool isTs = (id == TabTailscale);
         bool selected = (isTs && shareTab == ShareTab::Tailscale) || (!isTs && shareTab == ShareTab::Direct);
-        bool active = isTs ? (!model.url.empty() && model.networkError.empty())
-                           : (model.directEnabled && model.directError.empty());
         if (!selected && hot) {
-            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(6.0f), btnHover, line, 0.0f, 0.0f);
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(6.0f), tint, line, 0.0f, 0.0f);
         }
         std::wstring label = isTs ? L"Tailscale" : L"LAN / VPN";
         auto *tf = selected ? fmtTabSemiBold.Get() : fmtTabMedium.Get();
-        float tw = measureTextWidth(label, tf);
-        float dotD = pxf(6.0f);
-        float gap = pxf(5.0f);
-        float totalW = dotD + gap + tw;
-        float startX = std::max(pxf(4.0f), (float(bw) - totalW) * 0.5f);
-        auto dotBr = active ? makeBrush(good) : makeBrush(muted, 0.35f);
-        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(startX + dotD * 0.5f, float(bh) * 0.5f),
-                                         dotD * 0.5f, dotD * 0.5f),
-                           dotBr.Get());
-        drawText(label, tf, startX + dotD + gap, 0.0f, float(bw) - (startX + dotD + gap), float(bh),
-                 selected ? ink : muted);
+        drawText(label, tf, 0.0f, 0.0f, float(bw), float(bh), selected ? ink : muted, DWRITE_TEXT_ALIGNMENT_CENTER);
     } else if (id == DirToggle) {
         drawToggleSwitch(0.0f, 0.0f, float(bw), float(bh), toggleAnim, hot, enabled);
     } else if (id == DirPortPill) {
@@ -117,21 +105,15 @@ static void drawControl(int id) {
         drawRotateIcon(float(bw) * 0.5f, float(bh) * 0.5f, !enabled ? muted : (hot || pressed) ? dangerRed : ink);
     } else if (id == StatusLabel) {
         auto text = controls[StatusLabel].text;
-        float tw = measureTextWidth(text, fmtSemiBold.Get());
-        float pillW = std::min(float(bw), tw + pxf(34.0f));
-        float pillL = 0.0f;
-        float pillT = pxf(1.0f), pillH = float(bh) - pxf(2.0f);
         bool ok = (!model.url.empty() || model.directEnabled) && model.displays > 0;
+        bool hasConn = ok && model.connections > 0;
         COLORREF dotCol = ok ? accent : muted;
-        COLORREF pillBg = highContrast ? bg : card;
-        COLORREF pillFg = highContrast ? ink : ok ? ink : muted;
-        fillRoundRect(pillL, pillT, pillW, pillH, pxf(10.0f), pillBg, ink, highContrast ? 1.0f : 0.0f,
-                      highContrast ? 1.0f : 0.0f);
+        COLORREF textCol = hasConn ? ink : muted;
         float dotR = pxf(3.2f);
         auto dotBr = makeBrush(dotCol);
-        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pillL + pxf(13.5f), float(bh) * 0.5f), dotR, dotR),
-                           dotBr.Get());
-        drawText(text, fmtSemiBold.Get(), pillL + pxf(22.0f), 0.0f, pillW - pxf(28.0f), float(bh), pillFg);
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dotR + pxf(1.0f), float(bh) * 0.5f), dotR, dotR), dotBr.Get());
+        drawText(text, fmtSmall.Get(), dotR * 2.0f + pxf(8.0f), 0.0f,
+                 std::max(1.0f, float(bw) - (dotR * 2.0f + pxf(8.0f))), float(bh), textCol);
     } else if (id == WinMinBtn || id == WinCloseBtn) {
         bool isClose = (id == WinCloseBtn);
         if (hot || pressed) {
@@ -550,8 +532,18 @@ void paint() {
         rt->SetTransform(D2D1::Matrix3x2F::Translation(0, float(-scrollY)));
         ensureShadows();
 
+        // Share section segmented tab track (right-aligned on "Share this PC" header row)
+        {
+            float segX = float(width - 20 - kShareSegW);
+            fillRoundRect(pxf(segX), pxf(float(kShareSegY)), pxf(float(kShareSegW)), pxf(float(kShareSegH)),
+                          pxf(10.0f), segTrack, line, highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
+            fillRoundRect(pxf(segX + 3.0f + 86.0f * tabAnim), pxf(float(kShareSegY + 3)), pxf(86.0f),
+                          pxf(float(kShareSegH - 6)), pxf(6.0f), segSelected, line, highContrast ? 1.0f : 0.0f,
+                          highContrast ? 1.0f : 0.0f);
+        }
+
         // Share This PC card (flat Variant C surface, 16px radius, no shadow or outline)
-        float cardTopF = 82.0f;
+        float cardTopF = float(kShareCardTop);
         float cardH = currentCardH;
         float borderAlpha = highContrast ? 1.0f : 0.0f;
         fillRoundRect(pxf(20.0f), pxf(cardTopF), pxf(float(width - 40)), pxf(cardH), pxf(16.0f), card, line,
@@ -567,9 +559,11 @@ void paint() {
                       highContrast ? 1.0f : 0.0f);
 
         drawControl(SectionLabel);
+        drawControl(TabTailscale);
+        drawControl(TabDirect);
         rt->SetTransform(D2D1::Matrix3x2F::Identity());
-        rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(82)-scrollY), float(client.right),
-                                            pxf(82 + cardH)-scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
+        rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(kShareCardTop) - scrollY), float(client.right),
+                                            pxf(float(kShareCardTop) + cardH) - scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
         for (int id : {HostLabel, HintLabel, Copy, QR, TsOpenConsole, TsCopyAiBtn, DirectTitle, DirToggle,
                        DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo, NoInterface, DirCopyBtn, DirResetBtn,
                        DirQrBtn})
@@ -597,17 +591,10 @@ void paint() {
         }
         rt->PopAxisAlignedClip();
 
-        // Fixed header centered segmented tab track (flat Variant C)
-        {
-            constexpr float kSegW = 178.0f, kSegH = 26.0f;
-            float segX = float((width - int(kSegW)) / 2);
-            fillRoundRect(pxf(segX), pxf(11.0f), pxf(kSegW), pxf(kSegH), pxf(10.0f), segTrack, line,
-                          highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
-        }
-
-        fillRoundRect(pxf(float((width - 178) / 2 + 2) + 88 * tabAnim), pxf(13), pxf(86), pxf(22), pxf(6),
-                      segSelected, line, highContrast ? 1.f : 0.0f, highContrast ? 1.0f : 0.0f);
-        for (int id : {StatusLabel, TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, FooterVersion, RemoteUnlock, Login})
+        // Fixed custom titlebar: brand mark + TailRemote + quiet status on left, min/close on right
+        drawBrandIcon(pxf(20.0f), pxf(13.0f), pxf(22.0f), pxf(22.0f));
+        drawText(L"TailRemote", fmtPeer.Get(), pxf(50.0f), pxf(12.0f), pxf(120.0f), pxf(24.0f), ink);
+        for (int id : {StatusLabel, WinMinBtn, WinCloseBtn, FooterVersion, RemoteUnlock, Login})
             drawControl(id);
         const HRESULT endHr = rt->EndDraw();
         if (SUCCEEDED(endHr)) {

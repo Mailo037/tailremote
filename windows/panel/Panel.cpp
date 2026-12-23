@@ -109,7 +109,8 @@ static int hitControl(POINT pt) {
         const auto &c = controls[id];
         if (!c.visible || !PtInRect(&c.rect, pt)) continue;
         if (c.scrollable && (pt.y < px(kHeaderH) || pt.y >= px(height - kFooterH))) continue;
-        if (c.scrollable && id < FirstPeer && pt.y >= pxf(82 + currentCardH) - scrollY) continue;
+        if (c.scrollable && id < FirstPeer && id != TabTailscale && id != TabDirect &&
+            pt.y >= pxf(float(kShareCardTop) + currentCardH) - scrollY) continue;
         return id;
     }
     return 0;
