@@ -121,11 +121,25 @@ button:disabled {
   gap: 10px;
 }
 
-.brand img {
+.brandTile {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-sm);
-  display: block;
+  background: var(--s2);
+  color: var(--t1);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.brandTile .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.brandTile .iconFill {
+  fill: currentColor;
+  fill-opacity: 0.22;
 }
 
 .brand h1 {
@@ -563,6 +577,103 @@ button:disabled {
   max-width: 300px;
 }
 
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.btnWithIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btnWithIcon .icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.appUpdateCard {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--s1);
+}
+
+.appUpdateTop {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.appUpdateBtn {
+  flex: none;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: var(--inner);
+  background: var(--s2);
+  color: var(--t1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.appUpdateBtn:hover:not(:disabled) {
+  background: var(--s3);
+}
+
+.appUpdateBtn.isAccent {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.appUpdateBtn.isAccent:hover:not(:disabled) {
+  opacity: 0.92;
+  background: var(--accent);
+}
+
+.inputWithAction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inputWithAction .textInput {
+  flex: 1;
+  min-width: 0;
+}
+
+.inputIconBtn {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--inner);
+  background: var(--s2);
+  color: var(--t1);
+}
+
+.inputIconBtn:hover {
+  background: var(--s3);
+}
+
+.inputIconBtn .icon {
+  width: 19px;
+  height: 19px;
+}
+
 .primaryBtn {
   background: var(--accent);
   color: var(--accent-ink);
@@ -892,6 +1003,174 @@ button:disabled {
 .toast.visible {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* Fullscreen QR Scanner overlay */
+.qrBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: var(--bg);
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease);
+}
+
+.qrBackdrop.open {
+  opacity: 1;
+}
+
+.qrScanner {
+  width: 100%;
+  max-width: 520px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: calc(max(16px, env(safe-area-inset-top)) + 4px) 16px calc(max(20px, env(safe-area-inset-bottom)) + 8px);
+}
+
+.qrTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qrTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.qrTopActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qrTopActions .iconBtn.active {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.qrViewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 260px;
+  border-radius: var(--radius);
+  background: var(--s1);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.qrVideo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.qrReticle {
+  position: relative;
+  width: min(68vw, 240px);
+  height: min(68vw, 240px);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.qrCorner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-color: var(--accent);
+  border-style: solid;
+  border-width: 0;
+  transition: border-color 0.18s var(--ease);
+}
+
+.qrCorner.tl {
+  top: 0;
+  left: 0;
+  border-top-width: 3px;
+  border-left-width: 3px;
+  border-top-left-radius: 10px;
+}
+
+.qrCorner.tr {
+  top: 0;
+  right: 0;
+  border-top-width: 3px;
+  border-right-width: 3px;
+  border-top-right-radius: 10px;
+}
+
+.qrCorner.bl {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 3px;
+  border-left-width: 3px;
+  border-bottom-left-radius: 10px;
+}
+
+.qrCorner.br {
+  bottom: 0;
+  right: 0;
+  border-bottom-width: 3px;
+  border-right-width: 3px;
+  border-bottom-right-radius: 10px;
+}
+
+.qrScanLine {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.8;
+  animation: qrSweep 2.1s ease-in-out infinite;
+}
+
+@keyframes qrSweep {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(calc(min(68vw, 240px) - 34px));
+    opacity: 0.95;
+  }
+}
+
+.qrFooter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.qrStatus {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--t2);
+  text-align: center;
+  min-height: 20px;
+}
+
+.qrStatus.error {
+  color: var(--danger);
+}
+
+.qrPhotoBtn {
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

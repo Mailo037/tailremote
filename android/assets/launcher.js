@@ -1,8 +1,9 @@
 const DICT = {
   en: {
     'empty.title': 'No hosts yet',
-    'empty.sub': 'Add your Tailscale or LAN TailRemote address once to connect with a single tap.',
+    'empty.sub': 'Scan the QR code in TailRemote on your PC or enter your Tailscale/LAN address.',
     'action.addHost': 'Add host',
+    'action.scanQr': 'Scan QR code',
     'action.editHost': 'Edit host',
     'action.cancel': 'Cancel',
     'action.save': 'Save',
@@ -55,11 +56,33 @@ const DICT = {
     'update.failed': 'Update check failed',
     'update.approvalRequired': 'Approve this device on {name} under Access first',
     'update.accessDenied': 'Full control permission required on {name}',
+    'qr.title': 'Scan QR code',
+    'qr.hint': 'Point your camera at the QR code in TailRemote on your PC',
+    'qr.starting': 'Starting camera…',
+    'qr.denied': 'Camera permission denied. Allow camera access or choose a photo.',
+    'qr.unsupported': 'Live QR scanning is unavailable on this device. Choose a photo or paste the link.',
+    'qr.notFound': 'No TailRemote QR code found in this image',
+    'qr.invalid': 'Not a valid TailRemote address',
+    'qr.detected': 'QR code scanned',
+    'qr.fromPhoto': 'Scan from photo',
+    'appUpdate.title': 'TailRemote App',
+    'appUpdate.upToDate': 'Up to date',
+    'appUpdate.available': 'Version v{ver} available',
+    'appUpdate.checking': 'Checking for updates…',
+    'appUpdate.downloading': 'Downloading update… {pct}%',
+    'appUpdate.verifying': 'Verifying APK…',
+    'appUpdate.installing': 'Opening installer…',
+    'appUpdate.permission': 'Allow installs from TailRemote in settings, then return',
+    'appUpdate.checkBtn': 'Check',
+    'appUpdate.updateBtn': 'Update',
+    'appUpdate.upToDateToast': 'TailRemote App v{ver} is up to date',
+    'appUpdate.failed': 'Could not check for app updates',
   },
   de: {
     'empty.title': 'Noch keine Hosts',
-    'empty.sub': 'Füge deine Tailscale- oder LAN-Adresse einmal hinzu, um dich direkt mit einem Tipp zu verbinden.',
+    'empty.sub': 'Scanne den QR-Code in TailRemote auf deinem PC oder gib deine Tailscale-/LAN-Adresse ein.',
     'action.addHost': 'Host hinzufügen',
+    'action.scanQr': 'QR-Code scannen',
     'action.editHost': 'Host bearbeiten',
     'action.cancel': 'Abbrechen',
     'action.save': 'Speichern',
@@ -112,6 +135,27 @@ const DICT = {
     'update.failed': 'Update-Prüfung fehlgeschlagen',
     'update.approvalRequired': 'Bitte dieses Gerät erst auf {name} unter Zugriff erlauben',
     'update.accessDenied': 'Vollzugriff auf {name} erforderlich',
+    'qr.title': 'QR-Code scannen',
+    'qr.hint': 'Richte die Kamera auf den QR-Code in TailRemote auf deinem PC',
+    'qr.starting': 'Kamera wird gestartet…',
+    'qr.denied': 'Kamerazugriff verweigert. Erlaube die Kamera oder wähle ein Foto.',
+    'qr.unsupported': 'Live-QR-Scan auf diesem Gerät nicht verfügbar. Wähle ein Foto oder füge den Link ein.',
+    'qr.notFound': 'Kein TailRemote-QR-Code in diesem Bild gefunden',
+    'qr.invalid': 'Keine gültige TailRemote-Adresse im QR-Code',
+    'qr.detected': 'QR-Code erkannt',
+    'qr.fromPhoto': 'Aus Foto scannen',
+    'appUpdate.title': 'TailRemote App',
+    'appUpdate.upToDate': 'Auf dem neuesten Stand',
+    'appUpdate.available': 'Version v{ver} verfügbar',
+    'appUpdate.checking': 'Suche nach Updates…',
+    'appUpdate.downloading': 'Update wird geladen… {pct}%',
+    'appUpdate.verifying': 'APK wird geprüft…',
+    'appUpdate.installing': 'Installer wird geöffnet…',
+    'appUpdate.permission': 'Bitte Installation aus dieser App erlauben und zurückkehren',
+    'appUpdate.checkBtn': 'Prüfen',
+    'appUpdate.updateBtn': 'Updaten',
+    'appUpdate.upToDateToast': 'TailRemote App v{ver} ist aktuell',
+    'appUpdate.failed': 'App-Update-Prüfung fehlgeschlagen',
   },
 };
 
@@ -203,6 +247,28 @@ let selectedCustomImage = '';
 let lastFailedUrl = '';
 let toastTimer = 0;
 
+let appUpdateState = {
+  currentVersion: '',
+  latestVersion: '',
+  updateAvailable: false,
+  apkUrl: '',
+  phase: 'idle', // idle | checking | available | downloading | verifying | installing | permission | error
+  progress: 0,
+  error: '',
+};
+
+let qrState = {
+  open: false,
+  mode: 'connect', // connect | fill
+  stream: null,
+  track: null,
+  torchOn: false,
+  detector: null,
+  rafId: 0,
+  lastScanAt: 0,
+  scanning: false,
+};
+
 export function normalizeHostUrl(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return null;
@@ -218,6 +284,36 @@ export function normalizeHostUrl(raw) {
     return u.toString().replace(/\/$/, '');
   } catch {
     return null;
+  }
+}
+
+export function extractScannedHostUrl(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  const trMatch = text.match(/tailremote:\/\/[^\s]+/i);
+  if (trMatch) {
+    try {
+      const u = new URL(trMatch[0]);
+      const inner = u.searchParams.get('url');
+      if (inner) return normalizeHostUrl(inner);
+    } catch {}
+  }
+  const httpMatch = text.match(/https?:\/\/[^\s]+/i);
+  if (httpMatch) {
+    return normalizeHostUrl(httpMatch[0]);
+  }
+  if (!/\s/.test(text) && (text.includes('.') || text.includes(':') || /^localhost\b/i.test(text))) {
+    return normalizeHostUrl(text);
+  }
+  return null;
+}
+
+function originOfUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.origin;
+  } catch {
+    return '';
   }
 }
 
@@ -835,14 +931,353 @@ function openHostMenu(host) {
   });
 
   backdrop.hidden = false;
+  syncNativeOverlayFlag();
   requestAnimationFrame(() => backdrop.classList.add('open'));
+}
+
+function syncNativeOverlayFlag() {
+  const anyOpen = qrState.open
+    || !$('sheetBackdrop')?.hidden
+    || !$('menuBackdrop')?.hidden;
+  nativeBridge?.setOverlayOpen?.(anyOpen);
+}
+
+function renderAppUpdateCard() {
+  const card = $('appUpdateCard');
+  if (!card) return;
+  const verChip = $('appUpdateVersion');
+  const sub = $('appUpdateSub');
+  const btn = $('appUpdateBtn');
+  const icon = $('appUpdateIcon');
+  const track = $('appUpdateProgressTrack');
+  const bar = $('appUpdateProgressBar');
+
+  const cur = appUpdateState.currentVersion || '1.0.0';
+  const latest = appUpdateState.latestVersion || cur;
+  const phase = appUpdateState.phase;
+  const avail = appUpdateState.updateAvailable && Boolean(appUpdateState.apkUrl);
+
+  if (verChip) {
+    verChip.textContent = avail ? `v${cur} → v${latest}` : `v${cur}`;
+    verChip.classList.toggle('online', avail);
+  }
+  if (icon) {
+    icon.classList.toggle('online', avail || phase === 'downloading' || phase === 'verifying' || phase === 'installing');
+  }
+
+  const showProgress = phase === 'downloading' || phase === 'verifying';
+  if (track) track.hidden = !showProgress;
+  if (bar && showProgress) {
+    const pct = Math.round(Math.max(0, Math.min(1, Number(appUpdateState.progress || 0))) * 100);
+    bar.style.width = `${pct}%`;
+  }
+
+  if (sub) {
+    if (phase === 'checking') {
+      sub.textContent = t('appUpdate.checking');
+    } else if (phase === 'downloading') {
+      const pct = Math.round(Math.max(0, Math.min(1, Number(appUpdateState.progress || 0))) * 100);
+      sub.textContent = t('appUpdate.downloading', { pct });
+    } else if (phase === 'verifying') {
+      sub.textContent = t('appUpdate.verifying');
+    } else if (phase === 'installing') {
+      sub.textContent = t('appUpdate.installing');
+    } else if (phase === 'permission') {
+      sub.textContent = t('appUpdate.permission');
+    } else if (phase === 'error') {
+      sub.textContent = appUpdateState.error || t('appUpdate.failed');
+    } else if (avail) {
+      sub.textContent = t('appUpdate.available', { ver: latest });
+    } else {
+      sub.textContent = t('appUpdate.upToDate');
+    }
+  }
+
+  if (btn) {
+    const busy = phase === 'checking' || phase === 'downloading' || phase === 'verifying';
+    btn.disabled = busy;
+    if (avail && phase !== 'checking') {
+      btn.textContent = t('appUpdate.updateBtn');
+      btn.classList.add('isAccent');
+    } else {
+      btn.textContent = t('appUpdate.checkBtn');
+      btn.classList.remove('isAccent');
+    }
+  }
+}
+
+function checkAppUpdate(manual = false) {
+  if (!nativeBridge?.checkAppUpdate) {
+    if (manual) showToast(t('appUpdate.failed'));
+    return;
+  }
+  appUpdateState.phase = 'checking';
+  appUpdateState.error = '';
+  renderAppUpdateCard();
+  nativeBridge.checkAppUpdate(Boolean(manual));
+}
+
+function installAppUpdate() {
+  if (!appUpdateState.apkUrl || !nativeBridge?.installAppUpdate) {
+    checkAppUpdate(true);
+    return;
+  }
+  appUpdateState.phase = 'downloading';
+  appUpdateState.progress = 0;
+  appUpdateState.error = '';
+  renderAppUpdateCard();
+  nativeBridge.installAppUpdate(appUpdateState.apkUrl);
+}
+
+function setQrStatus(msg, isError = false) {
+  const el = $('qrStatusText');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle('error', Boolean(isError));
+}
+
+function stopQrCamera() {
+  if (qrState.rafId) {
+    cancelAnimationFrame(qrState.rafId);
+    qrState.rafId = 0;
+  }
+  qrState.scanning = false;
+  qrState.torchOn = false;
+  if (qrState.stream) {
+    for (const track of qrState.stream.getTracks()) {
+      try { track.stop(); } catch {}
+    }
+    qrState.stream = null;
+  }
+  qrState.track = null;
+  const video = $('qrVideo');
+  if (video) {
+    try { video.pause(); } catch {}
+    video.srcObject = null;
+  }
+  const torchBtn = $('qrTorchBtn');
+  if (torchBtn) {
+    torchBtn.hidden = true;
+    torchBtn.classList.remove('active');
+  }
+}
+
+function closeQrScanner() {
+  stopQrCamera();
+  if (!qrState.open) return;
+  qrState.open = false;
+  const backdrop = $('qrScannerBackdrop');
+  if (backdrop) {
+    backdrop.classList.remove('open');
+    setTimeout(() => {
+      if (!qrState.open) backdrop.hidden = true;
+      syncNativeOverlayFlag();
+    }, 180);
+  }
+  syncNativeOverlayFlag();
+}
+
+function handleScannedQrValue(rawValue) {
+  const url = extractScannedHostUrl(rawValue);
+  if (!url) {
+    setQrStatus(t('qr.invalid'), true);
+    return false;
+  }
+  navigator.vibrate?.(20);
+  const mode = qrState.mode;
+  closeQrScanner();
+
+  if (mode === 'fill') {
+    const urlInput = $('hostUrlInput');
+    const nameInput = $('hostNameInput');
+    if (urlInput) urlInput.value = url;
+    if (nameInput && !nameInput.value.trim()) {
+      nameInput.placeholder = defaultHostName(url);
+    }
+    const err = $('sheetError');
+    if (err) err.hidden = true;
+    showToast(t('qr.detected'));
+    return true;
+  }
+
+  const origin = originOfUrl(url);
+  let target = hosts.find((h) => h.url === url || (origin && originOfUrl(h.url) === origin));
+  if (target) {
+    target.url = url;
+  } else {
+    target = {
+      id: 'h-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      url,
+      name: defaultHostName(url),
+      customName: false,
+    };
+    hosts.unshift(target);
+    if (!settings.defaultHostId) settings.defaultHostId = target.id;
+  }
+  saveData();
+  renderHosts();
+  showToast(t('qr.detected'));
+  connectToHost(target);
+  return true;
+}
+
+async function ensureBarcodeDetector() {
+  if (qrState.detector) return qrState.detector;
+  if (typeof window.BarcodeDetector !== 'function') return null;
+  try {
+    if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+      const formats = await window.BarcodeDetector.getSupportedFormats();
+      if (Array.isArray(formats) && !formats.includes('qr_code')) return null;
+    }
+    qrState.detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    return qrState.detector;
+  } catch {
+    return null;
+  }
+}
+
+function runQrScanLoop() {
+  if (!qrState.open || !qrState.detector) return;
+  const video = $('qrVideo');
+  const step = async (ts) => {
+    if (!qrState.open) return;
+    if (video && video.readyState >= 2 && !qrState.scanning && ts - qrState.lastScanAt >= 140) {
+      qrState.scanning = true;
+      qrState.lastScanAt = ts;
+      try {
+        const codes = await qrState.detector.detect(video);
+        if (codes && codes.length > 0) {
+          for (const code of codes) {
+            if (code?.rawValue && handleScannedQrValue(code.rawValue)) {
+              qrState.scanning = false;
+              return;
+            }
+          }
+        }
+      } catch {}
+      qrState.scanning = false;
+    }
+    if (qrState.open) {
+      qrState.rafId = requestAnimationFrame(step);
+    }
+  };
+  qrState.rafId = requestAnimationFrame(step);
+}
+
+async function openQrScanner(mode = 'connect') {
+  qrState.mode = mode;
+  qrState.open = true;
+  const backdrop = $('qrScannerBackdrop');
+  if (backdrop) {
+    backdrop.hidden = false;
+    requestAnimationFrame(() => backdrop.classList.add('open'));
+  }
+  syncNativeOverlayFlag();
+  setQrStatus(t('qr.starting'), false);
+
+  const detector = await ensureBarcodeDetector();
+  if (!detector) {
+    setQrStatus(t('qr.unsupported'), true);
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setQrStatus(t('qr.unsupported'), true);
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+      audio: false,
+    });
+    if (!qrState.open) {
+      for (const tr of stream.getTracks()) tr.stop();
+      return;
+    }
+    qrState.stream = stream;
+    const video = $('qrVideo');
+    if (video) {
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+    }
+    const [track] = stream.getVideoTracks();
+    qrState.track = track || null;
+    const torchBtn = $('qrTorchBtn');
+    if (track && torchBtn && typeof track.getCapabilities === 'function') {
+      try {
+        const caps = track.getCapabilities();
+        if (caps?.torch) {
+          torchBtn.hidden = false;
+          torchBtn.classList.remove('active');
+        }
+      } catch {}
+    }
+    setQrStatus(t('qr.hint'), false);
+    runQrScanLoop();
+  } catch {
+    if (qrState.open) {
+      setQrStatus(t('qr.denied'), true);
+    }
+  }
+}
+
+async function toggleQrTorch() {
+  if (!qrState.track || typeof qrState.track.applyConstraints !== 'function') return;
+  const next = !qrState.torchOn;
+  try {
+    await qrState.track.applyConstraints({ advanced: [{ torch: next }] });
+    qrState.torchOn = next;
+    $('qrTorchBtn')?.classList.toggle('active', next);
+  } catch {}
+}
+
+async function scanQrFromPhotoFile(file) {
+  if (!file) return;
+  const detector = await ensureBarcodeDetector();
+  if (!detector) {
+    setQrStatus(t('qr.unsupported'), true);
+    return;
+  }
+  try {
+    let source = null;
+    if (typeof createImageBitmap === 'function') {
+      source = await createImageBitmap(file);
+    } else {
+      source = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+    const codes = await detector.detect(source);
+    if (typeof source.close === 'function') source.close();
+    if (codes && codes.length > 0) {
+      for (const code of codes) {
+        if (code?.rawValue && handleScannedQrValue(code.rawValue)) {
+          return;
+        }
+      }
+      setQrStatus(t('qr.invalid'), true);
+    } else {
+      setQrStatus(t('qr.notFound'), true);
+    }
+  } catch {
+    setQrStatus(t('qr.notFound'), true);
+  }
 }
 
 function closeHostMenu() {
   const backdrop = $('menuBackdrop');
   if (backdrop.hidden) return;
   backdrop.classList.remove('open');
-  setTimeout(() => { backdrop.hidden = true; }, 190);
+  setTimeout(() => {
+    backdrop.hidden = true;
+    syncNativeOverlayFlag();
+  }, 190);
 }
 
 function openHostSheet(host = null, { focusIcon = false } = {}) {
@@ -856,6 +1291,7 @@ function openHostSheet(host = null, { focusIcon = false } = {}) {
   renderIconPicker();
   const backdrop = $('sheetBackdrop');
   backdrop.hidden = false;
+  syncNativeOverlayFlag();
   requestAnimationFrame(() => {
     backdrop.classList.add('open');
     if (focusIcon) $('iconPicker')?.querySelector('.iconChoice[aria-checked="true"]')?.focus?.();
@@ -867,8 +1303,75 @@ function closeHostSheet() {
   const backdrop = $('sheetBackdrop');
   if (backdrop.hidden) return;
   backdrop.classList.remove('open');
-  setTimeout(() => { backdrop.hidden = true; }, 190);
+  setTimeout(() => {
+    backdrop.hidden = true;
+    syncNativeOverlayFlag();
+  }, 190);
 }
+
+window.__closeLauncherOverlay = () => {
+  if (qrState.open) {
+    closeQrScanner();
+    return;
+  }
+  if (!$('menuBackdrop')?.hidden) {
+    closeHostMenu();
+    return;
+  }
+  if (!$('sheetBackdrop')?.hidden) {
+    closeHostSheet();
+  }
+};
+
+window.__pauseQrScanner = () => {
+  if (qrState.open) {
+    closeQrScanner();
+  }
+};
+
+window.__onAppUpdateResult = (rawJson) => {
+  try {
+    const res = JSON.parse(rawJson);
+    if (res?.currentVersion) appUpdateState.currentVersion = res.currentVersion;
+    if (!res?.ok) {
+      appUpdateState.phase = 'error';
+      appUpdateState.error = res?.error || t('appUpdate.failed');
+      if (res?.manual) showToast(t('appUpdate.failed'));
+    } else {
+      appUpdateState.latestVersion = res.latestVersion || appUpdateState.currentVersion;
+      appUpdateState.apkUrl = res.apkUrl || '';
+      appUpdateState.updateAvailable = Boolean(res.updateAvailable && res.apkUrl);
+      appUpdateState.phase = appUpdateState.updateAvailable ? 'available' : 'idle';
+      appUpdateState.error = '';
+      if (res.manual) {
+        if (appUpdateState.updateAvailable) {
+          showToast(t('appUpdate.available', { ver: appUpdateState.latestVersion }));
+        } else {
+          showToast(t('appUpdate.upToDateToast', { ver: appUpdateState.currentVersion }));
+        }
+      }
+    }
+  } catch {
+    appUpdateState.phase = 'error';
+    appUpdateState.error = t('appUpdate.failed');
+  }
+  renderAppUpdateCard();
+};
+
+window.__onAppUpdateProgress = (rawJson) => {
+  try {
+    const res = JSON.parse(rawJson);
+    appUpdateState.phase = res?.state || 'idle';
+    appUpdateState.progress = Number(res?.progress || 0);
+    appUpdateState.error = res?.error || '';
+    if (appUpdateState.phase === 'error' && appUpdateState.error) {
+      showToast(appUpdateState.error);
+    } else if (appUpdateState.phase === 'permission') {
+      showToast(t('appUpdate.permission'));
+    }
+  } catch {}
+  renderAppUpdateCard();
+};
 
 window.__onTailscaleStatus = (rawJson) => {
   try {
@@ -1024,7 +1527,44 @@ function init() {
   }
   $('addBtn').onclick = () => openHostSheet();
   $('emptyAddBtn').onclick = () => openHostSheet();
-  $('refreshBtn').onclick = () => pingAllHosts();
+  const scanBtn = $('scanBtn');
+  if (scanBtn) scanBtn.onclick = () => openQrScanner('connect');
+  const emptyScanBtn = $('emptyScanBtn');
+  if (emptyScanBtn) emptyScanBtn.onclick = () => openQrScanner('connect');
+  const sheetScanBtn = $('sheetScanBtn');
+  if (sheetScanBtn) sheetScanBtn.onclick = () => openQrScanner('fill');
+  const qrCloseBtn = $('qrCloseBtn');
+  if (qrCloseBtn) qrCloseBtn.onclick = () => closeQrScanner();
+  const qrTorchBtn = $('qrTorchBtn');
+  if (qrTorchBtn) qrTorchBtn.onclick = () => toggleQrTorch();
+  const qrPhotoBtn = $('qrPhotoBtn');
+  if (qrPhotoBtn) {
+    qrPhotoBtn.onclick = () => {
+      const input = $('qrPhotoInput');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    };
+  }
+  $('qrPhotoInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) scanQrFromPhotoFile(file);
+  });
+  const appUpdateBtn = $('appUpdateBtn');
+  if (appUpdateBtn) {
+    appUpdateBtn.onclick = () => {
+      if (appUpdateState.updateAvailable && appUpdateState.apkUrl && appUpdateState.phase !== 'error') {
+        installAppUpdate();
+      } else {
+        checkAppUpdate(true);
+      }
+    };
+  }
+  $('refreshBtn').onclick = () => {
+    pingAllHosts();
+    checkAppUpdate(false);
+  };
   const tsBtn = $('tsActionBtn');
   if (tsBtn) tsBtn.onclick = () => nativeBridge?.openTailscale?.();
   $('sheetCancelBtn').onclick = () => closeHostSheet();
@@ -1095,14 +1635,25 @@ function init() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeQrScanner();
       closeHostMenu();
       closeHostSheet();
     }
   });
 
+  if (nativeBridge?.getAppVersion) {
+    try {
+      appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
+    } catch {}
+  } else {
+    appUpdateState.currentVersion = '2.6.5';
+  }
+
   loadData();
   renderHosts();
+  renderAppUpdateCard();
   pingAllHosts();
+  checkAppUpdate(false);
 
   const params = new URLSearchParams(location.search);
   const failed = params.get('failed');

@@ -10,7 +10,8 @@ globalThis.document = {
     addEventListener: () => {},
     replaceChildren: () => {},
     setAttribute: () => {},
-    classList: { add: () => {}, remove: () => {}, contains: () => false },
+    classList: { add: () => {}, remove: () => {}, toggle: () => {}, contains: () => false },
+    style: {},
     hidden: false,
     textContent: '',
     value: '',
@@ -22,7 +23,7 @@ globalThis.window = {};
 globalThis.location = { search: '' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
-const { HOST_ICON_KEYS, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
+const { HOST_ICON_KEYS, extractScannedHostUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
   assert.ok(HOST_ICON_KEYS.includes('gaming'));
@@ -52,4 +53,22 @@ test('normalizeHostUrl preserves paths and rejects empty or invalid input', () =
   );
   assert.equal(normalizeHostUrl(''), null);
   assert.equal(normalizeHostUrl('   '), null);
+});
+
+test('extractScannedHostUrl handles direct URLs, tokens, deep links, and rejects garbage', () => {
+  assert.equal(
+    extractScannedHostUrl('https://gaming-pc.tail123.ts.net:7443'),
+    'https://gaming-pc.tail123.ts.net:7443',
+  );
+  assert.equal(
+    extractScannedHostUrl('http://192.168.1.50:7443/?t=secret123'),
+    'http://192.168.1.50:7443/?t=secret123',
+  );
+  assert.equal(
+    extractScannedHostUrl('tailremote://connect?url=https%3A%2F%2Fmy-pc.ts.net%3A7443'),
+    'https://my-pc.ts.net:7443',
+  );
+  assert.equal(extractScannedHostUrl('192.168.0.10'), 'http://192.168.0.10:7443');
+  assert.equal(extractScannedHostUrl('not a url at all'), null);
+  assert.equal(extractScannedHostUrl('1234567890123'), null);
 });

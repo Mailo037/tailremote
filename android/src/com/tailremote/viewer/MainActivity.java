@@ -1,11 +1,13 @@
 package com.tailremote.viewer;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
@@ -16,6 +18,7 @@ import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -34,9 +37,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -55,6 +62,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
     private static final String PREFS_NAME = "tailremote_viewer";
@@ -62,16 +70,22 @@ public class MainActivity extends Activity {
     private static final String KEY_SETTINGS = "settings";
     private static final String KEY_VIEWER_KEY = "viewer_key";
     private static final String TAILSCALE_PKG = "com.tailscale.ipn";
+    private static final String GITHUB_RELEASES_API = "https://api.github.com/repos/Mailo037/tailremote/releases/latest";
     private static final String LAUNCHER_HOST = "appassets.tailremote.local";
     private static final String LAUNCHER_URL = "https://" + LAUNCHER_HOST + "/launcher.html";
     private static final int REQ_FILE_CHOOSER = 1001;
+    private static final int REQ_CAMERA = 1002;
 
     private WebView webView;
     private SharedPreferences prefs;
     private ExecutorService pingPool;
     private ValueCallback<Uri[]> fileUploadCallback;
+    private PermissionRequest pendingCameraRequest;
 
     private volatile boolean onLauncher = true;
+    private volatile boolean launcherOverlayOpen = false;
+    private final AtomicBoolean appUpdateDownloading = new AtomicBoolean(false);
+    private volatile boolean pendingApkInstallAfterPermission = false;
     private String activeHostOrigin = "";
     private String pendingExternalUrl = null;
     private long lastBackPressAt = 0L;
@@ -112,6 +126,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (pendingApkInstallAfterPermission) {
+            pendingApkInstallAfterPermission = false;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls()) {
+                File apk = ApkFileProvider.getUpdateFile(this);
+                if (apk.isFile()) {
+                    launchApkInstaller();
+                }
+            }
+        }
         if (onLauncher && webView != null) {
             String tsJson = probeTailscaleStatusJson();
             webView.evaluateJavascript(
@@ -123,11 +146,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (onLauncher && webView != null) {
+            webView.evaluateJavascript("window.__pauseQrScanner && window.__pauseQrScanner();", null);
+        }
         CookieManager.getInstance().flush();
     }
 
     @Override
     protected void onDestroy() {
+        if (pendingCameraRequest != null) {
+            try { pendingCameraRequest.deny(); } catch (Exception ignored) {}
+            pendingCameraRequest = null;
+        }
         if (pingPool != null) pingPool.shutdownNow();
         if (webView != null) {
             webView.destroy();
@@ -140,6 +170,10 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (onLauncher) {
+            if (launcherOverlayOpen && webView != null) {
+                webView.evaluateJavascript("window.__closeLauncherOverlay && window.__closeLauncherOverlay();", null);
+                return;
+            }
             super.onBackPressed();
             return;
         }
@@ -153,6 +187,32 @@ public class MainActivity extends Activity {
         boolean de = Locale.getDefault().getLanguage().startsWith("de");
         String msg = de ? "Erneut Zurück für Host-Liste" : "Press Back again for hosts";
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_CAMERA) return;
+        PermissionRequest req = pendingCameraRequest;
+        pendingCameraRequest = null;
+        if (req == null) return;
+        boolean granted = grantResults != null && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (granted && onLauncher) {
+            List<String> allowed = new ArrayList<>();
+            for (String res : req.getResources()) {
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)
+                        || PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(res)
+                        || PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                    allowed.add(res);
+                }
+            }
+            if (!allowed.isEmpty()) {
+                req.grant(allowed.toArray(new String[0]));
+                return;
+            }
+        }
+        req.deny();
     }
 
     @Override
@@ -203,11 +263,27 @@ public class MainActivity extends Activity {
             public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
                     List<String> allowed = new ArrayList<>();
+                    boolean wantsCamera = false;
                     for (String res : request.getResources()) {
                         if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(res)
                                 || PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
                             allowed.add(res);
+                        } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) && onLauncher) {
+                            wantsCamera = true;
                         }
+                    }
+                    if (wantsCamera) {
+                        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            allowed.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+                            request.grant(allowed.toArray(new String[0]));
+                        } else {
+                            if (pendingCameraRequest != null) {
+                                try { pendingCameraRequest.deny(); } catch (Exception ignored) {}
+                            }
+                            pendingCameraRequest = request;
+                            requestPermissions(new String[] { Manifest.permission.CAMERA }, REQ_CAMERA);
+                        }
+                        return;
                     }
                     if (!allowed.isEmpty()) {
                         request.grant(allowed.toArray(new String[0]));
@@ -349,6 +425,11 @@ public class MainActivity extends Activity {
 
     private void loadLauncher(boolean manual, String failedUrl) {
         onLauncher = true;
+        launcherOverlayOpen = false;
+        if (pendingCameraRequest != null) {
+            try { pendingCameraRequest.deny(); } catch (Exception ignored) {}
+            pendingCameraRequest = null;
+        }
         activeHostOrigin = "";
         setRemoteMode(false);
         StringBuilder target = new StringBuilder(LAUNCHER_URL);
@@ -377,6 +458,11 @@ public class MainActivity extends Activity {
         if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return;
         if (uri.getHost() == null || uri.getHost().isEmpty()) return;
         onLauncher = false;
+        launcherOverlayOpen = false;
+        if (pendingCameraRequest != null) {
+            try { pendingCameraRequest.deny(); } catch (Exception ignored) {}
+            pendingCameraRequest = null;
+        }
         activeHostOrigin = originOf(uri);
         setRemoteMode(true);
         webView.loadUrl(rawUrl.trim());
@@ -606,6 +692,108 @@ public class MainActivity extends Activity {
         return "ok";
     }
 
+    private String getInstalledAppVersion() {
+        try {
+            PackageManager pm = getPackageManager();
+            PackageInfo info = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? pm.getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0))
+                    : getPackageInfoLegacy(pm);
+            if (info != null && info.versionName != null && !info.versionName.trim().isEmpty()) {
+                return info.versionName.trim().replaceFirst("^[vV]", "");
+            }
+        } catch (Exception ignored) {}
+        return "1.0.0";
+    }
+
+    @SuppressWarnings("deprecation")
+    private PackageInfo getPackageInfoLegacy(PackageManager pm) throws PackageManager.NameNotFoundException {
+        return pm.getPackageInfo(getPackageName(), 0);
+    }
+
+    private static int[] parseSemver(String raw) {
+        int[] out = new int[] { 0, 0, 0 };
+        if (raw == null) return out;
+        String clean = raw.trim().replaceFirst("^[vV]", "");
+        int dash = clean.indexOf('-');
+        if (dash >= 0) clean = clean.substring(0, dash);
+        String[] parts = clean.split("\\.");
+        for (int i = 0; i < Math.min(3, parts.length); i++) {
+            try {
+                out[i] = Integer.parseInt(parts[i].replaceAll("[^0-9]", ""));
+            } catch (Exception ignored) {}
+        }
+        return out;
+    }
+
+    private static boolean isVersionNewer(String candidate, String current) {
+        int[] a = parseSemver(candidate);
+        int[] b = parseSemver(current);
+        for (int i = 0; i < 3; i++) {
+            if (a[i] != b[i]) return a[i] > b[i];
+        }
+        return false;
+    }
+
+    private static boolean isTrustedGithubUrl(String rawUrl) {
+        try {
+            Uri u = Uri.parse(rawUrl);
+            if (!"https".equalsIgnoreCase(u.getScheme())) return false;
+            String host = u.getHost();
+            if (host == null) return false;
+            String lower = host.toLowerCase(Locale.US);
+            return lower.equals("github.com")
+                    || lower.endsWith(".github.com")
+                    || lower.equals("githubusercontent.com")
+                    || lower.endsWith(".githubusercontent.com");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void emitAppUpdateProgress(String state, double progress, String error) {
+        JSONObject obj = new JSONObject();
+        try {
+            obj.put("state", state);
+            obj.put("progress", progress);
+            if (error != null && !error.isEmpty()) obj.put("error", error);
+        } catch (Exception ignored) {}
+        String payload = obj.toString();
+        runOnUiThread(() -> {
+            if (!onLauncher || webView == null) return;
+            webView.evaluateJavascript(
+                    "window.__onAppUpdateProgress && window.__onAppUpdateProgress(" + JSONObject.quote(payload) + ");",
+                    null);
+        });
+    }
+
+    private void launchApkInstaller() {
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                pendingApkInstallAfterPermission = true;
+                emitAppUpdateProgress("permission", 1.0, "");
+                try {
+                    Intent perm = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName()));
+                    startActivity(perm);
+                } catch (Exception e) {
+                    pendingApkInstallAfterPermission = false;
+                    emitAppUpdateProgress("error", 0.0, "Could not open install permission settings");
+                }
+                return;
+            }
+            try {
+                Intent install = new Intent(Intent.ACTION_VIEW);
+                install.setDataAndType(ApkFileProvider.UPDATE_URI, "application/vnd.android.package-archive");
+                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(install);
+                emitAppUpdateProgress("installing", 1.0, "");
+            } catch (Exception e) {
+                emitAppUpdateProgress("error", 0.0, e.getMessage() != null ? e.getMessage() : "Could not launch installer");
+            }
+        });
+    }
+
     private void openExternal(Uri uri) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
@@ -613,6 +801,169 @@ public class MainActivity extends Activity {
     }
 
     private final class NativeBridge {
+        @JavascriptInterface
+        public void setOverlayOpen(boolean open) {
+            launcherOverlayOpen = open;
+        }
+
+        @JavascriptInterface
+        public String getAppVersion() {
+            if (!onLauncher) return "";
+            return getInstalledAppVersion();
+        }
+
+        @JavascriptInterface
+        public void checkAppUpdate(boolean manual) {
+            if (!onLauncher) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                String current = getInstalledAppVersion();
+                try {
+                    out.put("manual", manual);
+                    out.put("currentVersion", current);
+                    HttpURLConnection conn = (HttpURLConnection) new URL(GITHUB_RELEASES_API).openConnection();
+                    conn.setConnectTimeout(6000);
+                    conn.setReadTimeout(8000);
+                    conn.setRequestMethod("GET");
+                    conn.setRequestProperty("Accept", "application/vnd.github+json");
+                    conn.setRequestProperty("User-Agent", "TailRemote-Android/" + current);
+                    int code = conn.getResponseCode();
+                    String body = readResponseStream(conn);
+                    conn.disconnect();
+                    if (code != 200 || body.isEmpty()) {
+                        out.put("ok", false);
+                        out.put("error", "HTTP " + code);
+                    } else {
+                        JSONObject rel = new JSONObject(body);
+                        String tag = rel.optString("tag_name", "").trim();
+                        String latest = tag.replaceFirst("^[vV]", "");
+                        String apkUrl = "";
+                        long apkSize = 0L;
+                        JSONArray assets = rel.optJSONArray("assets");
+                        if (assets != null) {
+                            for (int i = 0; i < assets.length(); i++) {
+                                JSONObject a = assets.optJSONObject(i);
+                                if (a == null) continue;
+                                String name = a.optString("name", "").toLowerCase(Locale.US);
+                                String dl = a.optString("browser_download_url", "");
+                                if (name.endsWith(".apk") && isTrustedGithubUrl(dl)) {
+                                    apkUrl = dl;
+                                    apkSize = a.optLong("size", 0L);
+                                    if (name.contains("android")) break;
+                                }
+                            }
+                        }
+                        boolean avail = !latest.isEmpty() && !apkUrl.isEmpty() && isVersionNewer(latest, current);
+                        out.put("ok", true);
+                        out.put("latestVersion", latest.isEmpty() ? current : latest);
+                        out.put("updateAvailable", avail);
+                        out.put("apkUrl", apkUrl);
+                        out.put("apkSize", apkSize);
+                    }
+                } catch (Exception e) {
+                    try {
+                        out.put("ok", false);
+                        out.put("error", e.getMessage() != null ? e.getMessage() : "Request failed");
+                    } catch (Exception ignored) {}
+                }
+                String payload = out.toString();
+                runOnUiThread(() -> {
+                    if (!onLauncher || webView == null) return;
+                    webView.evaluateJavascript(
+                            "window.__onAppUpdateResult && window.__onAppUpdateResult(" + JSONObject.quote(payload) + ");",
+                            null);
+                });
+            });
+        }
+
+        @JavascriptInterface
+        public void installAppUpdate(String apkUrl) {
+            if (!onLauncher || apkUrl == null || !isTrustedGithubUrl(apkUrl)) {
+                emitAppUpdateProgress("error", 0.0, "Invalid update URL");
+                return;
+            }
+            if (!appUpdateDownloading.compareAndSet(false, true)) {
+                return;
+            }
+            pingPool.execute(() -> {
+                File target = ApkFileProvider.getUpdateFile(MainActivity.this);
+                File part = new File(target.getParentFile(), ApkFileProvider.UPDATE_FILE_NAME + ".part");
+                try {
+                    emitAppUpdateProgress("downloading", 0.0, "");
+                    String currentUrl = apkUrl;
+                    HttpURLConnection conn = null;
+                    for (int hop = 0; hop < 6; hop++) {
+                        if (!isTrustedGithubUrl(currentUrl)) {
+                            throw new SecurityException("Untrusted redirect URL");
+                        }
+                        conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                        conn.setConnectTimeout(10000);
+                        conn.setReadTimeout(20000);
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setRequestProperty("User-Agent", "TailRemote-Android/" + getInstalledAppVersion());
+                        int code = conn.getResponseCode();
+                        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                            String loc = conn.getHeaderField("Location");
+                            conn.disconnect();
+                            conn = null;
+                            if (loc == null || loc.isEmpty()) throw new IllegalStateException("Empty redirect");
+                            currentUrl = loc;
+                            continue;
+                        }
+                        if (code != 200) {
+                            conn.disconnect();
+                            throw new IllegalStateException("Download failed (HTTP " + code + ")");
+                        }
+                        break;
+                    }
+                    if (conn == null) throw new IllegalStateException("Too many redirects");
+                    long total = conn.getContentLengthLong();
+                    long received = 0L;
+                    long lastEmit = 0L;
+                    try (InputStream in = conn.getInputStream();
+                         FileOutputStream out = new FileOutputStream(part)) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            received += n;
+                            long now = SystemClock.elapsedRealtime();
+                            if (now - lastEmit >= 120L) {
+                                lastEmit = now;
+                                double pct = total > 0 ? Math.min(0.99, (double) received / (double) total) : 0.5;
+                                emitAppUpdateProgress("downloading", pct, "");
+                            }
+                        }
+                    } finally {
+                        conn.disconnect();
+                    }
+
+                    emitAppUpdateProgress("verifying", 1.0, "");
+                    if (!part.isFile() || part.length() < 20000) {
+                        throw new IllegalStateException("Downloaded APK is incomplete");
+                    }
+                    byte[] magic = new byte[4];
+                    try (FileInputStream fis = new FileInputStream(part)) {
+                        if (fis.read(magic) != 4 || magic[0] != 0x50 || magic[1] != 0x4B || magic[2] != 0x03 || magic[3] != 0x04) {
+                            throw new IllegalStateException("Invalid APK archive");
+                        }
+                    }
+                    if (target.exists() && !target.delete()) {
+                        throw new IllegalStateException("Could not replace cached APK");
+                    }
+                    if (!part.renameTo(target)) {
+                        throw new IllegalStateException("Could not stage APK");
+                    }
+                    launchApkInstaller();
+                } catch (Exception e) {
+                    if (part.exists()) part.delete();
+                    emitAppUpdateProgress("error", 0.0, e.getMessage() != null ? e.getMessage() : "Update failed");
+                } finally {
+                    appUpdateDownloading.set(false);
+                }
+            });
+        }
+
         @JavascriptInterface
         public String getHosts() {
             if (!onLauncher) return "[]";

@@ -3,6 +3,15 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.6.5 (2026-12-23)
+
+> Android QR code scanner and native in-app APK self-updater.
+
+### Highlights
+- **Android in-app QR code scanner**: Scan TailRemote Tailscale, LAN/Direct, or `tailremote://` QR codes directly inside the Android app from the top bar, empty state, or Add Host sheet, with runtime camera permissions, flashlight toggle, and photo/screenshot fallback.
+- **Android in-app self-update**: Check the installed Android app version against the latest GitHub release, download the updated APK inside the app with a live progress bar, and launch Android's native package installer directly via `ApkFileProvider` without opening a browser.
+- **Unified brand icon**: Updated the Android launcher top bar icon to match the neutral Variant C desktop Hub and installer tile.
+
 ## v2.6.4 (2026-12-23)
 
 > Redesigned Windows installer and uninstaller windows to match the Tauri Hub UI.
