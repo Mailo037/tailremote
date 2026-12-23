@@ -26,9 +26,18 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   env: { platform: 'windows', port: 17581, hasLocalKey: false },
+  localSys: {
+    hostInstalled: false,
+    hostPath: null,
+    launchAtLogin: false,
+    remoteUnlock: false,
+    appVersion: '2.6.1',
+  },
   hasFetched: false,
   reachable: false,
+  startingHost: false,
   status: null,
+  offlineUpdate: null,
   peers: [],
   discovering: false,
   peersFailed: false,
@@ -48,6 +57,7 @@ const state = {
   dirAiCopied: false,
   directBusy: false,
   settingsBusy: false,
+  unlockBusy: false,
   wakingPeers: new Set(),
   wakeFeedback: new Map(),
   overrides: loadOverrides(),
@@ -190,7 +200,7 @@ function redactTokens(input) {
 }
 
 function buildAiPrompt(context, rawError, statusText) {
-  const ver = state.status?.update?.current || '2.6.0';
+  const ver = state.status?.update?.current || '2.6.1';
   const plat = state.env.platform === 'macos' ? 'macOS' : state.env.platform === 'linux' ? 'Linux' : 'Windows';
   return [
     'Troubleshoot this issue using https://tailremote.com/SKILL.md:',
@@ -467,6 +477,13 @@ async function renderShareCards() {
   tsCopyBtn.hidden = tsAction || !s?.url;
   setButtonContent(tsCopyBtn, state.tsCopied ? 'check' : 'copy', state.tsCopied ? t('copied') : t('copyLink'));
 
+  const tsStartHostBtn = $('tsStartHostBtn');
+  const showStartHost = state.hasFetched && !state.reachable && !tsAction && state.localSys.hostInstalled;
+  tsStartHostBtn.hidden = !showStartHost;
+  tsStartHostBtn.disabled = state.startingHost;
+  tsStartHostBtn.className = state.startingHost ? 'btn btn-neutral' : 'btn btn-accent';
+  setButtonContent(tsStartHostBtn, 'power', state.startingHost ? t('startingHostBtn') : t('startHostBtn'));
+
   const tsPowerBtn = $('tsPowerBtn');
   tsPowerBtn.hidden = !tsAction;
   tsPowerBtn.disabled = state.tsTurningOn;
@@ -492,6 +509,9 @@ async function renderShareCards() {
   const tsAiBtn = $('tsAiBtn');
   tsAiBtn.hidden = !unexpected;
   setButtonContent(tsAiBtn, state.tsAiCopied ? 'check' : 'copy', state.tsAiCopied ? t('copiedAi') : t('copyAi'));
+
+  $('tsActions').hidden =
+    tsCopyBtn.hidden && tsStartHostBtn.hidden && tsPowerBtn.hidden && tsConsoleBtn.hidden && tsAiBtn.hidden;
 
   const tsQrBox = $('tsQrBox');
   if (!tsAction && s?.url) {
@@ -613,7 +633,7 @@ function renderHeaderAndFooter() {
   }
 
   // Settings nav button in titlebar
-  const updState = s?.update?.state || 'idle';
+  const updState = state.status?.update?.state || (state.offlineUpdate?.updateAvailable ? 'available' : 'idle');
   $('settingsNavBtn').classList.toggle('active', state.settingsOpen);
   $('settingsUpdateDot').hidden = updState === 'idle';
 }
@@ -733,8 +753,21 @@ function renderDevices() {
   listEl.replaceChildren(frag);
 }
 
+function effectiveLaunchAtLogin() {
+  if (state.reachable && typeof state.status?.launchAtLogin === 'boolean') {
+    return state.status.launchAtLogin;
+  }
+  return Boolean(state.localSys.launchAtLogin);
+}
+
+function effectiveRemoteUnlock() {
+  if (state.reachable && typeof state.status?.remoteUnlock === 'boolean') {
+    return state.status.remoteUnlock;
+  }
+  return Boolean(state.localSys.remoteUnlock);
+}
+
 function renderSettingsPage() {
-  const s = state.status;
   const lang = getLang();
   for (const btn of $('setLangSeg').querySelectorAll('.role-opt')) {
     const active = btn.dataset.lang === lang;
@@ -743,15 +776,16 @@ function renderSettingsPage() {
   }
 
   const loginBtn = $('setLoginToggle');
-  loginBtn.setAttribute('aria-checked', String(Boolean(s?.launchAtLogin)));
-  loginBtn.disabled = !state.reachable || state.settingsBusy;
+  loginBtn.setAttribute('aria-checked', String(effectiveLaunchAtLogin()));
+  loginBtn.disabled = state.settingsBusy;
 
-  const unlockOn = Boolean(s?.remoteUnlock);
+  const unlockOn = effectiveRemoteUnlock();
   $('setUnlockIcon').classList.toggle('is-controlling', unlockOn);
   $('setUnlockSub').textContent = unlockOn ? t('onboardUnlockOn') : t('onboardUnlockOff');
-  const uBadge = $('setUnlockBadge');
-  uBadge.textContent = unlockOn ? t('onboardOk') : t('onboardOptional');
-  uBadge.className = 'onboard-badge' + (unlockOn ? ' ok' : '');
+  const unlockBtn = $('setUnlockToggle');
+  unlockBtn.setAttribute('aria-checked', String(unlockOn));
+  const canToggleUnlock = state.env.platform === 'windows' && state.localSys.hostInstalled;
+  unlockBtn.disabled = state.unlockBusy || !canToggleUnlock;
 
   renderUpdateSection();
 }
@@ -776,7 +810,7 @@ function renderAccessPage() {
   if (!state.accessOpen) return;
 
   const supported = hasViewerAccessApi();
-  const ver = state.status?.update?.current || '2.6.0';
+  const ver = state.status?.update?.current || '2.6.1';
   const notice = $('accessUnsupportedBanner');
   notice.hidden = !state.reachable || supported;
   if (!notice.hidden) {
@@ -1117,7 +1151,7 @@ function renderOnboarding() {
   // Step 3: Access & startup
   if (step === 2) {
     const supported = hasViewerAccessApi();
-    const ver = s?.update?.current || '2.6.0';
+    const ver = s?.update?.current || '2.6.1';
     const notice = $('obAccessUnsupported');
     notice.hidden = !state.reachable || supported;
     if (!notice.hidden) {
@@ -1140,9 +1174,9 @@ function renderOnboarding() {
           ? t('onboardModeAskDesc')
           : t('onboardModeControlDesc');
 
-    $('obLoginCheck').checked = Boolean(s?.launchAtLogin);
-    $('obLoginCheck').disabled = !state.reachable || state.settingsBusy;
-    $('obLoginWrap').classList.toggle('is-disabled', !state.reachable || state.settingsBusy);
+    $('obLoginCheck').checked = effectiveLaunchAtLogin();
+    $('obLoginCheck').disabled = state.settingsBusy;
+    $('obLoginWrap').classList.toggle('is-disabled', state.settingsBusy);
   }
 }
 
@@ -1154,11 +1188,17 @@ function finishOnboarding() {
 }
 
 function renderUpdateSection() {
-  const upd = state.status?.update || {};
-  const currentVer = upd.current || '2.6.0';
-  const phase = upd.state || 'idle';
-  const availVer = upd.available || '';
-  const pct = Math.round(Math.max(0, Math.min(1, Number(upd.progress || 0))) * 100);
+  const hostUpd = state.reachable ? state.status?.update : null;
+  const offUpd = state.offlineUpdate;
+  const currentVer = hostUpd?.current || offUpd?.currentVersion || state.localSys.appVersion || '2.6.1';
+  const phase = hostUpd?.state && hostUpd.state !== 'idle'
+    ? hostUpd.state
+    : offUpd?.updateAvailable
+      ? 'available'
+      : hostUpd?.state || 'idle';
+  const availVer = hostUpd?.available || offUpd?.available || '';
+  const notes = hostUpd?.notes || offUpd?.notes || '';
+  const pct = Math.round(Math.max(0, Math.min(1, Number(hostUpd?.progress || 0))) * 100);
 
   $('updateCardVersion').textContent = `TailRemote v${currentVer}`;
 
@@ -1182,7 +1222,7 @@ function renderUpdateSection() {
   } else if (phase === 'available' && availVer) {
     chip.classList.add('on');
     chip.textContent = t('updateAvailShort', { ver: availVer });
-    sub.textContent = upd.notes ? upd.notes.split('\n')[0] : t('updateAvailable', { ver: availVer });
+    sub.textContent = notes ? notes.split('\n')[0] : t('updateAvailable', { ver: availVer });
     installBtn.hidden = false;
   } else if (phase === 'downloading') {
     chip.classList.add('on');
@@ -1201,7 +1241,7 @@ function renderUpdateSection() {
   } else if (phase === 'error' || state.updateCheckError) {
     chip.classList.remove('on');
     chip.textContent = t('updateErrorShort');
-    sub.textContent = upd.error || state.updateCheckError || t('updateCheckFailed');
+    sub.textContent = hostUpd?.error || state.updateCheckError || t('updateCheckFailed');
     sub.classList.add('is-error');
     if (availVer) installBtn.hidden = false;
   } else {
@@ -1211,39 +1251,147 @@ function renderUpdateSection() {
   }
 
   const busy = state.updateChecking || phase === 'downloading' || phase === 'verifying' || phase === 'installing';
-  checkBtn.disabled = !state.reachable || busy;
+  checkBtn.disabled = busy;
   setButtonContent(checkBtn, 'refresh', state.updateChecking ? t('updateChecking') : t('updateCheckBtn'));
-  installBtn.disabled = !state.reachable || busy;
-  setButtonContent(installBtn, 'download', t('updateNow'));
+  installBtn.disabled = busy;
+  setButtonContent(
+    installBtn,
+    state.reachable ? 'download' : 'connect',
+    state.reachable ? t('updateNow') : t('updateDownloadBtn')
+  );
 }
 
 async function runUpdateCheck() {
-  if (!state.reachable || state.updateChecking) return;
+  if (state.updateChecking) return;
   state.updateChecking = true;
   state.updateCheckError = '';
   renderUpdateSection();
-  const res = await hostApi('POST', '/api/update/check', { manual: true }, 18000);
-  state.updateChecking = false;
-  if (!res.ok || !res.json) {
-    state.updateCheckError = res.error || t('updateCheckFailed');
-    showToast(state.updateCheckError);
-  } else if (res.json.updateAvailable && res.json.update?.available) {
-    showToast(t('updateAvailable', { ver: res.json.update.available }));
-  } else {
-    showToast(t('updateUpToDate', { ver: `v${res.json.currentVersion || state.status?.update?.current || '2.6.0'}` }));
+
+  if (state.reachable) {
+    const res = await hostApi('POST', '/api/update/check', { manual: true }, 18000);
+    if (res.ok && res.json) {
+      state.updateChecking = false;
+      state.offlineUpdate = null;
+      if (res.json.updateAvailable && res.json.update?.available) {
+        showToast(t('updateAvailable', { ver: res.json.update.available }));
+      } else {
+        showToast(t('updateUpToDate', { ver: `v${res.json.currentVersion || state.status?.update?.current || '2.6.1'}` }));
+      }
+      await fetchStatus();
+      return;
+    }
   }
-  await fetchStatus();
+
+  // Offline / host-unavailable fallback: query GitHub Releases directly from Rust
+  try {
+    const curVer = state.status?.update?.current || state.localSys.appVersion || '2.6.1';
+    const gh = await invoke?.('check_github_update', { currentVersion: curVer });
+    state.updateChecking = false;
+    if (!gh || !gh.ok) {
+      state.updateCheckError = gh?.error || t('updateCheckFailed');
+      showToast(state.updateCheckError);
+    } else {
+      state.offlineUpdate = gh;
+      if (gh.updateAvailable && gh.available) {
+        showToast(t('updateAvailable', { ver: gh.available }));
+      } else {
+        showToast(t('updateUpToDate', { ver: `v${gh.currentVersion || curVer}` }));
+      }
+    }
+  } catch (err) {
+    state.updateChecking = false;
+    state.updateCheckError = String(err || t('updateCheckFailed'));
+    showToast(state.updateCheckError);
+  }
+  renderHeaderAndFooter();
+  renderUpdateSection();
 }
 
 async function runUpdateInstall() {
-  if (!state.reachable) return;
-  const res = await hostApi('POST', '/api/update/install', { manual: true, relaunchPanel: false }, 20000);
-  if (!res.ok) {
-    showToast(res.error || 'Could not start update');
-  } else {
-    showToast(t('updateDownloading'));
+  if (state.reachable) {
+    const res = await hostApi('POST', '/api/update/install', { manual: true, relaunchPanel: false }, 20000);
+    if (res.ok) {
+      showToast(t('updateDownloading'));
+      await fetchStatus();
+      return;
+    }
+    if (!state.offlineUpdate?.releaseUrl) {
+      showToast(res.error || 'Could not start update');
+      await fetchStatus();
+      return;
+    }
   }
+  const url = state.offlineUpdate?.releaseUrl || 'https://github.com/Mailo037/tailremote/releases/latest';
+  await invoke?.('open_url', { url, appMode: false });
+}
+
+async function refreshLocalSystemState() {
+  if (!invoke) return;
+  try {
+    const sys = await invoke('get_local_system_state');
+    if (sys && typeof sys === 'object') {
+      state.localSys = sys;
+    }
+  } catch {}
+}
+
+async function toggleLaunchAtLogin(want) {
+  if (state.settingsBusy) return;
+  state.settingsBusy = true;
+  renderAll();
+  let ok = false;
+  let errMsg = '';
+  if (state.reachable) {
+    const res = await hostApi('POST', '/api/settings', { launchAtLogin: want }, 5000);
+    ok = res.ok;
+    errMsg = res.error || '';
+  }
+  if (!ok && invoke) {
+    try {
+      const actual = await invoke('set_launch_at_login', { enabled: want });
+      state.localSys.launchAtLogin = Boolean(actual);
+      ok = true;
+    } catch (e) {
+      errMsg = String(e || '');
+    }
+  }
+  await refreshLocalSystemState();
+  state.settingsBusy = false;
+  if (!ok) showToast(errMsg || 'Could not save setting');
   await fetchStatus();
+}
+
+async function toggleRemoteUnlock(want) {
+  if (state.unlockBusy || !invoke) return;
+  state.unlockBusy = true;
+  renderSettingsPage();
+  try {
+    const actual = await invoke('set_remote_unlock', { enabled: want });
+    state.localSys.remoteUnlock = Boolean(actual);
+  } catch (e) {
+    showToast(String(e || 'Could not update Remote Unlock service'));
+  }
+  await refreshLocalSystemState();
+  state.unlockBusy = false;
+  await fetchStatus();
+}
+
+async function handleStartHost() {
+  if (state.startingHost || !invoke) return;
+  state.startingHost = true;
+  renderShareCards();
+  try {
+    await invoke('start_host_process');
+    setTimeout(async () => {
+      state.startingHost = false;
+      await fetchStatus();
+      discoverPeers();
+    }, 1800);
+  } catch (e) {
+    state.startingHost = false;
+    showToast(String(e || 'Could not start host'));
+    renderShareCards();
+  }
 }
 
 async function renderAll() {
@@ -1618,7 +1766,7 @@ async function openUpdateModal() {
     $('updateInstallBtn').hidden = false;
   } else {
     $('updateModalBody').textContent = t('updateUpToDate', {
-      ver: `v${info.currentVersion || state.status?.update?.current || '2.6.0'}`,
+      ver: `v${info.currentVersion || state.status?.update?.current || '2.6.1'}`,
     });
   }
   await fetchStatus();
@@ -1677,15 +1825,12 @@ function wireEvents() {
     });
   }
 
-  $('setLoginToggle').addEventListener('click', async () => {
-    if (!state.reachable || state.settingsBusy) return;
-    const want = !state.status?.launchAtLogin;
-    state.settingsBusy = true;
-    renderSettingsPage();
-    const res = await hostApi('POST', '/api/settings', { launchAtLogin: want }, 5000);
-    state.settingsBusy = false;
-    if (!res.ok) showToast(res.error || 'Could not save setting');
-    await fetchStatus();
+  $('setLoginToggle').addEventListener('click', () => {
+    toggleLaunchAtLogin(!effectiveLaunchAtLogin());
+  });
+
+  $('setUnlockToggle').addEventListener('click', () => {
+    toggleRemoteUnlock(!effectiveRemoteUnlock());
   });
 
   // Onboarding controls
@@ -1731,14 +1876,8 @@ function wireEvents() {
       }
     });
   }
-  $('obLoginCheck').addEventListener('change', async (ev) => {
-    const want = ev.target.checked;
-    state.settingsBusy = true;
-    renderAll();
-    const res = await hostApi('POST', '/api/settings', { launchAtLogin: want }, 5000);
-    state.settingsBusy = false;
-    if (!res.ok) showToast(res.error || 'Could not save setting');
-    await fetchStatus();
+  $('obLoginCheck').addEventListener('change', (ev) => {
+    toggleLaunchAtLogin(ev.target.checked);
   });
 
   $('accessBackBtn').addEventListener('click', () => {
@@ -1771,6 +1910,7 @@ function wireEvents() {
   });
 
   // Tailscale actions
+  $('tsStartHostBtn').addEventListener('click', handleStartHost);
   $('tsCopyBtn').addEventListener('click', async () => {
     if (await copyText(state.status?.url)) {
       state.tsCopied = true;
@@ -1969,6 +2109,7 @@ async function init() {
     try {
       state.env = await invoke('get_env_info');
     } catch {}
+    await refreshLocalSystemState();
   }
 
   await renderAll();

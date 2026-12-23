@@ -3,6 +3,14 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.6.1 (2026-12-23)
+
+> Bugfix release for the desktop Tauri Hub UI.
+
+### Fixes
+- **Removed extra bottom padding on Share card**: Hid the empty action container when no share actions are visible, and added a one-click **Start Host** button when the local host binary is installed but stopped.
+- **Offline Settings and Update checks**: Enabled **Launch at login** (direct OS startup management), **Remote unlock** (interactive Windows service toggle), and **Check for Updates** (direct GitHub Releases fallback) in the Tauri Hub even while the local TailRemote host is offline.
+
 ## v2.6.0 (2026-12-23)
 
 > Second minor release of this fork, adding viewer access management across hosts, a cross-platform Tauri Hub desktop UI with onboarding and dedicated settings, and Android Tailscale status plus remote host updates.

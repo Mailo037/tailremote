@@ -2732,7 +2732,7 @@ dependencies = [
 
 [[package]]
 name = "tailremote-hub"
-version = "2.6.0"
+version = "2.6.1"
 dependencies = [
  "qrcode",
  "serde",

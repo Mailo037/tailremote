@@ -577,6 +577,10 @@ svg.ic .iconFill {
   flex-wrap: wrap;
 }
 
+.share-actions:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
 .dir-expanded {
   display: flex;
   flex-direction: column;

@@ -459,6 +459,402 @@ fn open_url(url: String, app_mode: Option<bool>) -> Result<(), String> {
     open_url_sync(&url, app_mode.unwrap_or(false))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalSystemState {
+    host_installed: bool,
+    host_path: Option<String>,
+    launch_at_login: bool,
+    remote_unlock: bool,
+    app_version: &'static str,
+}
+
+fn find_installed_host_exe() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let mut candidates = Vec::new();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                candidates.push(dir.join("TailRemote.exe"));
+            }
+        }
+        if let Ok(pf) = std::env::var("ProgramFiles") {
+            candidates.push(PathBuf::from(pf).join("TailRemote").join("TailRemote.exe"));
+        }
+        if let Ok(la) = std::env::var("LOCALAPPDATA") {
+            candidates.push(PathBuf::from(&la).join("Programs").join("TailRemote").join("TailRemote.exe"));
+            candidates.push(PathBuf::from(la).join("TailRemote").join("TailRemote.exe"));
+        }
+        return candidates.into_iter().find(|p| p.exists());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        for p in [
+            "/Applications/TailRemote.app/Contents/MacOS/TailRemote",
+            "/opt/homebrew/bin/tailremote",
+        ] {
+            let pb = PathBuf::from(p);
+            if pb.exists() {
+                return Some(pb);
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            let pb = PathBuf::from(home).join("Applications/TailRemote.app/Contents/MacOS/TailRemote");
+            if pb.exists() {
+                return Some(pb);
+            }
+        }
+        return None;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        for p in ["/usr/bin/tailremote", "/usr/local/bin/tailremote"] {
+            let pb = PathBuf::from(p);
+            if pb.exists() {
+                return Some(pb);
+            }
+        }
+        None
+    }
+}
+
+fn read_launch_at_login_sync() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("reg.exe");
+        cmd.args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+            "/v",
+            "TailRemote",
+        ]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        return cmd.output().map(|o| o.status.success()).unwrap_or(false);
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join(".config/autostart/tailremote.desktop")
+                .exists();
+        }
+        return false;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        false
+    }
+}
+
+fn read_remote_unlock_sync() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("sc.exe");
+        cmd.args(["query", "TailRemote"]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        return cmd.output().map(|o| o.status.success()).unwrap_or(false);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+async fn get_local_system_state() -> LocalSystemState {
+    tauri::async_runtime::spawn_blocking(|| {
+        let host = find_installed_host_exe();
+        LocalSystemState {
+            host_installed: host.is_some(),
+            host_path: host.map(|p| p.to_string_lossy().into_owned()),
+            launch_at_login: read_launch_at_login_sync(),
+            remote_unlock: read_remote_unlock_sync(),
+            app_version: env!("CARGO_PKG_VERSION"),
+        }
+    })
+    .await
+    .unwrap_or(LocalSystemState {
+        host_installed: false,
+        host_path: None,
+        launch_at_login: false,
+        remote_unlock: false,
+        app_version: env!("CARGO_PKG_VERSION"),
+    })
+}
+
+#[tauri::command]
+async fn set_launch_at_login(enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        {
+            let run_key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+            if enabled {
+                let target = find_installed_host_exe()
+                    .or_else(|| std::env::current_exe().ok())
+                    .ok_or_else(|| "Could not find TailRemote executable".to_string())?;
+                let value = if target
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.eq_ignore_ascii_case("TailRemote.exe"))
+                    .unwrap_or(false)
+                {
+                    format!("\"{}\" --tray", target.display())
+                } else {
+                    format!("\"{}\"", target.display())
+                };
+                let mut cmd = Command::new("reg.exe");
+                cmd.args(["add", run_key, "/v", "TailRemote", "/t", "REG_SZ", "/d", &value, "/f"]);
+                cmd.creation_flags(CREATE_NO_WINDOW);
+                let out = cmd.output().map_err(|e| e.to_string())?;
+                if !out.status.success() {
+                    return Err("Could not update Windows startup entry".into());
+                }
+            } else {
+                let mut cmd = Command::new("reg.exe");
+                cmd.args(["delete", run_key, "/v", "TailRemote", "/f"]);
+                cmd.creation_flags(CREATE_NO_WINDOW);
+                let _ = cmd.output();
+            }
+            let mut mark = Command::new("reg.exe");
+            mark.args([
+                "add",
+                r"HKCU\Software\TailRemote",
+                "/v",
+                "ConfiguredLoginItem",
+                "/t",
+                "REG_DWORD",
+                "/d",
+                "1",
+                "/f",
+            ]);
+            mark.creation_flags(CREATE_NO_WINDOW);
+            let _ = mark.output();
+            return Ok(read_launch_at_login_sync());
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            let home = std::env::var("HOME").map_err(|_| "HOME not set".to_string())?;
+            let dir = PathBuf::from(home).join(".config/autostart");
+            let file = dir.join("tailremote.desktop");
+            if enabled {
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let exec = find_installed_host_exe()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "tailremote".into());
+                let content = format!(
+                    "[Desktop Entry]\nType=Application\nName=TailRemote\nExec={exec}\nX-GNOME-Autostart-enabled=true\n"
+                );
+                std::fs::write(&file, content).map_err(|e| e.to_string())?;
+            } else {
+                let _ = std::fs::remove_file(&file);
+            }
+            return Ok(read_launch_at_login_sync());
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let _ = enabled;
+            Err("Launch at login on macOS requires the running host".into())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_remote_unlock(enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        {
+            let host = find_installed_host_exe()
+                .ok_or_else(|| "TailRemote host executable not found".to_string())?;
+            let arg = if enabled { "--install-service" } else { "--uninstall-service" };
+            let escaped = host.to_string_lossy().replace('\'', "''");
+            let script = format!(
+                "$p = Start-Process -FilePath '{escaped}' -ArgumentList '{arg}' -Verb RunAs -WindowStyle Hidden -PassThru; if ($p) {{ $p.WaitForExit(15000) | Out-Null; exit $p.ExitCode }} else {{ exit 1 }}"
+            );
+            let mut cmd = Command::new("powershell.exe");
+            cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            let out = cmd.output().map_err(|e| e.to_string())?;
+            let actual = read_remote_unlock_sync();
+            if actual == enabled {
+                return Ok(actual);
+            }
+            if !out.status.success() {
+                return Err("Administrator permission cancelled or service update failed".into());
+            }
+            return Ok(actual);
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = enabled;
+            Err("Remote unlock service toggle is only available on Windows".into())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn start_host_process() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let host = find_installed_host_exe()
+            .ok_or_else(|| "TailRemote host executable not found".to_string())?;
+        let mut cmd = Command::new(&host);
+        #[cfg(target_os = "windows")]
+        {
+            cmd.arg("--tray");
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn parse_semver(raw: &str) -> Option<(u32, u32, u32)> {
+    let clean = raw.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next()?.parse::<u32>().ok()?;
+    let patch = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    Some((major, minor, patch))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OfflineUpdateResult {
+    ok: bool,
+    current_version: String,
+    update_available: bool,
+    available: Option<String>,
+    notes: Option<String>,
+    release_url: Option<String>,
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn check_github_update(current_version: Option<String>) -> OfflineUpdateResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        let current = current_version
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let api_url = "https://api.github.com/repos/Mailo037/tailremote/releases/latest";
+
+        let raw_json: Result<String, String> = {
+            #[cfg(target_os = "windows")]
+            {
+                let script = format!(
+                    "$ProgressPreference='SilentlyContinue'; $r = Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='TailRemote-Hub/{current}';'Accept'='application/vnd.github+json'}} -Uri '{api_url}' -TimeoutSec 10; $r.Content"
+                );
+                let mut cmd = Command::new("powershell.exe");
+                cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
+                cmd.creation_flags(CREATE_NO_WINDOW);
+                match cmd.output() {
+                    Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+                    Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let mut cmd = Command::new("curl");
+                cmd.args([
+                    "-fsSL",
+                    "--max-time",
+                    "10",
+                    "-H",
+                    "Accept: application/vnd.github+json",
+                    "-A",
+                    &format!("TailRemote-Hub/{current}"),
+                    api_url,
+                ]);
+                match cmd.output() {
+                    Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+                    Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+        };
+
+        let body = match raw_json {
+            Ok(b) => b,
+            Err(e) => {
+                return OfflineUpdateResult {
+                    ok: false,
+                    current_version: current,
+                    update_available: false,
+                    available: None,
+                    notes: None,
+                    release_url: None,
+                    error: Some(if e.is_empty() { "Could not reach GitHub releases".into() } else { e }),
+                };
+            }
+        };
+
+        let parsed: serde_json::Value = match serde_json::from_str(&body) {
+            Ok(v) => v,
+            Err(e) => {
+                return OfflineUpdateResult {
+                    ok: false,
+                    current_version: current,
+                    update_available: false,
+                    available: None,
+                    notes: None,
+                    release_url: None,
+                    error: Some(e.to_string()),
+                };
+            }
+        };
+
+        let tag = parsed.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
+        let latest = tag.trim_start_matches(['v', 'V']).to_string();
+        let notes = parsed
+            .get("body")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let release_url = parsed
+            .get("html_url")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        let is_newer = match (parse_semver(&current), parse_semver(&latest)) {
+            (Some(cur), Some(lat)) => lat > cur,
+            _ => false,
+        };
+
+        OfflineUpdateResult {
+            ok: true,
+            current_version: current,
+            update_available: is_newer,
+            available: if is_newer { Some(latest) } else { None },
+            notes,
+            release_url,
+            error: None,
+        }
+    })
+    .await
+    .unwrap_or_else(|e| OfflineUpdateResult {
+        ok: false,
+        current_version: env!("CARGO_PKG_VERSION").to_string(),
+        update_available: false,
+        available: None,
+        notes: None,
+        release_url: None,
+        error: Some(e.to_string()),
+    })
+}
+
 #[tauri::command]
 fn window_minimize(window: tauri::Window) {
     let _ = window.minimize();
@@ -523,6 +919,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_env_info,
+            get_local_system_state,
+            set_launch_at_login,
+            set_remote_unlock,
+            start_host_process,
+            check_github_update,
             host_request,
             render_qr_svg,
             tailscale_status,
