@@ -16,6 +16,7 @@
 
 #ifdef TAILREMOTE_HAS_PIPEWIRE
 #include <pipewire/pipewire.h>
+#include <sys/mman.h>
 #include <spa/buffer/buffer.h>
 #include <spa/buffer/meta.h>
 #include <spa/param/buffers.h>
@@ -281,7 +282,7 @@ static void emit_buffer(tr_capture_pw_t *pw, struct pw_buffer *b) {
             frame.is_dmabuf         = true;
             pw->on_frame(&frame, pw->userdata);
         }
-    } else if ((d->type == SPA_DATA_MemFd || d->type == SPA_DATA_MemPtr) && d->data != NULL) {
+    } else if ((d->type == SPA_DATA_MemFd || d->type == SPA_DATA_MemPtr) && d->chunk) {
         uint32_t stride = 0u;
         size_t min_size = 0u;
         if (tr_pw_calc_frame_layout(pw->drm_format, pw->width, pw->height,
@@ -291,7 +292,29 @@ static void emit_buffer(tr_capture_pw_t *pw, struct pw_buffer *b) {
                                     d->maxsize,
                                     &stride,
                                     &min_size)) {
-            const uint8_t *pixels = (const uint8_t *)d->data + d->chunk->offset;
+            const uint8_t *mapped_data = (const uint8_t *)d->data;
+            void *mapping = NULL;
+            size_t mapping_size = 0u;
+            if (!mapped_data && d->type == SPA_DATA_MemFd && d->fd >= 0 && d->maxsize > 0u) {
+                const long page_size = sysconf(_SC_PAGESIZE);
+                const uint64_t page_mask = page_size > 0 ? (uint64_t)page_size - 1u : 0u;
+                const uint64_t map_offset = (uint64_t)d->mapoffset;
+                const uint64_t aligned_offset = page_size > 0 ? map_offset & ~page_mask : map_offset;
+                const uint64_t offset_delta = map_offset - aligned_offset;
+                if (offset_delta <= SIZE_MAX - (size_t)d->maxsize) {
+                    mapping_size = (size_t)d->maxsize + (size_t)offset_delta;
+                    mapping = mmap(NULL, mapping_size, PROT_READ, MAP_PRIVATE, d->fd,
+                                   (off_t)aligned_offset);
+                    if (mapping != MAP_FAILED) {
+                        mapped_data = (const uint8_t *)mapping + offset_delta;
+                    } else {
+                        mapping = NULL;
+                        mapping_size = 0u;
+                    }
+                }
+            }
+            if (!mapped_data) return;
+            const uint8_t *pixels = mapped_data + d->chunk->offset;
             if (want_cursor && pw->has_cursor_pos) {
                 pixels = tr_pw_cursor_state_apply(
                     &pw->cursor, pixels, d->chunk->size,
@@ -303,6 +326,7 @@ static void emit_buffer(tr_capture_pw_t *pw, struct pw_buffer *b) {
             frame.shm_size = d->chunk->size;
             frame.is_dmabuf = false;
             pw->on_frame(&frame, pw->userdata);
+            if (mapping) munmap(mapping, mapping_size);
         }
     }
 
