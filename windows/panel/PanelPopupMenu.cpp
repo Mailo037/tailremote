@@ -12,6 +12,10 @@ struct PopupMenuState {
     bool tracking = false;
 };
 
+bool hasCheckedItem(const std::vector<PopupMenuItem> &items) {
+    return std::any_of(items.begin(), items.end(), [](const PopupMenuItem &it) { return it.checked; });
+}
+
 int popupHitTest(const PopupMenuState &st, int y) {
     if (!st.items)
         return -1;
@@ -49,19 +53,14 @@ LRESULT CALLBACK popupMenuProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             theme.d2dRT->BindDC(mem, &lr);
             theme.d2dRT->BeginDraw();
             theme.d2dRT->SetTransform(D2D1::Matrix3x2F::Identity());
-            theme.d2dRT->Clear(d2dColor(theme.card));
-
-            // Low-contrast edge separating floating popup over same-colour surfaces
-            auto borderBr = makeBrush(theme.line, theme.darkMode ? 1.0f : 0.9f);
-            float rad = pxf(16.0f);
-            theme.d2dRT->DrawRoundedRectangle(
-                D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, float(bw) - 0.5f, float(bh) - 0.5f), rad, rad),
-                borderBr.Get(), 1.0f);
+            // One surface step above the cards, so the menu stands out without an outline.
+            theme.d2dRT->Clear(d2dColor(theme.tint));
 
             const float padX = pxf(6.0f);
-            const float checkCx = pxf(18.0f);
-            const float textX = pxf(30.0f);
-            const float textW = std::max(1.0f, float(bw) - textX - pxf(14.0f));
+            const float checkCx = pxf(21.0f);
+            const bool anyChecked = hasCheckedItem(*st->items);
+            const float textX = pxf(anyChecked ? 34.0f : 16.0f);
+            const float textW = std::max(1.0f, float(bw) - textX - pxf(16.0f));
             for (size_t i = 0; i < st->items->size(); ++i) {
                 const auto &it = (*st->items)[i];
                 const float y = float(st->rowTop[i]);
@@ -70,8 +69,8 @@ LRESULT CALLBACK popupMenuProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
                     continue;
                 }
                 if (int(i) == st->hoverIndex && !it.disabled) {
-                    fillRoundRect(padX, y + pxf(1.0f), float(bw) - padX * 2.0f, h - pxf(2.0f), pxf(10.0f),
-                                  theme.tint, theme.line, 0.0f, 0.0f);
+                    fillRoundRect(padX, y, float(bw) - padX * 2.0f, h, pxf(6.0f),
+                                  theme.line, theme.line, 0.0f, 0.0f);
                 }
                 if (it.checked) {
                     drawCheckIcon(checkCx, y + h * 0.5f, it.disabled ? theme.muted : theme.accent);
@@ -190,8 +189,8 @@ UINT showPopupMenu(HWND owner, int screenX, int screenY, const std::vector<Popup
 
     PopupMenuState st{};
     st.items = &items;
-    const int padY = px(5);
-    const int itemH = px(28);
+    const int padY = px(6);
+    const int itemH = px(32);
     const int sepH = px(9);
     float maxLabelW = 0.0f;
     int y = padY;
@@ -203,7 +202,7 @@ UINT showPopupMenu(HWND owner, int screenX, int screenY, const std::vector<Popup
         if (it.id != 0)
             maxLabelW = std::max(maxLabelW, measureTextWidth(it.label, theme.fmtRegular.Get()));
     }
-    int menuW = std::max<int>(px(164), int(std::ceil(maxLabelW)) + px(50));
+    int menuW = std::max<int>(px(164), int(std::ceil(maxLabelW)) + px(hasCheckedItem(items) ? 50 : 32));
     int menuH = y + padY;
 
     POINT pt{screenX, screenY};
@@ -222,6 +221,8 @@ UINT showPopupMenu(HWND owner, int screenX, int screenY, const std::vector<Popup
 
     DWORD corner = 2; // DWMWCP_ROUND
     DwmSetWindowAttribute(popup, 33, &corner, sizeof corner);
+    COLORREF border = theme.highContrast ? theme.line : 0xFFFFFFFE; // DWMWA_COLOR_NONE
+    DwmSetWindowAttribute(popup, 34, &border, sizeof border);
     SetForegroundWindow(popup);
     SetFocus(popup);
 

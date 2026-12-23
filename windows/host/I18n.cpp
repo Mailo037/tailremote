@@ -139,6 +139,10 @@ constexpr char kEnBlob[] =
     "{n}m ago\0"
     "{n}h ago\0"
     "{n}d ago\0"
+    "Edit device\0"
+    "Save\0"
+    "Reset\0"
+    "Desktop|Laptop|Gaming|Server|Terminal|Home|Work|TV|Cloud|Mobile|Media|Custom image\0"
     "Enabled, but no active network connection was found.\0"
     "Could not load devices. Press F5 to try again.\0"
     "The clipboard is busy. Please try again.\0"
@@ -239,7 +243,11 @@ constexpr char kZhHansBlob[] =
     "刚刚\0"
     "{n} 分钟前\0"
     "{n} 小时前\0"
-    "{n} 天前\0";
+    "{n} 天前\0"
+    "编辑设备\0"
+    "保存\0"
+    "重置\0"
+    "台式机|笔记本|游戏|服务器|终端|家庭|工作|电视|云|手机|媒体|自定义图片\0";
 
 constexpr char kZhHantBlob[] =
     "TailRemote\0"
@@ -327,7 +335,11 @@ constexpr char kZhHantBlob[] =
     "剛剛\0"
     "{n} 分鐘前\0"
     "{n} 小時前\0"
-    "{n} 天前\0";
+    "{n} 天前\0"
+    "編輯裝置\0"
+    "儲存\0"
+    "重設\0"
+    "桌上型電腦|筆記型電腦|遊戲|伺服器|終端機|家庭|工作|電視|雲端|手機|媒體|自訂圖片\0";
 
 constexpr char kJaBlob[] =
     "TailRemote\0"
@@ -415,7 +427,11 @@ constexpr char kJaBlob[] =
     "たった今\0"
     "{n}分前\0"
     "{n}時間前\0"
-    "{n}日前\0";
+    "{n}日前\0"
+    "デバイスを編集\0"
+    "保存\0"
+    "リセット\0"
+    "デスクトップ|ノートPC|ゲーム|サーバー|ターミナル|自宅|仕事|テレビ|クラウド|モバイル|メディア|カスタム画像\0";
 
 constexpr char kKoBlob[] =
     "TailRemote\0"
@@ -503,7 +519,11 @@ constexpr char kKoBlob[] =
     "방금 전\0"
     "{n}분 전\0"
     "{n}시간 전\0"
-    "{n}일 전\0";
+    "{n}일 전\0"
+    "기기 편집\0"
+    "저장\0"
+    "초기화\0"
+    "데스크톱|노트북|게임|서버|터미널|집|업무|TV|클라우드|모바일|미디어|사용자 이미지\0";
 
 constexpr char kDeBlob[] =
     "TailRemote\0"
@@ -591,7 +611,11 @@ constexpr char kDeBlob[] =
     "gerade eben\0"
     "vor {n} Min.\0"
     "vor {n} Std.\0"
-    "vor {n} T.\0";
+    "vor {n} T.\0"
+    "Gerät bearbeiten\0"
+    "Speichern\0"
+    "Zurücksetzen\0"
+    "Desktop|Laptop|Gaming|Server|Terminal|Zuhause|Arbeit|Fernseher|Cloud|Mobil|Medien|Eigenes Bild\0";
 
 constexpr char kFrBlob[] =
     "TailRemote\0"
@@ -679,7 +703,11 @@ constexpr char kFrBlob[] =
     "à l’instant\0"
     "il y a {n} min\0"
     "il y a {n} h\0"
-    "il y a {n} j\0";
+    "il y a {n} j\0"
+    "Modifier l’appareil\0"
+    "Enregistrer\0"
+    "Réinitialiser\0"
+    "Ordinateur|Portable|Jeux|Serveur|Terminal|Maison|Travail|Télévision|Cloud|Mobile|Multimédia|Image personnalisée\0";
 
 constexpr char kEsBlob[] =
     "TailRemote\0"
@@ -767,7 +795,11 @@ constexpr char kEsBlob[] =
     "ahora mismo\0"
     "hace {n} min\0"
     "hace {n} h\0"
-    "hace {n} d\0";
+    "hace {n} d\0"
+    "Editar dispositivo\0"
+    "Guardar\0"
+    "Restablecer\0"
+    "Escritorio|Portátil|Juegos|Servidor|Terminal|Casa|Trabajo|Televisor|Nube|Móvil|Multimedia|Imagen propia\0";
 
 constexpr char kPtBlob[] =
     "TailRemote\0"
@@ -855,7 +887,11 @@ constexpr char kPtBlob[] =
     "agora\0"
     "há {n} min\0"
     "há {n} h\0"
-    "há {n} d\0";
+    "há {n} d\0"
+    "Editar dispositivo\0"
+    "Salvar\0"
+    "Redefinir\0"
+    "Desktop|Notebook|Jogos|Servidor|Terminal|Casa|Trabalho|TV|Nuvem|Celular|Mídia|Imagem personalizada\0";
 
 struct LocaleBlob {
     const char* data;

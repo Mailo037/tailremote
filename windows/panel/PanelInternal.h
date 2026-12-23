@@ -80,7 +80,8 @@ enum VddID { VddInstall = 301, VddCancel = 302 };
 
 enum class ShareTab { Tailscale, Direct };
 
-constexpr int kRowH = 56;
+constexpr int kRowH = 60;
+constexpr int kRowInset = 3; // half the 6dip gap around and between row hover surfaces
 constexpr int kHeaderH = 48;
 constexpr int kFooterH = 46;
 constexpr int kShareSegY = 55;

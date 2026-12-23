@@ -168,9 +168,9 @@ RECT peerRelayLinkRect(size_t index) {
         return {};
 
     float btnW = peerActionButtonWidth(bw);
-    float btnX = float(bw) - pxf(15.0f) - btnW;
+    float btnX = float(bw) - pxf(16.0f) - btnW - peerMoreWidth();
 
-    const float baseX = pxf(60.0f);
+    const float baseX = pxf(62.0f);
     const float barW = pxf(2.5f);
     const float barGap = pxf(1.5f);
     const float subX = baseX + 3.0f * barW + 2.0f * barGap + pxf(5.0f);
@@ -184,9 +184,9 @@ RECT peerRelayLinkRect(size_t index) {
 
     RECT rc{
         c.rect.left + int(std::floor(baseX - pxf(2.0f))),
-        c.rect.top + int(std::floor(pxf(28.0f))),
+        c.rect.top + int(std::floor(pxf(30.0f))),
         c.rect.left + int(std::ceil(rightLocal)),
-        c.rect.top + int(std::ceil(pxf(48.0f))),
+        c.rect.top + int(std::ceil(pxf(50.0f))),
     };
     RECT client{};
     if (window && GetClientRect(window, &client)) {
@@ -214,18 +214,19 @@ RECT peerNameRect(size_t index) {
 
     const bool hasAction = peer.available || peer.canWake;
     float btnW = peerActionButtonWidth(bw);
-    float rightEdge = hasAction ? (float(bw) - pxf(15.0f) - btnW) : (float(bw) - pxf(15.0f));
+    float rightEdge = hasAction ? (float(bw) - pxf(16.0f) - btnW) : (float(bw) - pxf(16.0f));
+    rightEdge -= peerMoreWidth();
 
-    float nameW = std::max(pxf(60.0f), rightEdge - pxf(72.0f));
-    float textW = std::min(measureTextWidth(peer.name, fmtPeer.Get()), nameW);
+    float nameW = std::max(pxf(62.0f), rightEdge - pxf(74.0f));
+    float textW = std::min(measureTextWidth(peerDisplayName(peer), fmtPeer.Get()), nameW);
     if (textW <= 0.0f)
         return {};
 
     RECT rc{
-        c.rect.left + int(std::floor(pxf(60.0f))),
-        c.rect.top + int(std::floor(pxf(8.0f))),
-        c.rect.left + int(std::ceil(pxf(60.0f) + textW + pxf(2.0f))),
-        c.rect.top + int(std::ceil(pxf(30.0f))),
+        c.rect.left + int(std::floor(pxf(62.0f))),
+        c.rect.top + int(std::floor(pxf(10.0f))),
+        c.rect.left + int(std::ceil(pxf(62.0f) + textW + pxf(2.0f))),
+        c.rect.top + int(std::ceil(pxf(32.0f))),
     };
     RECT client{};
     if (window && GetClientRect(window, &client)) {

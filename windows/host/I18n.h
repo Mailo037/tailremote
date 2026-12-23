@@ -124,6 +124,12 @@ enum class Key {
     TimeHourAgoFmt,
     TimeDayAgoFmt,
 
+    // Per-device name and icon
+    DeviceEdit,
+    DeviceEditSave,
+    DeviceEditReset,
+    DeviceIconNames, // "|"-separated, same order as kIcons in PanelPeerEdit.cpp
+
     // English-only technical errors (non-English tables omit these and fall back to kEn)
     DirectStatusNoInterface,
     DevicesLoadFailed,

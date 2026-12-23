@@ -173,7 +173,7 @@ static void drawControl(int id) {
     } else if (id >= FirstPeer) {
         size_t index = id - FirstPeer;
         if (hot || pressed)
-            fillRoundRect(pxf(6.0f), pxf(3.0f), float(bw) - pxf(12.0f), float(bh) - pxf(6.0f), pxf(10.0f),
+            fillRoundRect(pxf(6.0f), pxf(float(kRowInset)), float(bw) - pxf(12.0f), float(bh) - pxf(float(kRowInset * 2)), pxf(10.0f),
                           pressed ? segSelected : rowHover, line, 0.0f, 0.0f);
         const auto &peer = peers[index];
         const bool isOffline = !peer.available;
@@ -187,44 +187,44 @@ static void drawControl(int id) {
         auto connectLabel = hasAction ? peerActionLabel(peer) : std::wstring();
         float labelW = hasAction ? measureTextWidth(connectLabel, fmtSemiBold.Get()) : 0.0f;
         float btnW = peerActionButtonWidth(bw);
-        float btnH = pxf(28.0f);
-        float btnX = float(bw) - pxf(15.0f) - btnW, btnY = (float(bh) - btnH) * 0.5f;
-        float textRight = hasAction ? btnX : (float(bw) - pxf(15.0f));
+        float btnH = pxf(34.0f);
+        float btnX = float(bw) - pxf(16.0f) - btnW, btnY = (float(bh) - btnH) * 0.5f;
+        const float textRight = (hasAction ? btnX : (float(bw) - pxf(16.0f))) - peerMoreWidth();
 
         float iconSize = pxf(34.0f);
         float iconY = (float(bh) - iconSize) * 0.5f;
-        drawLaptopTile(pxf(14.0f), iconY, iconSize, iconSize, pxf(9.0f), isOffline, peer.deviceType == "desktop",
-                       isControlling);
-        float nameW = std::max(pxf(60.0f), textRight - pxf(72.0f));
-        drawText(peer.name, fmtPeer.Get(), pxf(60.0f), pxf(8.0f), nameW, pxf(22.0f), ink);
+        drawPeerTile(peer, pxf(16.0f), iconY, iconSize, isOffline, isControlling);
+        drawPeerMore(index);
+        float nameW = std::max(pxf(62.0f), textRight - pxf(74.0f));
+        drawText(peerDisplayName(peer), fmtPeer.Get(), pxf(62.0f), pxf(10.0f), nameW, pxf(22.0f), ink);
         if (isCopied) {
             drawText(T(tv::i18n::Key::BtnCopied), fmtSmall.Get(),
-                     pxf(60.0f), pxf(29.0f), std::max(pxf(50.0f), textRight - pxf(72.0f)), pxf(18.0f), good);
+                     pxf(62.0f), pxf(31.0f), std::max(pxf(50.0f), textRight - pxf(74.0f)), pxf(18.0f), good);
         } else if (hasWakeFeedback) {
             float dotR = pxf(3.0f);
             COLORREF fbColor = fbIt->second.isError ? warnOrange : good;
             auto dotBr = makeBrush(fbColor);
-            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(63.0f), pxf(38.0f)), dotR, dotR), dotBr.Get());
+            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(65.0f), pxf(40.0f)), dotR, dotR), dotBr.Get());
             drawText(fbIt->second.text, fmtSmall.Get(),
-                     pxf(71.0f), pxf(29.0f), std::max(pxf(50.0f), textRight - pxf(83.0f)), pxf(18.0f), fbColor);
+                     pxf(73.0f), pxf(31.0f), std::max(pxf(50.0f), textRight - pxf(85.0f)), pxf(18.0f), fbColor);
         } else if (isOffline) {
             float dotR = pxf(3.0f);
             auto dotBr = makeBrush(muted);
-            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(63.0f), pxf(38.0f)), dotR, dotR), dotBr.Get());
+            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(65.0f), pxf(40.0f)), dotR, dotR), dotBr.Get());
             drawText(formatOfflineSubtitle(peer), fmtSmall.Get(),
-                     pxf(71.0f), pxf(29.0f), std::max(pxf(50.0f), textRight - pxf(83.0f)), pxf(18.0f), muted);
+                     pxf(73.0f), pxf(31.0f), std::max(pxf(50.0f), textRight - pxf(85.0f)), pxf(18.0f), muted);
         } else if (stalePeers) {
             float dotR = pxf(3.0f);
             auto dotBr = makeBrush(muted);
-            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(63.0f), pxf(38.0f)), dotR, dotR), dotBr.Get());
+            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(65.0f), pxf(40.0f)), dotR, dotR), dotBr.Get());
             drawText(T(tv::i18n::Key::DeviceLastSeenOnline), fmtSmall.Get(),
-                     pxf(71.0f), pxf(29.0f), std::max(pxf(50.0f), btnX - pxf(83.0f)), pxf(18.0f), muted);
+                     pxf(73.0f), pxf(31.0f), std::max(pxf(50.0f), textRight - pxf(85.0f)), pxf(18.0f), muted);
         } else if (isControlling) {
             float dotR = pxf(3.0f);
             auto dotBr = makeBrush(accent);
-            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(63.0f), pxf(38.0f)), dotR, dotR), dotBr.Get());
+            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pxf(65.0f), pxf(40.0f)), dotR, dotR), dotBr.Get());
             drawText(T(tv::i18n::Key::DeviceControlling), fmtSmall.Get(),
-                     pxf(71.0f), pxf(29.0f), std::max(pxf(50.0f), textRight - pxf(83.0f)), pxf(18.0f), muted);
+                     pxf(73.0f), pxf(31.0f), std::max(pxf(50.0f), textRight - pxf(85.0f)), pxf(18.0f), muted);
         } else {
             std::string relayRegion;
             const bool isRelayed = peerRelayInfo(peer, relayRegion);
@@ -236,8 +236,8 @@ static void drawControl(int id) {
             const float barW = pxf(2.5f);
             const float barGap = pxf(1.5f);
             const float barR = pxf(1.0f);
-            const float baseX = pxf(60.0f);
-            const float baseBottom = pxf(43.0f);
+            const float baseX = pxf(62.0f);
+            const float baseBottom = pxf(45.0f);
             for (int b = 0; b < 3; ++b) {
                 float barH = pxf(4.0f + float(b) * 3.0f);
                 float bx = baseX + float(b) * (barW + barGap);
@@ -250,11 +250,11 @@ static void drawControl(int id) {
             if (isRelayed) {
                 const float iconR = pxf(5.5f);
                 const float iconGap = pxf(4.5f);
-                const float maxSubW = std::max(pxf(40.0f), btnX - subX - iconGap - iconR * 2.0f - pxf(10.0f));
+                const float maxSubW = std::max(pxf(40.0f), textRight - subX - iconGap - iconR * 2.0f - pxf(10.0f));
                 const float textW = std::min(measureTextWidth(sub, fmtSmall.Get()), maxSubW);
-                drawText(sub, fmtSmall.Get(), subX, pxf(29.0f), maxSubW, pxf(18.0f), warnOrange);
+                drawText(sub, fmtSmall.Get(), subX, pxf(31.0f), maxSubW, pxf(18.0f), warnOrange);
                 const float cx = subX + textW + iconGap + iconR;
-                const float cy = pxf(38.0f);
+                const float cy = pxf(40.0f);
                 auto ringBr = makeBrush(warnOrange, 0.85f);
                 auto qBr = makeBrush(warnOrange, 0.95f);
                 rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), iconR, iconR), ringBr.Get(), pxf(1.0f));
@@ -279,15 +279,15 @@ static void drawControl(int id) {
                 }
                 rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy + pxf(2.55f)), pxf(0.68f), pxf(0.68f)), qBr.Get());
             } else {
-                drawText(sub, fmtSmall.Get(), subX, pxf(29.0f),
-                         std::max(pxf(50.0f), btnX - subX - pxf(12.0f)), pxf(18.0f), isViewing ? good : muted);
+                drawText(sub, fmtSmall.Get(), subX, pxf(31.0f),
+                         std::max(pxf(50.0f), textRight - subX - pxf(12.0f)), pxf(18.0f), isViewing ? good : muted);
             }
         }
 
         if (hasAction) {
             const bool isConnecting = isOffline ? (wakingPeers.count(fbKey) != 0) : isPeerConnecting(peers[index].dns);
             COLORREF btnFg = ink;
-            COLORREF btnBg = (hot || pressed || isConnecting) ? btnHover : tint;
+            COLORREF btnBg = ((hot && !peerMoreHovered(index)) || pressed || isConnecting) ? btnHover : tint;
             fillRoundRect(btnX, btnY, btnW, btnH, pxf(10.0f), btnBg, line, highContrast ? 1.0f : 0.0f,
                           highContrast ? 1.0f : 0.0f);
             if (isConnecting) {

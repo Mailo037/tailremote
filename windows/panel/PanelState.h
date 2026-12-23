@@ -59,6 +59,17 @@ extern tv::FlatMap<std::wstring, PeerWakeFeedback> peerWakeFeedback;
 inline std::wstring peerFeedbackKey(const Peer &p) {
     return !p.dns.empty() ? p.dns : tv::i18n::toWide(p.id);
 }
+// Device names and icons (PanelPeerEdit.cpp)
+extern HWND peerEditWindow;
+const std::wstring &peerDisplayName(const Peer &peer);
+void drawPeerTile(const Peer &peer, float x, float y, float size, bool offline, bool active);
+float peerMoreWidth();
+RECT peerMoreRect(size_t index);
+int hitPeerMore(POINT pt);
+void syncPeerMoreHover(int index);
+bool peerMoreHovered(size_t index);
+void drawPeerMore(size_t index);
+void openPeerMenu(size_t index, int screenX, int screenY);
 extern int scrollY;
 extern bool busy, settingsBusy, serviceBusy;
 extern int width, height;

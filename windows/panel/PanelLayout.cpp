@@ -122,7 +122,8 @@ void fitWindowHeight() {
     int minClientPx = px(kMinH);
     int maxAutoPx = std::min(px(kMaxAutoH), std::max(minClientPx, workH - frameY - px(48)));
 
-    int desiredClientDip = 82 + int(std::round(desiredCardHeight())) + 44 + devicesCardHeight() + 18 + kFooterH;
+    int desiredClientDip =
+        kShareCardTop + int(std::round(desiredCardHeight())) + 44 + devicesCardHeight() + 16 + kFooterH;
     int targetClientPx = std::clamp(px(desiredClientDip), minClientPx, maxAutoPx);
     if (userResized && targetClientPx < curClientH)
         return;
@@ -163,7 +164,7 @@ int deviceTop() { return kShareCardTop + int(std::round(currentCardH)) + 44; }
 int devicesCardHeight() {
     if (peers.empty())
         return 56;
-    return int(peers.size()) * kRowH + 2;
+    return int(peers.size()) * kRowH + kRowInset * 2;
 }
 int totalContentHeight() {
     // Content spans from y = kHeaderH to bottom of My Devices card + 16dip bottom padding.
@@ -177,7 +178,7 @@ int maxContentScroll() {
 void layoutDevices() {
     putScrollable(PeersTitle, 22, deviceTop() - 26, width - 44, 20);
     for (size_t i = 0; i < peers.size(); ++i)
-        putScrollable(FirstPeer + int(i), 21, deviceTop() + 1 + int(i) * kRowH, width - 42, kRowH);
+        putScrollable(FirstPeer + int(i), 20, deviceTop() + kRowInset + int(i) * kRowH, width - 40, kRowH);
     putScrollable(EmptyLabel, 36, deviceTop() + 12, width - 72, 32);
 }
 

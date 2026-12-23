@@ -163,6 +163,7 @@ add_executable(TailRemote WIN32
   panel/PanelLayout.cpp
   panel/PanelDraw.cpp
   panel/PanelPeer.cpp
+  panel/PanelPeerEdit.cpp
   panel/PanelActions.cpp
   panel/PanelRender.cpp
   panel/PanelDialogs.cpp

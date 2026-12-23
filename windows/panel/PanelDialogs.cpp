@@ -74,7 +74,7 @@ void applyPopoverDwmStyle(HWND w) {
     DwmSetWindowAttribute(w, 20, &dark, sizeof dark);
     DWORD corner = 2; // DWMWCP_ROUND
     DwmSetWindowAttribute(w, 33, &corner, sizeof corner);
-    COLORREF border = theme.line;
+    COLORREF border = theme.highContrast ? theme.line : 0xFFFFFFFE; // DWMWA_COLOR_NONE
     DwmSetWindowAttribute(w, 34, &border, sizeof border);
 }
 
@@ -100,8 +100,9 @@ void paintPortPopover(HWND w) {
         drawText(T(tv::i18n::Key::DirectPortPopoverTitle), theme.fmtSemiBold.Get(), pad, pxf(12.0f),
                  float(cw) - pad * 2.0f, pxf(18.0f), theme.ink);
 
-        // Rounded frame behind portEdit
-        fillRoundRect(pad, pxf(36.0f), pxf(122.0f), pxf(28.0f), pxf(7.0f), theme.bg, theme.line, 1.0f, 1.0f);
+        // Recessed field behind portEdit
+        fillRoundRect(pad, pxf(36.0f), pxf(122.0f), pxf(28.0f), pxf(10.0f), theme.bg, theme.line,
+                      theme.highContrast ? 1.0f : 0.0f, theme.highContrast ? 1.0f : 0.0f);
 
         std::wstring hint = dialogs.portHintText.empty() ? T(tv::i18n::Key::DirectPortHint) : dialogs.portHintText;
         if (theme.dwFactory && theme.fmtSmall) {

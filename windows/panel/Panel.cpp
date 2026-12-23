@@ -154,6 +154,14 @@ static LRESULT onCreate(HWND w) {
 
 static LRESULT onLeftButtonDown(HWND w, LPARAM b) {
     POINT pt{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+    if (int moreIdx = hitPeerMore(pt); moreIdx >= 0) {
+        SetFocus(w);
+        const RECT r = peerMoreRect(size_t(moreIdx));
+        POINT at{r.left, r.bottom + px(4)};
+        ClientToScreen(w, &at);
+        openPeerMenu(size_t(moreIdx), at.x, at.y);
+        return 0;
+    }
     if (int relayIdx = hitPeerRelay(pt); relayIdx >= 0) {
         SetFocus(w);
         pressedPeerRelay = relayIdx;
@@ -255,6 +263,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             InvalidateRect(w, nullptr, FALSE);
         }
         syncPeerNameTooltip(hitPeerName(pt));
+        syncPeerMoreHover(hitPeerMore(pt));
         TRACKMOUSEEVENT track{sizeof track, TME_LEAVE, w};
         TrackMouseEvent(&track);
         return 0;
@@ -273,12 +282,31 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_MOUSELEAVE:
         hovered = 0;
         syncPeerNameTooltip(-1);
+        syncPeerMoreHover(-1);
         InvalidateRect(w, nullptr, FALSE);
         return 0;
     case WM_LBUTTONDOWN:
         return onLeftButtonDown(w, b);
     case WM_LBUTTONUP:
         return onLeftButtonUp(w, b);
+    case WM_CONTEXTMENU: {
+        POINT at{GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+        int id = 0;
+        if (b == LPARAM(-1)) { // keyboard: menu key or Shift+F10
+            id = focused;
+            if (id >= FirstPeer && size_t(id - FirstPeer) < peers.size()) {
+                const RECT r = peerMoreRect(size_t(id - FirstPeer));
+                at = {r.left, r.bottom + px(4)};
+                ClientToScreen(w, &at);
+            }
+        } else {
+            POINT pt = at;
+            ScreenToClient(w, &pt);
+            id = hitControl(pt);
+        }
+        if (id >= FirstPeer) openPeerMenu(size_t(id - FirstPeer), at.x, at.y);
+        return 0;
+    }
     case WM_CAPTURECHANGED:
         pressedControl = 0;
         pressedPeerRelay = -1;
@@ -418,6 +446,8 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             KillTimer(w, tid);
         if (portWindow && IsWindow(portWindow))
             DestroyWindow(portWindow);
+        if (peerEditWindow && IsWindow(peerEditWindow))
+            DestroyWindow(peerEditWindow);
         if (vddWindow && IsWindow(vddWindow))
             DestroyWindow(vddWindow);
         if (tooltipHwnd && IsWindow(tooltipHwnd))
@@ -537,6 +567,8 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
             DestroyWindow(vddWindow);
             continue;
         }
+        if (peerEditWindow && IsDialogMessageW(peerEditWindow, &msg))
+            continue;
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_F5) {
             refresh();
             beginDiscovery();
