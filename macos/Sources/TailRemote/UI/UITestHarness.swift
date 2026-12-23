@@ -6,7 +6,7 @@ import ServiceManagement
 @MainActor
 enum UITestHarness {
     static func isEnabled(_ args: [String]) -> Bool {
-        args.contains("--ui-smoke") || args.contains("--ui-fuzz")
+        args.contains("--ui-smoke") || args.contains("--ui-fuzz") || args.contains("--ui-snapshots")
     }
 
     private static func log(_ msg: String) {
@@ -97,6 +97,10 @@ enum UITestHarness {
             if let i = args.firstIndex(of: "--seed"), i + 1 < args.count, let v = UInt64(args[i + 1]) { seed = v }
             if let i = args.firstIndex(of: "--steps"), i + 1 < args.count, let v = Int(args[i + 1]), v > 0 { steps = v }
             runFuzz(delegate, seed: seed, steps: steps)
+        }
+
+        if let i = args.firstIndex(of: "--ui-snapshots"), i + 1 < args.count {
+            runSnapshots(delegate, directory: URL(fileURLWithPath: args[i + 1], isDirectory: true))
         }
 
         AppLanguage.shared.overrideCode = savedLang
@@ -227,6 +231,7 @@ enum UITestHarness {
             checkInvariants(win, "smoke-lang")
         }
 
+        runDevicePanelSmoke(model: model, vc: vc, win: win)
         runServiceSettingsSmoke(model: model, vc: vc, win: win)
 
         win.close()
@@ -240,6 +245,219 @@ enum UITestHarness {
         checkInvariants(win, "smoke-reopen-bounds")
 
         log("[ui-smoke] PASS")
+    }
+
+    private static func runDevicePanelSmoke(model: HubViewModel, vc: HubViewController, win: HubWindow) {
+        let control = model.tailscaleControl
+        control.setPanelStateForTesting(TailscalePanelState(state: .off))
+        win.layoutIfNeeded()
+        check(!vc.tailscaleCard.powerButton.isHidden && vc.tailscaleCard.powerButton.isEnabled, "smoke-ts-off")
+        check(vc.statusLabel.stringValue == AppLanguage.t("status.offline"), "smoke-ts-off-status")
+        model.performBatch {
+            model.directEnabled = true
+            model.directError = nil
+        }
+        check(vc.statusLabel.stringValue == AppLanguage.t("status.lanOnly"), "smoke-lan-only-status")
+        control.setPanelStateForTesting(TailscalePanelState(state: .off, turningOn: true))
+        check(!vc.tailscaleCard.powerButton.isEnabled, "smoke-ts-turning-on")
+        control.setPanelStateForTesting(TailscalePanelState(state: .on))
+        win.layoutIfNeeded()
+        check(vc.tailscaleCard.powerButton.isHidden, "smoke-ts-on")
+        check(vc.statusLabel.stringValue == AppLanguage.t("status.ready"), "smoke-ts-on-status")
+
+        guard let peer = model.peers.first, let row = vc.peerRow(id: peer.id) else { fail("smoke-peer-row") }
+        check(row.makeMenu().items.map(\.title) == [AppLanguage.t("devices.connect"), AppLanguage.t("device.edit")]
+            && row.makeMenu().items.allSatisfy { $0.image != nil }, "smoke-device-menu")
+        vc.editDevice(peer)
+        guard let sheet = win.attachedSheet, let editor = sheet.contentViewController as? DeviceEditorController else {
+            fail("smoke-editor")
+        }
+        check(editor.iconButtons.count == DeviceIcon.allCases.count + 1, "smoke-editor-icons")
+        editor.nameField.stringValue = "Renamed"
+        check(editor.iconButtons[2].accessibilityPerformPress(), "smoke-editor-pick")
+        editor.save()
+        pumpUntil(timeout: 2) { win.attachedSheet == nil }
+        check(win.attachedSheet == nil, "smoke-editor-closed")
+        check(model.deviceStore.customization(for: peer) == DeviceCustomization(name: "Renamed", icon: .gaming), "smoke-editor-saved")
+        check(row.moreButton.accessibilityLabel() == "Renamed", "smoke-editor-shown")
+        check(model.peers.first?.name == peer.name, "smoke-editor-display-only")
+        model.deviceStore.reset(peer)
+        control.setPanelStateForTesting(TailscalePanelState())
+    }
+
+    // MARK: Snapshots
+
+    /// Renders the window in every state to PNG files for visual review.
+    private static func runSnapshots(_ delegate: AppDelegate, directory: URL) {
+        guard let win = delegate.mainWindow?.window,
+              let model = delegate.mainWindow?.model,
+              let vc = win.contentViewController as? HubViewController else { fail("snapshots-init") }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let peers = Array(makePeers().prefix(3)).map { peer in
+            DesktopPeer(
+                id: peer.id, name: peer.name, available: peer.available, latencyMs: peer.latencyMs,
+                networkPath: peer.networkPath, viewing: peer.viewing, deviceType: peer.id == "p1" ? "laptop" : "desktop",
+                url: URL(string: "https://\(peer.id).example.ts.net:7443"), lan: peer.lan, lastSeen: peer.lastSeen
+            )
+        }
+
+        func screencapture(_ arguments: [String]) -> Process? {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            process.arguments = ["-x"] + arguments
+            return (try? process.run()) != nil ? process : nil
+        }
+        func snap(_ name: String, window: NSWindow? = nil) {
+            let target = window ?? win
+            pump(0.05)
+            let deadline = Date(timeIntervalSinceNow: 0.6)
+            while Date() < deadline { pump(0.05) }
+            target.displayIfNeeded()
+            let file = directory.appendingPathComponent("\(name).png")
+            screencapture(["-o", "-l", "\(target.windowNumber)", file.path])?.waitUntilExit()
+            if !FileManager.default.fileExists(atPath: file.path), let view = target.contentView,
+               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: file)
+                log("[ui-snapshots] \(name): cached view instead of a window capture")
+            }
+            log("[ui-snapshots] \(name) \(Int(target.frame.width))x\(Int(target.frame.height))")
+        }
+        func tailscale(_ state: TailscalePanelState, url: Bool = false) {
+            model.tailscaleControl.setPanelStateForTesting(state)
+            model.remoteURL = url ? "https://studio-mac.example.ts.net:7443" : nil
+        }
+        func editor(_ peer: DesktopPeer, _ name: String) {
+            vc.editDevice(peer)
+            pump(0.5)
+            guard let sheet = win.attachedSheet, let controller = sheet.contentViewController as? DeviceEditorController else {
+                fail("snapshots-editor")
+            }
+            snap(name, window: sheet)
+            controller.close()
+            pumpUntil(timeout: 2) { win.attachedSheet == nil }
+        }
+        func menuSnapshot(_ name: String) {
+            guard let button = vc.peerRow(id: "p1")?.moreButton, let menu = vc.peerRow(id: "p1")?.makeMenu() else { return }
+            let screenHeight = NSScreen.screens.first?.frame.height ?? 0
+            let frame = win.frame
+            let region = "\(Int(frame.minX)),\(Int(screenHeight - frame.maxY)),\(Int(frame.width) + 120),\(Int(frame.height))"
+            let capture = Timer(timeInterval: 0.6, repeats: false) { _ in
+                _ = screencapture(["-R", region, directory.appendingPathComponent("\(name).png").path])
+            }
+            let close = Timer(timeInterval: 2.5, repeats: false) { _ in
+                MainActor.assumeIsolated { menu.cancelTracking() }
+            }
+            RunLoop.main.add(capture, forMode: .common)
+            RunLoop.main.add(close, forMode: .common)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4), in: button)
+        }
+        func testPicture() -> Data? {
+            guard let ctx = CGContext(
+                data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return nil }
+            ctx.setFillColor(CGColor(srgbRed: 0.2, green: 0.45, blue: 0.4, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+            ctx.setFillColor(CGColor(srgbRed: 0.95, green: 0.8, blue: 0.45, alpha: 1))
+            ctx.fillEllipse(in: CGRect(x: 100, y: 50, width: 100, height: 100))
+            return ctx.makeImage().flatMap(DeviceImage.png(from:))
+        }
+
+        model.performBatch {
+            model.deviceName = "Studio Mac"
+            model.networkError = nil
+            model.displayError = nil
+            model.directToken = "0123456789abcdef0123456789abcdef"
+            model.directInterfaces = makeIfaces()
+            model.selectedDirectAddress = "192.168.1.10"
+            model.directEnabled = false
+            model.directError = nil
+            model.discoveryError = nil
+            model.shareTab = .tailscale
+        }
+
+        for (theme, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            win.appearance = NSAppearance(named: appearance)
+            AppLanguage.shared.overrideCode = "en"
+            tailscale(TailscalePanelState(state: .on), url: true)
+
+            model.performBatch {
+                model.screenRecording = false
+                model.accessibility = false
+                model.peers = []
+            }
+            snap("\(theme)-permissions")
+            model.performBatch {
+                model.screenRecording = true
+                model.accessibility = true
+                model.launchAtLogin = true
+            }
+            snap("\(theme)-no-devices")
+            model.peers = peers
+
+            snap("\(theme)-tailscale-on")
+            vc.peerRow(id: "p1")?.view.isHovered = true
+            snap("\(theme)-row-hover")
+            vc.peerRow(id: "p1")?.view.isHovered = false
+            model.connections = 1
+            vc.peerRow(id: "p1")?.update(peer: peers[0], incoming: true, isConnecting: false, lang: .shared)
+            snap("\(theme)-connected")
+            model.connections = 0
+
+            tailscale(TailscalePanelState(state: .off))
+            snap("\(theme)-tailscale-off")
+            model.directEnabled = true
+            tailscale(TailscalePanelState(state: .off, turningOn: true))
+            snap("\(theme)-tailscale-turning-on")
+            tailscale(TailscalePanelState(state: .off, failed: true))
+            snap("\(theme)-tailscale-failed")
+            tailscale(TailscalePanelState(state: .signIn))
+            snap("\(theme)-tailscale-signed-out")
+            tailscale(TailscalePanelState(state: .missing))
+            snap("\(theme)-tailscale-missing")
+            tailscale(TailscalePanelState(state: .on))
+            model.networkError = "Enable HTTPS (https://login.tailscale.com/admin/dns)."
+            snap("\(theme)-tailscale-https")
+            model.networkError = nil
+            tailscale(TailscalePanelState(state: .on), url: true)
+
+            model.shareTab = .direct
+            snap("\(theme)-lan-on")
+            model.directError = "Port in use"
+            snap("\(theme)-lan-error")
+            model.performBatch {
+                model.directError = nil
+                model.directEnabled = false
+            }
+            snap("\(theme)-lan-off")
+            model.shareTab = .tailscale
+
+            menuSnapshot("\(theme)-device-menu")
+            editor(peers[0], "\(theme)-editor")
+            model.deviceStore.save(DeviceCustomization(name: "My MacBook", icon: .gaming), for: peers[0])
+            model.deviceStore.save(DeviceCustomization(icon: .server), for: peers[1])
+            model.deviceStore.save(DeviceCustomization(name: "Den"), newImage: testPicture(), for: peers[2])
+            model.notifyChange()
+            snap("\(theme)-customised")
+            editor(peers[0], "\(theme)-editor-customised")
+            editor(peers[2], "\(theme)-editor-picture")
+            for peer in peers { model.deviceStore.reset(peer) }
+            model.notifyChange()
+        }
+
+        win.appearance = NSAppearance(named: .darkAqua)
+        for code in ["de", "fr", "ja"] {
+            AppLanguage.shared.overrideCode = code
+            tailscale(TailscalePanelState(state: .on), url: true)
+            snap("dark-\(code)-tailscale-on")
+            tailscale(TailscalePanelState(state: .off, failed: true))
+            snap("dark-\(code)-tailscale-failed")
+            model.deviceStore.save(DeviceCustomization(icon: .home), for: peers[0])
+            editor(peers[0], "dark-\(code)-editor")
+            model.deviceStore.reset(peers[0])
+        }
+        log("[ui-snapshots] PASS")
     }
 
     private static func runServiceSettingsSmoke(model: HubViewModel, vc: HubViewController, win: HubWindow) {

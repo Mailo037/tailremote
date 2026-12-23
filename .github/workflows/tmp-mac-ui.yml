@@ -1,0 +1,76 @@
+name: Temporary macOS UI check
+
+on:
+  push:
+    branches:
+      - ui-all-os
+    paths:
+      - 'macos/**'
+      - '.github/workflows/tmp-mac-ui.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tmp-mac-ui
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Cache Mbed TLS (macOS)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-macos-${{ runner.arch }}-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.sh', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/apple_alt/**') }}
+      - run: ./tailrtc/scripts/build_mbedtls_min.sh
+      - name: Swift tests
+        env:
+          TAILREMOTE_SKIP_WEBRTC: '1'
+        run: swift test --package-path macos --disable-automatic-resolution --filter HostHTTPServerTests
+      - name: Release contract tests
+        if: always()
+        run: python3 -m unittest -v tests/macos/test_release_contract.py
+
+  app:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Cache Mbed TLS (macOS)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-macos-${{ runner.arch }}-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.sh', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/apple_alt/**') }}
+      - run: ./tailrtc/scripts/build_mbedtls_min.sh
+      - name: Install pinned esbuild
+        run: |
+          VERSION="$(sed -n "s/^ *ESBUILD_VERSION: *['\"]\{0,1\}\([0-9.]*\).*/\1/p" .github/workflows/fork-release.yml | head -1)"
+          npm install --prefix "$RUNNER_TEMP/esbuild" --no-save --ignore-scripts "esbuild@${VERSION}"
+          echo "ESBUILD_PATH=$RUNNER_TEMP/esbuild/node_modules/@esbuild/darwin-arm64/bin/esbuild" >> "$GITHUB_ENV"
+      - name: Build app with UI test hooks
+        run: ./macos/build.sh --release --ui-test
+      - name: Render every window state
+        run: |
+          export TAILREMOTE_SETTINGS_PATH="$RUNNER_TEMP/ui/settings.json"
+          mkdir -p "$RUNNER_TEMP/ui" shots
+          macos/.build/TailRemote.app/Contents/MacOS/TailRemote --ui-snapshots "$PWD/shots"
+          ls -la shots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: shots
+          path: shots
+      - name: GUI smoke and fuzz
+        if: always()
+        run: python3 tests/macos/ui_smoke_fuzz.py --timeout 90
+      - name: Build release app
+        if: always()
+        run: TAILREMOTE_UI_TEST=0 ./macos/build.sh --release

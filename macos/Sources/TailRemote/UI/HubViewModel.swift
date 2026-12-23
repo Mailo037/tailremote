@@ -36,6 +36,8 @@ struct HubState: Equatable {
     let aiCopiedTarget: AICopyTarget?
     let updaterState: AppUpdater.State
     let appVersion: String
+    var tailscale = TailscalePanelState()
+    var customizations: [String: DeviceCustomization] = [:]
 
     static func activeDirectIP(
         enabled: Bool,
@@ -91,6 +93,8 @@ final class HubViewModel {
         ) -> Void = NonModalAlert.presentError
     }
     var serviceHooks = ServiceHooks()
+    let tailscaleControl = TailscaleControl()
+    let deviceStore = DeviceCustomizationStore.shared
 
     var onChange: ((HubState) -> Void)?
     private var batchDepth = 0
@@ -228,6 +232,10 @@ final class HubViewModel {
         self.onOpenPeer = onOpenPeer
         self.onPeersUpdated = onPeersUpdated
         self.readRecent = readRecent
+        tailscaleControl.onChange = { [weak self] in self?.notifyChange() }
+        tailscaleControl.onConnectionChange = { [weak self] in
+            self?.onSyncTailnet { self?.refreshPeers(skipSync: true) }
+        }
         refreshLocal()
     }
 
@@ -273,7 +281,9 @@ final class HubViewModel {
             shareTab: shareTab,
             aiCopiedTarget: aiCopiedTarget,
             updaterState: updater.state,
-            appVersion: updater.currentVersion
+            appVersion: updater.currentVersion,
+            tailscale: tailscaleControl.panelState,
+            customizations: deviceStore.all
         )
     }
 

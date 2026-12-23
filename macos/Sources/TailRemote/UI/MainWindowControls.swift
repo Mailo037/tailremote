@@ -9,9 +9,6 @@ final class ThemedView: NSView {
         case none
         case windowBackground
         case fill(NSColor, lightAlpha: CGFloat, darkAlpha: CGFloat)
-        case card(hasShadow: Bool)
-        case warningBanner
-        case footerBar
 
         static func fill(_ color: NSColor, alpha: CGFloat = 1) -> Style {
             .fill(color, lightAlpha: alpha, darkAlpha: alpha)
@@ -81,22 +78,10 @@ final class ThemedView: NSView {
                 case .none:
                     break
                 case .windowBackground:
-                    layer.backgroundColor = (dark ? NSColor.windowBackgroundColor : HubTheme.lightWindowBg).cgColor
+                    layer.backgroundColor = HubTheme.bg.cgColor
                 case .fill(let color, let lightAlpha, let darkAlpha):
                     let alpha = dark ? darkAlpha : lightAlpha
                     layer.backgroundColor = (alpha < 1 ? color.withAlphaComponent(alpha) : color).cgColor
-                case .card(let hasShadow):
-                    layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.055) : NSColor.controlBackgroundColor).cgColor
-                    layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.11) : NSColor.labelColor.withAlphaComponent(0.07)).cgColor
-                    if hasShadow {
-                        layer.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.28 : 0.04).cgColor
-                    }
-                case .warningBanner:
-                    layer.backgroundColor = NSColor.systemOrange.withAlphaComponent(dark ? 0.10 : 0.065).cgColor
-                    layer.borderColor = NSColor.systemOrange.withAlphaComponent(0.22).cgColor
-                    layer.shadowOpacity = 0
-                case .footerBar:
-                    layer.backgroundColor = (dark ? NSColor.windowBackgroundColor : HubTheme.lightWindowBg).cgColor
                 }
             }
             onAppearance?(self, dark)
@@ -127,8 +112,8 @@ final class CustomDrawView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         switch content {
         case .signalBars(let active, let isRelayed):
-            let activeColor: NSColor = isRelayed ? .systemOrange : .systemGreen
-            let inactiveColor = NSColor.labelColor.withAlphaComponent(0.18)
+            let activeColor: NSColor = isRelayed ? HubTheme.warn : HubTheme.good
+            let inactiveColor = HubTheme.text.withAlphaComponent(0.18)
             for idx in 0..<3 {
                 let rect = NSRect(x: CGFloat(idx) * 4.0, y: 0, width: 2.5, height: CGFloat(4 + idx * 3))
                 (idx < active ? activeColor : inactiveColor).setFill()
@@ -141,7 +126,7 @@ final class CustomDrawView: NSView {
             let track = NSBezierPath()
             track.appendArc(withCenter: center, radius: radius, startAngle: 0, endAngle: 360)
             track.lineWidth = 2
-            NSColor.labelColor.withAlphaComponent(0.14).setStroke()
+            HubTheme.s3.setStroke()
             track.stroke()
 
             let clamped = CGFloat(min(1.0, max(0.04, progress)))
@@ -149,7 +134,7 @@ final class CustomDrawView: NSView {
             arc.appendArc(withCenter: center, radius: radius, startAngle: 90, endAngle: 90 - clamped * 360, clockwise: true)
             arc.lineWidth = 2
             arc.lineCapStyle = .round
-            NSColor.controlAccentColor.setStroke()
+            HubTheme.accent.setStroke()
             arc.stroke()
         }
     }
@@ -164,32 +149,14 @@ final class CustomDrawView: NSView {
 @MainActor
 struct IconBadge {
     enum Tone {
-        case accent, muted, warning, warningStrong, success
+        case neutral, muted, accent, warning
 
         var tint: NSColor {
             switch self {
-            case .accent: .controlAccentColor
-            case .muted: .secondaryLabelColor
-            case .warning, .warningStrong: .systemOrange
-            case .success: .systemGreen
-            }
-        }
-
-        var bgLightAlpha: CGFloat {
-            switch self {
-            case .accent: 0.12
-            case .muted: 0.10
-            case .warning, .success: 0.11
-            case .warningStrong: 0.14
-            }
-        }
-
-        var bgDarkAlpha: CGFloat {
-            switch self {
-            case .accent: 0.12
-            case .muted: 0.10
-            case .warning, .success: 0.18
-            case .warningStrong: 0.22
+            case .neutral: HubTheme.text
+            case .muted: HubTheme.muted
+            case .accent: HubTheme.accent
+            case .warning: HubTheme.warn
             }
         }
     }
@@ -198,6 +165,7 @@ struct IconBadge {
     private let imageView = NSImageView()
     private let symbolSize: CGFloat
     private let symbolWeight: NSFont.Weight
+    private let size: CGFloat
 
     init(
         size: CGFloat,
@@ -207,11 +175,13 @@ struct IconBadge {
         symbolWeight: NSFont.Weight = .medium,
         tone: Tone
     ) {
+        self.size = size
         self.symbolSize = symbolSize
         self.symbolWeight = symbolWeight
         self.view = ThemedView()
         view.layer?.cornerRadius = cornerRadius
         view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
         view.pinSize(width: size, height: size)
 
         imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -225,7 +195,18 @@ struct IconBadge {
     func configure(symbol: String, tone: Tone) {
         imageView.image = HubTheme.symbolImage(symbol, size: symbolSize, weight: symbolWeight)
         imageView.contentTintColor = tone.tint
-        view.style = .fill(tone.tint, lightAlpha: tone.bgLightAlpha, darkAlpha: tone.bgDarkAlpha)
+        imageView.alphaValue = 1
+        view.style = .fill(HubTheme.s2)
+    }
+
+    /// Fills the tile with a picture the user picked.
+    func configure(picture: NSImage, dimmed: Bool) {
+        let scaled = picture.copy() as? NSImage ?? picture
+        scaled.size = NSSize(width: size, height: size)
+        imageView.image = scaled
+        imageView.contentTintColor = nil
+        imageView.alphaValue = dimmed ? 0.45 : 1
+        view.style = .fill(HubTheme.s2)
     }
 }
 
@@ -317,7 +298,7 @@ class HubActionControl: NSControl {
 
     func refreshAppearance() {
         if let hoverLabel {
-            hoverLabel.textColor = isHovering ? .labelColor : .secondaryLabelColor
+            hoverLabel.textColor = isHovering ? HubTheme.text : HubTheme.muted
         }
         guard hoverFill != nil || onAppearance != nil else { return }
         let dark = HubTheme.isDark(effectiveAppearance)
@@ -382,7 +363,8 @@ class HubActionControl: NSControl {
 
 final class ModernButton: HubActionControl {
     enum Variant: Equatable {
-        case primary, success, secondary, icon
+        /// `accent` is only for the one button the user must press before things work.
+        case accent, primary, success, secondary, icon
     }
 
     var variant: Variant {
@@ -398,22 +380,30 @@ final class ModernButton: HubActionControl {
         didSet { updateVisuals() }
     }
 
+    /// Shows the hover surface while the row around the button is hovered.
+    var emphasized = false {
+        didSet { if emphasized != oldValue { updateVisuals() } }
+    }
+    var titleTint: NSColor?
+    var hoverTint: NSColor?
+
     private var pressed = false {
         didSet { if pressed != oldValue { updateVisuals() } }
     }
 
-    private let gradientLayer = CAGradientLayer()
     private let contentStack = NSStackView()
     private let leadingIconView = NSImageView()
     private let titleLabel: NSTextField
     private let trailingIconView = NSImageView()
     private let spinner = NSProgressIndicator()
     private var minWidthConstraint: NSLayoutConstraint?
+    private let hPad: CGFloat
 
     init(
         variant: Variant,
         compact: Bool = false,
         minWidth: CGFloat? = nil,
+        horizontalPadding: CGFloat? = nil,
         title: String = "",
         leadingSymbol: String? = nil,
         trailingSymbol: String? = nil,
@@ -421,11 +411,12 @@ final class ModernButton: HubActionControl {
     ) {
         self.variant = variant
         self.compact = compact
+        self.hPad = horizontalPadding ?? (variant == .icon ? 0 : (compact ? 11 : 14))
         self.titleLabel = HubTheme.makeLabel(
             title,
             size: compact ? 12.5 : 13,
             weight: .semibold,
-            color: .white,
+            color: HubTheme.text,
             singleLine: true
         )
         super.init(frame: .zero)
@@ -434,18 +425,9 @@ final class ModernButton: HubActionControl {
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
 
-        let radius: CGFloat = compact ? 8 : 9
-        focusRingCornerRadius = radius
-        layer?.cornerRadius = radius
+        focusRingCornerRadius = HubTheme.controlRadius
+        layer?.cornerRadius = HubTheme.controlRadius
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.masksToBounds = false
-
-        gradientLayer.cornerRadius = radius
-        gradientLayer.cornerCurve = .continuous
-        gradientLayer.startPoint = CGPoint(x: 0.5, y: 1.0)
-        gradientLayer.endPoint = CGPoint(x: 0.5, y: 0.0)
-        layer?.insertSublayer(gradientLayer, at: 0)
 
         contentStack.orientation = .horizontal
         contentStack.alignment = .centerY
@@ -473,8 +455,7 @@ final class ModernButton: HubActionControl {
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let hPad: CGFloat = variant == .icon ? 0 : (compact ? 11 : 14)
-        let height: CGFloat = compact ? 28 : 34
+        let height: CGFloat = compact ? 28 : HubTheme.controlHeight
         let hugLeading = contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: hPad)
         hugLeading.priority = NSLayoutConstraint.Priority(999)
         let hugTrailing = contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -hPad)
@@ -490,7 +471,7 @@ final class ModernButton: HubActionControl {
             spinner.centerXAnchor.constraint(equalTo: centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: centerYAnchor)
         ]
-        if let mw = minWidth ?? (variant == .icon ? 36 : nil) {
+        if let mw = minWidth ?? (variant == .icon ? HubTheme.controlHeight : nil) {
             let c = widthAnchor.constraint(greaterThanOrEqualToConstant: mw)
             minWidthConstraint = c
             constraints.append(c)
@@ -523,7 +504,6 @@ final class ModernButton: HubActionControl {
         let maxTrailingWidth = trailingSymbols
             .compactMap { HubTheme.symbolImage($0, size: 10, weight: .bold)?.size.width }
             .max() ?? 0
-        let hPad: CGFloat = variant == .icon ? 0 : (compact ? 11 : 14)
         let leadingPart: CGFloat = maxLeadingWidth > 0 ? ceil(maxLeadingWidth) + contentStack.spacing : 0
         let trailingPart: CGFloat = maxTrailingWidth > 0 ? ceil(maxTrailingWidth) + contentStack.spacing : 0
         let target = max(minWidth, maxTextWidth + leadingPart + trailingPart + hPad * 2 + 2)
@@ -559,14 +539,6 @@ final class ModernButton: HubActionControl {
             trailingIconView.isHidden = true
         }
         updateVisuals()
-    }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        gradientLayer.frame = bounds
-        CATransaction.commit()
     }
 
     override func accessibilityLabel() -> String? {
@@ -608,66 +580,89 @@ final class ModernButton: HubActionControl {
     }
 
     private func updateVisuals() {
-        let dark = HubTheme.isDark(effectiveAppearance)
-        let tinted = variant == .primary || variant == .success
-        let hovering = isHovering
+        let highlighted = isHovering || pressed || emphasized
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            guard let layer else { return }
+            let fill: NSColor
+            var foreground = titleTint ?? HubTheme.text
+            if !isEnabled {
+                fill = HubTheme.s2
+                foreground = HubTheme.muted
+            } else if variant == .accent {
+                fill = isHovering && !pressed ? HubTheme.accentHover : HubTheme.accent
+                foreground = HubTheme.accentText
+            } else {
+                fill = highlighted || variant == .primary || variant == .success ? HubTheme.s3 : HubTheme.s2
+                if isHovering, let hoverTint { foreground = hoverTint }
+            }
+            titleLabel.textColor = foreground
+            leadingIconView.contentTintColor = variant == .success && isEnabled ? HubTheme.accent : foreground
+            trailingIconView.contentTintColor = foreground
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            layer?.backgroundColor = fill.cgColor
+            CATransaction.commit()
+        }
+    }
+}
 
-            let fgColor: NSColor = tinted ? .white : .labelColor
-            titleLabel.textColor = fgColor
-            leadingIconView.contentTintColor = fgColor
-            trailingIconView.contentTintColor = fgColor
+// MARK: - HubToggle
 
-            if !isEnabled && tinted {
-                let muted = dark
-                    ? NSColor.white.withAlphaComponent(0.28)
-                    : NSColor.labelColor.withAlphaComponent(0.22)
-                gradientLayer.isHidden = true
-                layer.backgroundColor = muted.cgColor
-                layer.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
-                layer.shadowOpacity = 0
-                alphaValue = 1.0
-            } else if tinted {
-                let tint = variant == .success ? HubTheme.successGreen : NSColor.controlAccentColor
-                let topAlpha: CGFloat = pressed ? 0.85 : (hovering ? 0.96 : 1.0)
-                let botAlpha: CGFloat = pressed ? 0.78 : (hovering ? 0.86 : 0.90)
-                gradientLayer.isHidden = false
-                gradientLayer.colors = [
-                    tint.withAlphaComponent(topAlpha).cgColor,
-                    tint.withAlphaComponent(botAlpha).cgColor
-                ]
-                layer.backgroundColor = NSColor.clear.cgColor
-                layer.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
-                layer.shadowColor = tint.withAlphaComponent(hovering ? 0.28 : 0.18).cgColor
-                layer.shadowRadius = compact ? 4 : 6
-                layer.shadowOffset = CGSize(width: 0, height: -1)
-                layer.shadowOpacity = 1
-                alphaValue = 1.0
-            } else {
-                gradientLayer.isHidden = true
-                if dark {
-                    let a: CGFloat = pressed ? 0.14 : (hovering ? 0.11 : 0.08)
-                    layer.backgroundColor = NSColor.white.withAlphaComponent(a).cgColor
-                    layer.borderColor = NSColor.white.withAlphaComponent(hovering ? 0.22 : 0.14).cgColor
-                } else {
-                    let base = NSColor.controlBackgroundColor
-                    let overlayAlpha: CGFloat = pressed ? 0.09 : (hovering ? 0.05 : 0)
-                    let blended = overlayAlpha > 0
-                        ? (base.blended(withFraction: overlayAlpha, of: .labelColor) ?? base)
-                        : base
-                    layer.backgroundColor = blended.cgColor
-                    layer.borderColor = NSColor.labelColor.withAlphaComponent(hovering ? 0.16 : 0.10).cgColor
-                }
-                layer.shadowColor = NSColor.black.withAlphaComponent(0.04).cgColor
-                layer.shadowRadius = 2
-                layer.shadowOffset = CGSize(width: 0, height: -1)
-                layer.shadowOpacity = 1
-                alphaValue = isEnabled ? 1.0 : 0.45
-            }
+/// Neutral on/off switch: text-coloured track with a card-coloured knob while on.
+final class HubToggle: HubActionControl {
+    static let size = NSSize(width: 38, height: 22)
+    private static let knobInset: CGFloat = 2.5
 
+    var onToggle: ((Bool) -> Void)?
+    var isOn = false {
+        didSet {
+            guard isOn != oldValue else { return }
+            customAccessibilityValue = isOn ? 1 : 0
+            updateToggle(animated: window != nil && !HubTheme.reduceMotion)
+        }
+    }
+
+    private let knob = CALayer()
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        translatesAutoresizingMaskIntoConstraints = false
+        tracksHover = true
+        customAccessibilityRole = .checkBox
+        customAccessibilityValue = 0
+        focusRingCornerRadius = HubTheme.controlRadius
+        layer?.cornerRadius = HubTheme.controlRadius
+        layer?.cornerCurve = .continuous
+        knob.cornerRadius = HubTheme.smallRadius
+        knob.cornerCurve = .continuous
+        layer?.addSublayer(knob)
+        pinSize(width: Self.size.width, height: Self.size.height)
+        onClick = { [weak self] in
+            guard let self else { return }
+            self.onToggle?(!self.isOn)
+        }
+        updateToggle(animated: false)
+    }
+
+    required convenience init?(coder: NSCoder) { fatalError() }
+
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { .switch }
+
+    override func refreshAppearance() {
+        super.refreshAppearance()
+        updateToggle(animated: false)
+    }
+
+    private func updateToggle(animated: Bool) {
+        let diameter = Self.size.height - Self.knobInset * 2
+        let x = isOn ? Self.size.width - diameter - Self.knobInset : Self.knobInset
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            CATransaction.begin()
+            CATransaction.setDisableActions(!animated)
+            CATransaction.setAnimationDuration(0.18)
+            knob.frame = CGRect(x: x, y: Self.knobInset, width: diameter, height: diameter)
+            knob.backgroundColor = (isOn ? HubTheme.card : HubTheme.muted).cgColor
+            layer?.backgroundColor = (isOn ? (isHovering ? HubTheme.good : HubTheme.text) : HubTheme.toggleOff).cgColor
             CATransaction.commit()
         }
     }

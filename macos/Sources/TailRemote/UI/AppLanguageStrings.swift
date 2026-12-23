@@ -112,6 +112,23 @@ extension AppLanguage {
     time.minAgo
     time.hourAgo
     time.dayAgo
+    device.edit
+    device.save
+    device.reset
+    device.iconNames
+    ts.on
+    ts.off
+    ts.missing
+    ts.signedOut
+    ts.starting
+    ts.offHint
+    ts.turnOn
+    ts.install
+    ts.signIn
+    ts.turningOn
+    ts.turnOnFailed
+    status.lanOnly
+    device.cancel
     """
 
     private static let rawTables: [(String, String)] = [
@@ -186,6 +203,23 @@ extension AppLanguage {
         {n}m ago
         {n}h ago
         {n}d ago
+        Edit device
+        Save
+        Reset
+        Desktop|Laptop|Gaming|Server|Terminal|Home|Work|TV|Cloud|Mobile|Media|Custom image
+        Tailscale on
+        Tailscale off
+        Tailscale not installed
+        Signed out of Tailscale
+        Tailscale is connecting…
+        Not reachable over Tailscale right now
+        Turn on Tailscale
+        Install Tailscale
+        Sign in to Tailscale
+        Turning on…
+        Couldn’t turn on Tailscale. Try the Tailscale app.
+        LAN only
+        Cancel
         """),
         ("zh-Hans", """
         TailRemote · 仅本地
@@ -258,6 +292,23 @@ extension AppLanguage {
         {n} 分钟前
         {n} 小时前
         {n} 天前
+        编辑设备
+        保存
+        重置
+        台式机|笔记本|游戏|服务器|终端|家庭|工作|电视|云|手机|媒体|自定义图片
+        Tailscale 已开启
+        Tailscale 已关闭
+        未安装 Tailscale
+        未登录 Tailscale
+        Tailscale 正在连接…
+        目前无法通过 Tailscale 访问
+        开启 Tailscale
+        安装 Tailscale
+        登录 Tailscale
+        正在开启…
+        无法开启 Tailscale，请尝试使用 Tailscale 应用。
+        仅限局域网
+        取消
         """),
         ("zh-Hant", """
         TailRemote · 僅本機
@@ -330,6 +381,23 @@ extension AppLanguage {
         {n} 分鐘前
         {n} 小時前
         {n} 天前
+        編輯裝置
+        儲存
+        重設
+        桌上型電腦|筆記型電腦|遊戲|伺服器|終端機|家庭|工作|電視|雲端|手機|媒體|自訂圖片
+        Tailscale 已開啟
+        Tailscale 已關閉
+        未安裝 Tailscale
+        未登入 Tailscale
+        Tailscale 正在連線…
+        目前無法透過 Tailscale 連線
+        開啟 Tailscale
+        安裝 Tailscale
+        登入 Tailscale
+        正在開啟…
+        無法開啟 Tailscale，請改用 Tailscale 應用程式。
+        僅限區域網路
+        取消
         """),
         ("ja", """
         TailRemote · ローカル
@@ -402,6 +470,23 @@ extension AppLanguage {
         {n}分前
         {n}時間前
         {n}日前
+        デバイスを編集
+        保存
+        リセット
+        デスクトップ|ノートPC|ゲーム|サーバー|ターミナル|自宅|仕事|テレビ|クラウド|モバイル|メディア|カスタム画像
+        Tailscale オン
+        Tailscale オフ
+        Tailscale 未インストール
+        Tailscale 未サインイン
+        Tailscale に接続中…
+        現在 Tailscale 経由で接続できません
+        Tailscale をオンにする
+        Tailscale をインストール
+        Tailscale にサインイン
+        オンにしています…
+        オンにできませんでした。Tailscale アプリをお試しください。
+        LAN のみ
+        キャンセル
         """),
         ("ko", """
         TailRemote · 로컬
@@ -474,6 +559,23 @@ extension AppLanguage {
         {n}분 전
         {n}시간 전
         {n}일 전
+        기기 편집
+        저장
+        초기화
+        데스크톱|노트북|게임|서버|터미널|집|업무|TV|클라우드|모바일|미디어|사용자 이미지
+        Tailscale 켜짐
+        Tailscale 꺼짐
+        Tailscale 설치 안 됨
+        Tailscale 로그아웃됨
+        Tailscale 연결 중…
+        지금은 Tailscale로 접속할 수 없음
+        Tailscale 켜기
+        Tailscale 설치
+        Tailscale 로그인
+        켜는 중…
+        Tailscale을 켜지 못했습니다. Tailscale 앱을 사용해 보세요.
+        LAN 전용
+        취소
         """),
         ("de", """
         TailRemote · Lokal
@@ -546,6 +648,23 @@ extension AppLanguage {
         vor {n} Min.
         vor {n} Std.
         vor {n} T.
+        Gerät bearbeiten
+        Speichern
+        Zurücksetzen
+        Desktop|Laptop|Gaming|Server|Terminal|Zuhause|Arbeit|Fernseher|Cloud|Mobil|Medien|Eigenes Bild
+        Tailscale an
+        Tailscale aus
+        Tailscale nicht installiert
+        Bei Tailscale abgemeldet
+        Tailscale verbindet…
+        Gerade nicht über Tailscale erreichbar
+        Tailscale einschalten
+        Tailscale installieren
+        Bei Tailscale anmelden
+        Wird eingeschaltet…
+        Einschalten fehlgeschlagen. Versuch es in der Tailscale-App.
+        Nur LAN
+        Abbrechen
         """),
         ("fr", """
         TailRemote · Local
@@ -618,6 +737,23 @@ extension AppLanguage {
         il y a {n} min
         il y a {n} h
         il y a {n} j
+        Modifier l’appareil
+        Enregistrer
+        Réinitialiser
+        Ordinateur|Portable|Jeux|Serveur|Terminal|Maison|Travail|Télévision|Cloud|Mobile|Multimédia|Image personnalisée
+        Tailscale activé
+        Tailscale désactivé
+        Tailscale non installé
+        Déconnecté de Tailscale
+        Connexion de Tailscale…
+        Injoignable via Tailscale pour le moment
+        Activer Tailscale
+        Installer Tailscale
+        Se connecter à Tailscale
+        Activation…
+        Échec de l’activation. Essayez l’app Tailscale.
+        LAN uniquement
+        Annuler
         """),
         ("es", """
         TailRemote · Local
@@ -690,6 +826,23 @@ extension AppLanguage {
         hace {n} min
         hace {n} h
         hace {n} d
+        Editar dispositivo
+        Guardar
+        Restablecer
+        Escritorio|Portátil|Juegos|Servidor|Terminal|Casa|Trabajo|Televisor|Nube|Móvil|Multimedia|Imagen propia
+        Tailscale activado
+        Tailscale desactivado
+        Tailscale no instalado
+        Sin sesión en Tailscale
+        Tailscale conectando…
+        No accesible por Tailscale ahora
+        Activar Tailscale
+        Instalar Tailscale
+        Iniciar sesión en Tailscale
+        Activando…
+        No se pudo activar. Prueba la app de Tailscale.
+        Solo LAN
+        Cancelar
         """),
         ("pt", """
         TailRemote · Local
@@ -762,6 +915,23 @@ extension AppLanguage {
         há {n} min
         há {n} h
         há {n} d
+        Editar dispositivo
+        Salvar
+        Redefinir
+        Desktop|Notebook|Jogos|Servidor|Terminal|Casa|Trabalho|TV|Nuvem|Celular|Mídia|Imagem personalizada
+        Tailscale ativado
+        Tailscale desativado
+        Tailscale não instalado
+        Sem sessão no Tailscale
+        Tailscale conectando…
+        Inacessível pelo Tailscale agora
+        Ativar Tailscale
+        Instalar Tailscale
+        Entrar no Tailscale
+        Ativando…
+        Não foi possível ativar. Tente o app do Tailscale.
+        Somente LAN
+        Cancelar
         """),
     ]
 }

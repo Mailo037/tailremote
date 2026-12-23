@@ -314,10 +314,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         return peers.map { peer in
             let incoming = host.media.isControlled(by: peer.id)
+            let name = DeviceCustomizationStore.shared.displayName(for: peer)
             let title: String
-            if incoming { title = AppLanguage.t("menu.controlling", ["name": peer.name]) }
-            else if peer.available { title = peer.name }
-            else { title = AppLanguage.t("menu.unavailable", ["name": peer.name]) }
+            if incoming { title = AppLanguage.t("menu.controlling", ["name": name]) }
+            else if peer.available { title = name }
+            else { title = AppLanguage.t("menu.unavailable", ["name": name]) }
             let item = NSMenuItem(title: title,
                                   action: peer.available ? #selector(openDesktop(_:)) : nil,
                                   keyEquivalent: "")
@@ -426,7 +427,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openDesktop(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        openPeer(id: id, fallbackTitle: sender.title)
+        // The menu shows the custom name; window matching needs the original one.
+        openPeer(id: id, fallbackTitle: peers.first { $0.id == id }?.name ?? sender.title)
     }
 
     nonisolated static let chromiumAppModeBundleIDs: [String] = [

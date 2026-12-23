@@ -91,7 +91,10 @@ final class MainWindowController: NSObject {
         #else
         let uiTestMode = false
         #endif
-        if !uiTestMode { model.refreshLocal() }
+        if !uiTestMode {
+            model.refreshLocal()
+            model.tailscaleControl.probe()
+        }
         (window?.contentViewController as? HubViewController)?.render(model.makeState())
         suppressNextBecomeKeyRefresh = !shouldRefresh && !(window?.isKeyWindow ?? false)
         NSApp.setActivationPolicy(.regular)
@@ -117,6 +120,7 @@ final class MainWindowController: NSObject {
         if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif
         model.refreshLocal()
+        model.tailscaleControl.probe()
         if suppressNextBecomeKeyRefresh {
             suppressNextBecomeKeyRefresh = false
             return
@@ -145,7 +149,7 @@ final class MainWindowController: NSObject {
         targetFrame.size.height = newFrameRect.height
         targetFrame.origin.y = oldFrame.maxY - newFrameRect.height
 
-        if !window.isVisible {
+        if !window.isVisible || HubTheme.reduceMotion {
             window.setFrame(targetFrame, display: true, animate: false)
             return
         }
@@ -161,6 +165,7 @@ final class MainWindowController: NSObject {
         pollTimer = nil
         peerTimer?.invalidate()
         peerTimer = nil
+        model.tailscaleControl.cancel()
         let closingWindow = notification.object as? NSWindow ?? window
         // Hide Dock icon again once closed.
         DispatchQueue.main.async {
@@ -176,7 +181,10 @@ final class MainWindowController: NSObject {
     private func startPolling() {
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.refreshLocal() }
+            MainActor.assumeIsolated {
+                self?.model.refreshLocal()
+                self?.model.tailscaleControl.probe()
+            }
         }
         peerTimer?.invalidate()
         peerTimer = Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { [weak self] _ in

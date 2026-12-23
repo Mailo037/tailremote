@@ -14,12 +14,12 @@ final class HubViewController: NSViewController {
     )
 
     // Titlebar controls
-    let titlebarTabsContainer = ThemedView(style: .fill(.labelColor, alpha: 0.06))
+    let titlebarTabsContainer = ThemedView(style: .fill(HubTheme.segmentTrack))
     var tailscaleTabBtn: ShareTabButton!
     var directTabBtn: ShareTabButton!
-    let statusPill = ThemedView(pill: true)
-    private let statusDot = HubTheme.makeDot(size: 7, color: .systemGreen)
-    let statusLabel = HubTheme.makeLabel("", size: 12, weight: .semibold)
+    let statusPill = ThemedView(style: .fill(.clear))
+    private let statusDot = HubTheme.makeDot(size: 6, color: HubTheme.text)
+    let statusLabel = HubTheme.makeLabel("", size: 12)
 
     // Scroll & body
     private let scrollView = NSScrollView()
@@ -27,31 +27,31 @@ final class HubViewController: NSViewController {
     private let bodyStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 18)
 
     // Share section
-    private let shareTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: .secondaryLabelColor)
+    private let shareTitleLabel = HubTheme.makeLabel("", size: 13, weight: .medium, color: HubTheme.muted)
     var permissionsBanner: PermissionsBanner!
-    let shareCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
+    let shareCard = HubTheme.makeCard()
     let tailscaleCard = TailscaleShareCard()
     let directCard = DirectShareCard()
 
     // Devices section
-    private let devicesTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: .secondaryLabelColor)
+    private let devicesTitleLabel = HubTheme.makeLabel("", size: 13, weight: .medium, color: HubTheme.muted)
     private let devicesSpinner = NSProgressIndicator()
-    let emptyCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: false)
+    let emptyCard = HubTheme.makeCard()
     private let emptyIconView = NSImageView()
     private let emptyTitleLabel = HubTheme.makeLabel("", size: 14, weight: .semibold, singleLine: true)
-    private let emptySubtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor, singleLine: false)
+    private let emptySubtitleLabel = HubTheme.makeLabel("", size: 12.5, color: HubTheme.muted, singleLine: false)
     private let emptyAICopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
-    let peersCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
+    let peersCard = HubTheme.makeCard()
     private let peersStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 0)
 
     // Footer
-    private let footerBar = ThemedView(style: .footerBar)
+    private let footerBar = ThemedView(style: .windowBackground)
     private let footerUpdateBox = NSView()
     private(set) var currentFooterUpdateView: NSView?
     private var lastFooterUpdaterState: AppUpdater.State?
     private var lastFooterLanguageCode: String?
     private var lastFooterAppVersion: String?
-    private let displayErrorLabel = HubTheme.makeLabel("", size: 12, color: .systemRed)
+    private let displayErrorLabel = HubTheme.makeLabel("", size: 12, color: HubTheme.danger)
     let remoteUnlockCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     let launchAtLoginCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
@@ -91,7 +91,7 @@ final class HubViewController: NSViewController {
             self.model.refreshPeers()
         }
 
-        // 1. Titlebar (44 pt total: 8 pt top padding + 36 pt bar)
+        // 1. Titlebar: brand and status next to the traffic lights
         let titlebarContainer = NSView()
         titlebarContainer.translatesAutoresizingMaskIntoConstraints = false
         let titlebarBar = NSView()
@@ -101,19 +101,25 @@ final class HubViewController: NSViewController {
 
         tailscaleTabBtn = ShareTabButton(title: "Tailscale") { [weak self] in self?.model.shareTab = .tailscale }
         directTabBtn = ShareTabButton(title: "LAN / VPN") { [weak self] in self?.model.shareTab = .direct }
-        titlebarTabsContainer.layer?.cornerRadius = 8
+        titlebarTabsContainer.layer?.cornerRadius = HubTheme.controlRadius
         titlebarTabsContainer.layer?.cornerCurve = .continuous
-        let tabsStack = HubTheme.makeStack([tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
+        let tabsStack = HubTheme.makeStack([tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 0)
         titlebarTabsContainer.addSubview(tabsStack)
-        tabsStack.pinEdges(to: titlebarTabsContainer, inset: 2)
+        tabsStack.pinEdges(to: titlebarTabsContainer, inset: 3)
 
-        // Status pill
+        // Status text next to the brand
         let statusStack = HubTheme.makeStack([statusDot, statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 6)
         statusPill.addSubview(statusStack)
-        statusStack.pinEdges(to: statusPill, horizontal: 10, vertical: 5)
-
-        titlebarBar.addSubview(titlebarTabsContainer)
-        titlebarBar.addSubview(statusPill)
+        statusStack.pinEdges(to: statusPill)
+        let brandTile = IconBadge(
+            size: 22, cornerRadius: HubTheme.smallRadius, symbol: HubGlyph.logo.symbolName, symbolSize: 13.5, tone: .neutral
+        ).view
+        brandTile.style = .fill(HubTheme.s3)
+        let brandLabel = HubTheme.makeLabel("TailRemote", size: 14, weight: .semibold)
+        brandLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let brandStack = HubTheme.makeStack([brandTile, brandLabel, statusPill], orientation: .horizontal, alignment: .centerY, spacing: 8)
+        brandStack.setCustomSpacing(14, after: brandLabel)
+        titlebarBar.addSubview(brandStack)
 
         NSLayoutConstraint.activate([
             titlebarContainer.topAnchor.constraint(equalTo: rootView.topAnchor),
@@ -126,12 +132,10 @@ final class HubViewController: NSViewController {
             titlebarBar.trailingAnchor.constraint(equalTo: titlebarContainer.trailingAnchor),
             titlebarBar.heightAnchor.constraint(equalToConstant: 36),
 
-            titlebarTabsContainer.centerXAnchor.constraint(equalTo: titlebarBar.centerXAnchor),
-            titlebarTabsContainer.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor),
-
-            statusPill.leadingAnchor.constraint(greaterThanOrEqualTo: titlebarTabsContainer.trailingAnchor, constant: 8),
-            statusPill.trailingAnchor.constraint(equalTo: titlebarBar.trailingAnchor, constant: -13),
-            statusPill.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor)
+            // Traffic lights end at x = 72 (HubWindow.repositionTrafficLights).
+            brandStack.leadingAnchor.constraint(equalTo: titlebarBar.leadingAnchor, constant: 88),
+            brandStack.trailingAnchor.constraint(lessThanOrEqualTo: titlebarBar.trailingAnchor, constant: -HubTheme.bodyInset),
+            brandStack.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor)
         ])
 
         // 2. ScrollView & Body
@@ -147,15 +151,18 @@ final class HubViewController: NSViewController {
         scrollView.documentView = documentView
         documentView.addSubview(bodyStack)
         documentView.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor).isActive = true
-        bodyStack.pinEdges(to: documentView, top: 10, leading: 18, bottom: 18, trailing: 18)
+        bodyStack.pinEdges(to: documentView, top: 7, leading: HubTheme.bodyInset, bottom: 16, trailing: HubTheme.bodyInset)
 
         // Share section
         permissionsBanner = PermissionsBanner { [weak self] kind in self?.model.requestPermission(kind) }
         let shareCardContent = HubTheme.makeStack([tailscaleCard.view, directCard.view], orientation: .vertical, alignment: .width, spacing: 0)
         shareCard.addSubview(shareCardContent)
-        shareCardContent.pinEdges(to: shareCard, inset: 16)
+        shareCardContent.pinEdges(to: shareCard, inset: HubTheme.cardInset)
 
-        let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
+        let shareHeader = HubTheme.makeStack([shareTitleLabel, HubTheme.makeSpacer(priority: .init(1)), titlebarTabsContainer], orientation: .horizontal, alignment: .centerY, spacing: 6)
+        shareHeader.edgeInsets.left = 2
+        shareHeader.pinSize(height: 28)
+        let shareSection = HubTheme.makeStack([shareHeader, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(shareSection)
 
         // Devices section
@@ -166,9 +173,11 @@ final class HubViewController: NSViewController {
         devicesTitleLabel.setContentHuggingPriority(.required, for: .horizontal)
 
         let devicesHeader = HubTheme.makeStack([devicesTitleLabel, devicesSpinner, HubTheme.makeSpacer(priority: .init(1))], orientation: .horizontal, alignment: .centerY, spacing: 6)
+        devicesHeader.edgeInsets.left = 2
+        devicesHeader.pinSize(height: 17)
 
         emptyIconView.translatesAutoresizingMaskIntoConstraints = false
-        emptyIconView.contentTintColor = .secondaryLabelColor
+        emptyIconView.contentTintColor = HubTheme.muted
         emptyIconView.setContentHuggingPriority(.required, for: .horizontal)
         emptyIconView.setContentCompressionResistancePriority(.required, for: .horizontal)
         emptyTitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -179,17 +188,15 @@ final class HubViewController: NSViewController {
         let emptyTextStack = HubTheme.makeStack([emptyTitleLabel, emptySubtitleLabel, emptyAICopyButton], orientation: .vertical, alignment: .leading, spacing: 6)
         let emptyRow = HubTheme.makeStack([emptyIconView, emptyTextStack], orientation: .horizontal, alignment: .centerY, spacing: 14)
         emptyCard.addSubview(emptyRow)
-        emptyRow.pinEdges(to: emptyCard, inset: 16)
+        emptyRow.pinEdges(to: emptyCard, inset: HubTheme.cardInset)
 
         peersCard.addSubview(peersStack)
-        peersStack.pinEdges(to: peersCard)
+        peersStack.pinEdges(to: peersCard, horizontal: 0, vertical: HubTheme.rowInset)
 
         let devicesSection = HubTheme.makeStack([devicesHeader, emptyCard, peersCard], orientation: .vertical, alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(devicesSection)
 
-        // 3. Footer Divider & Footer Bar
-        let footerDivider = HubTheme.makeDivider(alpha: 0.5)
-        rootView.addSubview(footerDivider)
+        // 3. Footer Bar
         rootView.addSubview(footerBar)
 
         footerUpdateBox.translatesAutoresizingMaskIntoConstraints = false
@@ -200,6 +207,8 @@ final class HubViewController: NSViewController {
         displayErrorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         for (cb, action) in [(remoteUnlockCheckbox, #selector(toggleRemoteUnlock(_:))), (launchAtLoginCheckbox, #selector(toggleLaunchAtLogin(_:)))] {
+            cb.image = HubTheme.checkboxImage(checked: false)
+            cb.alternateImage = HubTheme.checkboxImage(checked: true)
             cb.target = self
             cb.action = action
             cb.translatesAutoresizingMaskIntoConstraints = false
@@ -216,17 +225,13 @@ final class HubViewController: NSViewController {
             launchAtLoginCheckbox
         ], orientation: .horizontal, alignment: .centerY, spacing: 12)
         footerBar.addSubview(footerStack)
-        footerStack.pinEdges(to: footerBar, horizontal: 18, vertical: 12)
+        footerStack.pinEdges(to: footerBar, horizontal: HubTheme.bodyInset, vertical: 11)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: titlebarContainer.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: footerDivider.topAnchor),
-
-            footerDivider.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
-            footerDivider.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
-            footerDivider.bottomAnchor.constraint(equalTo: footerBar.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: footerBar.topAnchor),
 
             footerBar.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             footerBar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
@@ -236,6 +241,7 @@ final class HubViewController: NSViewController {
 
     private func bindCallbacks() {
         tailscaleCard.onCopyLink = { [weak self] in self?.model.copyURL() }
+        tailscaleCard.onTailscaleAction = { [weak self] in self?.model.tailscaleControl.activate() }
         tailscaleCard.onCopyErrorForAI = { [weak self] in self?.model.copyTroubleshootingForAI(.tailscale) }
 
         directCard.onToggleEnabled = { [weak self] in self?.model.setDirectEnabled($0) }
@@ -273,25 +279,27 @@ final class HubViewController: NSViewController {
         let permissionsReady = state.screenRecording && state.accessibility
 
         // Titlebar tabs & right controls
-        let tsActive = state.remoteURL != nil && state.networkError == nil
+        let tsActive = !state.tailscale.needsAction && state.remoteURL != nil && state.networkError == nil
         let dnActive = state.directEnabled && state.directError == nil
         tailscaleTabBtn.update(selected: state.shareTab == .tailscale, active: tsActive)
         directTabBtn.update(selected: state.shareTab == .direct, active: dnActive)
         titlebarTabsContainer.isHidden = !permissionsReady
 
-        let online = tsActive || dnActive
-        let ready = online && permissionsReady
-        statusLabel.stringValue = !online
-            ? lang.t("status.offline")
-            : (!permissionsReady
-                ? lang.t("status.setupNeeded")
-                : (state.connections > 0
-                    ? lang.t("status.connected", ["count": "\(state.connections)"])
-                    : lang.t("status.ready")))
-        let statusColor: NSColor = ready ? .systemGreen : .systemOrange
-        statusLabel.textColor = ready ? .labelColor : .systemOrange
-        statusDot.style = .fill(statusColor)
-        statusPill.style = .fill(statusColor, alpha: 0.11)
+        let status = HubStatus.resolve(
+            tailscale: tsActive, lan: dnActive, permissionsReady: permissionsReady, connections: state.connections
+        )
+        statusLabel.stringValue = status.text(lang)
+        switch status {
+        case .connected:
+            statusDot.style = .fill(HubTheme.accent)
+            statusLabel.textColor = HubTheme.text
+        case .setupNeeded:
+            statusDot.style = .fill(HubTheme.warn)
+            statusLabel.textColor = HubTheme.warn
+        case .ready, .lanOnly, .offline:
+            statusDot.style = .fill(status == .ready ? HubTheme.text : HubTheme.inactiveDot)
+            statusLabel.textColor = HubTheme.quietText
+        }
 
         // Share section
         shareTitleLabel.stringValue = lang.t("share.title")
@@ -354,7 +362,7 @@ final class HubViewController: NSViewController {
 
         let checkboxAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 12.5),
-            .foregroundColor: NSColor.secondaryLabelColor
+            .foregroundColor: HubTheme.muted
         ]
         remoteUnlockCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.remoteUnlock"), attributes: checkboxAttrs)
         remoteUnlockCheckbox.state = state.lockScreenAccess ? .on : .off
@@ -431,7 +439,7 @@ final class HubViewController: NSViewController {
         switch state.updaterState {
         case .available(let release):
             let text = lang.t("menu.updateAvailable", ["version": release.version])
-            next = makeFooterIconButton(symbol: "arrow.up.circle.fill", size: 16, tint: .controlAccentColor, tooltip: text, a11y: text) {
+            next = makeFooterIconButton(symbol: "arrow.up.circle.fill", size: 16, tint: HubTheme.accent, tooltip: text, a11y: text) {
                 updater.presentAvailableUpdate(release)
             }
         case .downloading(let version, let progress):
@@ -444,12 +452,12 @@ final class HubViewController: NSViewController {
             next = makeFooterSpinnerBox(tooltip: lang.t("update.installing"))
         case .error(let message):
             let a11y = message.isEmpty ? lang.t("menu.checkUpdates") : message
-            next = makeFooterIconButton(symbol: "exclamationmark.circle.fill", size: 15, tint: .systemOrange, tooltip: message, a11y: a11y) {
+            next = makeFooterIconButton(symbol: "exclamationmark.circle.fill", size: 15, tint: HubTheme.warn, tooltip: message, a11y: a11y) {
                 updater.retryInstall()
             }
         case .idle, .checking:
-            let btn = makeFooterHoverControl(hoverTint: .labelColor, hoverAlpha: 0.06)
-            let versionLabel = HubTheme.makeLabel("v\(state.appVersion)", size: 12, weight: .medium, monospaced: true, color: .secondaryLabelColor)
+            let btn = makeFooterHoverControl(hoverTint: HubTheme.text, hoverAlpha: 0.08)
+            let versionLabel = HubTheme.makeLabel("v\(state.appVersion)", size: 12, weight: .medium, monospaced: true, color: HubTheme.muted)
             versionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
             let stack = HubTheme.makeStack([versionLabel], orientation: .horizontal, alignment: .centerY, spacing: 5)
             if case .checking = state.updaterState {
@@ -503,10 +511,7 @@ final class HubViewController: NSViewController {
             }
             removeAllPeerStackSubviews()
 
-            for (index, peer) in state.peers.enumerated() {
-                if index > 0 {
-                    peersStack.addArrangedSubview(HubTheme.makeDivider(alpha: 0.45, leadingInset: 62))
-                }
+            for peer in state.peers {
                 let row: PeerRow
                 if let existing = peerRowsByID[peer.id] {
                     row = existing
@@ -521,6 +526,7 @@ final class HubViewController: NSViewController {
                         onConnect: { [weak self] targetPeer in self?.model.connect(to: targetPeer) },
                         onWake: { [weak self] targetPeer in self?.model.wake(peer: targetPeer) },
                         onCopyURL: { [weak self] targetPeer in self?.model.copyPeerURL(targetPeer) },
+                        onEdit: { [weak self] targetPeer in self?.editDevice(targetPeer) },
                         onOpenTroubleshooting: { [weak self] in
                             guard let self else { return }
                             NSWorkspace.shared.open(self.troubleshootingURL())
@@ -535,6 +541,7 @@ final class HubViewController: NSViewController {
         }
 
         for peer in state.peers {
+            let customization = state.customizations[DeviceCustomizationStore.key(for: peer)] ?? DeviceCustomization()
             peerRowsByID[peer.id]?.update(
                 peer: peer,
                 incoming: state.incomingPeerIDs.contains(peer.id),
@@ -542,8 +549,19 @@ final class HubViewController: NSViewController {
                 isWaking: state.wakingPeerIDs.contains(peer.id),
                 wakeFeedback: state.peerWakeFeedback[peer.id],
                 copiedURL: state.copiedPeerID == peer.id,
+                customization: customization,
+                picture: model.deviceStore.image(for: customization),
                 lang: lang
             )
+        }
+    }
+
+    func peerRow(id: String) -> PeerRow? { peerRowsByID[id] }
+
+    func editDevice(_ peer: DesktopPeer) {
+        guard let window = view.window else { return }
+        DeviceEditorController.present(for: peer, store: model.deviceStore, on: window) { [weak self] in
+            self?.model.notifyChange()
         }
     }
 
@@ -551,7 +569,7 @@ final class HubViewController: NSViewController {
         rootView.layoutSubtreeIfNeeded()
         documentView.layoutSubtreeIfNeeded()
         let scrollContentHeight = documentView.fittingSize.height
-        let footerHeight = max(44, footerBar.fittingSize.height + 1)
+        let footerHeight = footerBar.fittingSize.height
         return scrollContentHeight + HubTheme.titlebarHeight + footerHeight
     }
 
