@@ -3,6 +3,15 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.6.2 (2026-12-23)
+
+> Bugfix release for Windows Remote Unlock elevation, host CLI argument parsing, and missing Web asset detection.
+
+### Fixes
+- **No duplicate host window on Remote Unlock**: Replaced PowerShell `Start-Process` elevation in the Tauri Hub with direct Win32 `ShellExecuteExW` calls so `--install-service` and `--uninstall-service` are passed without trailing whitespace and never open the legacy Win32 panel window.
+- **Robust Windows host flag parsing**: Parsed `--service`, `--install-service`, `--uninstall-service`, `--start-service`, `--request-start-service`, `--host`, and `--tray` via `CommandLineToArgvW` in `windows/host/Main.cpp`.
+- **Clean missing Web assets handling**: The Tauri Hub now verifies `Web/index.html` alongside `TailRemote.exe` before starting the host or installing the service, showing a clear repair prompt with a direct Setup download button instead of a native error dialog.
+
 ## v2.6.1 (2026-12-23)
 
 > Bugfix release for the desktop Tauri Hub UI.

@@ -463,10 +463,105 @@ fn open_url(url: String, app_mode: Option<bool>) -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 struct LocalSystemState {
     host_installed: bool,
+    host_web_ok: bool,
     host_path: Option<String>,
     launch_at_login: bool,
     remote_unlock: bool,
     app_version: &'static str,
+}
+
+fn check_host_web_ok(host: &PathBuf) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(dir) = host.parent() {
+            return dir.join("Web").join("index.html").exists();
+        }
+        return false;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = host;
+        true
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn run_elevated_exact(exe: &PathBuf, params: &str) -> Result<u32, String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct SHELLEXECUTEINFOW {
+        cbSize: u32,
+        fMask: u32,
+        hwnd: *mut std::ffi::c_void,
+        lpVerb: *const u16,
+        lpFile: *const u16,
+        lpParameters: *const u16,
+        lpDirectory: *const u16,
+        nShow: i32,
+        hInstApp: *mut std::ffi::c_void,
+        lpIDList: *mut std::ffi::c_void,
+        lpClass: *const u16,
+        hkeyClass: *mut std::ffi::c_void,
+        dwHotKey: u32,
+        hIconOrMonitor: *mut std::ffi::c_void,
+        hProcess: *mut std::ffi::c_void,
+    }
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteExW(pExecInfo: *mut SHELLEXECUTEINFOW) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn WaitForSingleObject(hHandle: *mut std::ffi::c_void, dwMilliseconds: u32) -> u32;
+        fn GetExitCodeProcess(hProcess: *mut std::ffi::c_void, lpExitCode: *mut u32) -> i32;
+        fn CloseHandle(hObject: *mut std::ffi::c_void) -> i32;
+    }
+
+    fn to_wide(s: &OsStr) -> Vec<u16> {
+        s.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    let verb = to_wide(OsStr::new("runas"));
+    let file = to_wide(exe.as_os_str());
+    let args = to_wide(OsStr::new(params));
+    let dir = exe.parent().map(|p| to_wide(p.as_os_str()));
+
+    let mut sei = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: 0x0000_0040, // SEE_MASK_NOCLOSEPROCESS
+        hwnd: ptr::null_mut(),
+        lpVerb: verb.as_ptr(),
+        lpFile: file.as_ptr(),
+        lpParameters: args.as_ptr(),
+        lpDirectory: dir.as_ref().map_or(ptr::null(), |d| d.as_ptr()),
+        nShow: 0, // SW_HIDE
+        hInstApp: ptr::null_mut(),
+        lpIDList: ptr::null_mut(),
+        lpClass: ptr::null(),
+        hkeyClass: ptr::null_mut(),
+        dwHotKey: 0,
+        hIconOrMonitor: ptr::null_mut(),
+        hProcess: ptr::null_mut(),
+    };
+
+    let ok = unsafe { ShellExecuteExW(&mut sei) };
+    if ok == 0 {
+        return Err("Administrator permission cancelled or elevation failed".into());
+    }
+    let mut exit_code: u32 = 0;
+    if !sei.hProcess.is_null() {
+        unsafe {
+            WaitForSingleObject(sei.hProcess, 15_000);
+            GetExitCodeProcess(sei.hProcess, &mut exit_code);
+            CloseHandle(sei.hProcess);
+        }
+    }
+    Ok(exit_code)
 }
 
 fn find_installed_host_exe() -> Option<PathBuf> {
@@ -569,8 +664,10 @@ fn read_remote_unlock_sync() -> bool {
 async fn get_local_system_state() -> LocalSystemState {
     tauri::async_runtime::spawn_blocking(|| {
         let host = find_installed_host_exe();
+        let host_web_ok = host.as_ref().map(check_host_web_ok).unwrap_or(false);
         LocalSystemState {
             host_installed: host.is_some(),
+            host_web_ok,
             host_path: host.map(|p| p.to_string_lossy().into_owned()),
             launch_at_login: read_launch_at_login_sync(),
             remote_unlock: read_remote_unlock_sync(),
@@ -580,6 +677,7 @@ async fn get_local_system_state() -> LocalSystemState {
     .await
     .unwrap_or(LocalSystemState {
         host_installed: false,
+        host_web_ok: false,
         host_path: None,
         launch_at_login: false,
         remote_unlock: false,
@@ -674,21 +772,17 @@ async fn set_remote_unlock(enabled: bool) -> Result<bool, String> {
         {
             let host = find_installed_host_exe()
                 .ok_or_else(|| "TailRemote host executable not found".to_string())?;
+            if enabled && !check_host_web_ok(&host) {
+                return Err("Host installation is missing its Web folder. Run the TailRemote Windows Setup installer first.".into());
+            }
             let arg = if enabled { "--install-service" } else { "--uninstall-service" };
-            let escaped = host.to_string_lossy().replace('\'', "''");
-            let script = format!(
-                "$p = Start-Process -FilePath '{escaped}' -ArgumentList '{arg}' -Verb RunAs -WindowStyle Hidden -PassThru; if ($p) {{ $p.WaitForExit(15000) | Out-Null; exit $p.ExitCode }} else {{ exit 1 }}"
-            );
-            let mut cmd = Command::new("powershell.exe");
-            cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
-            cmd.creation_flags(CREATE_NO_WINDOW);
-            let out = cmd.output().map_err(|e| e.to_string())?;
+            let code = run_elevated_exact(&host, arg)?;
             let actual = read_remote_unlock_sync();
             if actual == enabled {
                 return Ok(actual);
             }
-            if !out.status.success() {
-                return Err("Administrator permission cancelled or service update failed".into());
+            if code != 0 {
+                return Err(format!("Service update failed (exit code {code})"));
             }
             return Ok(actual);
         }
@@ -708,7 +802,20 @@ async fn start_host_process() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
         let host = find_installed_host_exe()
             .ok_or_else(|| "TailRemote host executable not found".to_string())?;
+        if !check_host_web_ok(&host) {
+            return Err("Host installation is missing its Web folder. Please run TailRemote Windows Setup.".into());
+        }
+        #[cfg(target_os = "windows")]
+        {
+            if read_remote_unlock_sync() {
+                let _ = run_elevated_exact(&host, "--start-service")?;
+                return Ok(());
+            }
+        }
         let mut cmd = Command::new(&host);
+        if let Some(dir) = host.parent() {
+            cmd.current_dir(dir);
+        }
         #[cfg(target_os = "windows")]
         {
             cmd.arg("--tray");
@@ -935,4 +1042,44 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running TailRemote Hub");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semver_parsing_and_comparison() {
+        assert_eq!(parse_semver("v2.6.2"), Some((2, 6, 2)));
+        assert_eq!(parse_semver("2.6.1-rc1+build"), Some((2, 6, 1)));
+        assert_eq!(parse_semver("2.6"), Some((2, 6, 0)));
+        assert_eq!(parse_semver("invalid"), None);
+        assert!(parse_semver("v2.6.2") > parse_semver("2.6.1"));
+        assert!(parse_semver("2.6.1") == parse_semver("v2.6.1"));
+    }
+
+    #[test]
+    fn local_key_validation() {
+        let valid = "0123456789abcdef".repeat(4);
+        assert!(is_valid_local_key(&valid));
+        assert!(!is_valid_local_key("short"));
+        assert!(!is_valid_local_key(&"0123456789ABCDEF".repeat(4)));
+    }
+
+    #[test]
+    fn host_web_assets_detection() {
+        let base = std::env::temp_dir().join(format!("tailremote-hub-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let fake_exe = base.join("TailRemote.exe");
+        std::fs::write(&fake_exe, b"").unwrap();
+        #[cfg(target_os = "windows")]
+        assert!(!check_host_web_ok(&fake_exe));
+
+        let web_dir = base.join("Web");
+        std::fs::create_dir_all(&web_dir).unwrap();
+        std::fs::write(web_dir.join("index.html"), b"<html></html>").unwrap();
+        assert!(check_host_web_ok(&fake_exe));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

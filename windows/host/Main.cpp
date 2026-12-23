@@ -316,7 +316,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     }
     auto cliArgs = tv::commandLineArgs();
     if (tv::isCliCommand(cliArgs)) return tv::runCli(cliArgs, true);
-    std::wstring_view arg(args ? args : L"");
+    std::wstring parsedArg;
+    {
+        int wargc = 0;
+        if (LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc)) {
+            if (wargc >= 2 && wargv[1]) parsedArg = wargv[1];
+            LocalFree(wargv);
+        }
+    }
+    std::wstring_view arg = parsedArg;
     if (arg == L"--service") return tv::runService();
     if (arg == L"--install-service") return tv::installService();
     if (arg == L"--uninstall-service") return tv::uninstallService();

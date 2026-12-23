@@ -28,10 +28,11 @@ const state = {
   env: { platform: 'windows', port: 17581, hasLocalKey: false },
   localSys: {
     hostInstalled: false,
+    hostWebOk: true,
     hostPath: null,
     launchAtLogin: false,
     remoteUnlock: false,
-    appVersion: '2.6.1',
+    appVersion: '2.6.2',
   },
   hasFetched: false,
   reachable: false,
@@ -200,7 +201,7 @@ function redactTokens(input) {
 }
 
 function buildAiPrompt(context, rawError, statusText) {
-  const ver = state.status?.update?.current || '2.6.1';
+  const ver = state.status?.update?.current || '2.6.2';
   const plat = state.env.platform === 'macos' ? 'macOS' : state.env.platform === 'linux' ? 'Linux' : 'Windows';
   return [
     'Troubleshoot this issue using https://tailremote.com/SKILL.md:',
@@ -454,8 +455,14 @@ async function renderShareCards() {
   else if (tsAction) {
     hint = state.tsTurnOnFailed ? t('tsTurnOnFailed') : t('tsOffHint');
     hintErr = state.tsTurnOnFailed;
-  } else if (!state.reachable) hint = t('hintWaiting');
-  else if (s?.url && !(s.displays?.length)) hint = t('hintNoDisplay');
+  } else if (!state.reachable) {
+    if (state.localSys.hostInstalled && !state.localSys.hostWebOk) {
+      hint = t('hintHostIncomplete');
+      hintErr = true;
+    } else {
+      hint = t('hintWaiting');
+    }
+  } else if (s?.url && !(s.displays?.length)) hint = t('hintNoDisplay');
   else if (s?.url) hint = t('hintScanOrCopy');
   else if (isTailscaleHttpsRequired()) hint = t('tsHttpsRequired');
   else if (isTailscaleUnexpectedError()) {
@@ -478,11 +485,16 @@ async function renderShareCards() {
   setButtonContent(tsCopyBtn, state.tsCopied ? 'check' : 'copy', state.tsCopied ? t('copied') : t('copyLink'));
 
   const tsStartHostBtn = $('tsStartHostBtn');
-  const showStartHost = state.hasFetched && !state.reachable && !tsAction && state.localSys.hostInstalled;
+  const hostIncomplete = state.localSys.hostInstalled && !state.localSys.hostWebOk;
+  const showStartHost = state.hasFetched && !state.reachable && !tsAction && (state.localSys.hostInstalled || hostIncomplete);
   tsStartHostBtn.hidden = !showStartHost;
   tsStartHostBtn.disabled = state.startingHost;
   tsStartHostBtn.className = state.startingHost ? 'btn btn-neutral' : 'btn btn-accent';
-  setButtonContent(tsStartHostBtn, 'power', state.startingHost ? t('startingHostBtn') : t('startHostBtn'));
+  if (hostIncomplete) {
+    setButtonContent(tsStartHostBtn, 'download', t('downloadSetupBtn'));
+  } else {
+    setButtonContent(tsStartHostBtn, 'power', state.startingHost ? t('startingHostBtn') : t('startHostBtn'));
+  }
 
   const tsPowerBtn = $('tsPowerBtn');
   tsPowerBtn.hidden = !tsAction;
@@ -810,7 +822,7 @@ function renderAccessPage() {
   if (!state.accessOpen) return;
 
   const supported = hasViewerAccessApi();
-  const ver = state.status?.update?.current || '2.6.1';
+  const ver = state.status?.update?.current || '2.6.2';
   const notice = $('accessUnsupportedBanner');
   notice.hidden = !state.reachable || supported;
   if (!notice.hidden) {
@@ -1151,7 +1163,7 @@ function renderOnboarding() {
   // Step 3: Access & startup
   if (step === 2) {
     const supported = hasViewerAccessApi();
-    const ver = s?.update?.current || '2.6.1';
+    const ver = s?.update?.current || '2.6.2';
     const notice = $('obAccessUnsupported');
     notice.hidden = !state.reachable || supported;
     if (!notice.hidden) {
@@ -1190,7 +1202,7 @@ function finishOnboarding() {
 function renderUpdateSection() {
   const hostUpd = state.reachable ? state.status?.update : null;
   const offUpd = state.offlineUpdate;
-  const currentVer = hostUpd?.current || offUpd?.currentVersion || state.localSys.appVersion || '2.6.1';
+  const currentVer = hostUpd?.current || offUpd?.currentVersion || state.localSys.appVersion || '2.6.2';
   const phase = hostUpd?.state && hostUpd.state !== 'idle'
     ? hostUpd.state
     : offUpd?.updateAvailable
@@ -1275,7 +1287,7 @@ async function runUpdateCheck() {
       if (res.json.updateAvailable && res.json.update?.available) {
         showToast(t('updateAvailable', { ver: res.json.update.available }));
       } else {
-        showToast(t('updateUpToDate', { ver: `v${res.json.currentVersion || state.status?.update?.current || '2.6.1'}` }));
+        showToast(t('updateUpToDate', { ver: `v${res.json.currentVersion || state.status?.update?.current || '2.6.2'}` }));
       }
       await fetchStatus();
       return;
@@ -1284,7 +1296,7 @@ async function runUpdateCheck() {
 
   // Offline / host-unavailable fallback: query GitHub Releases directly from Rust
   try {
-    const curVer = state.status?.update?.current || state.localSys.appVersion || '2.6.1';
+    const curVer = state.status?.update?.current || state.localSys.appVersion || '2.6.2';
     const gh = await invoke?.('check_github_update', { currentVersion: curVer });
     state.updateChecking = false;
     if (!gh || !gh.ok) {
@@ -1378,6 +1390,13 @@ async function toggleRemoteUnlock(want) {
 
 async function handleStartHost() {
   if (state.startingHost || !invoke) return;
+  if (state.localSys.hostInstalled && !state.localSys.hostWebOk) {
+    await invoke('open_url', {
+      url: 'https://github.com/Mailo037/tailremote/releases/latest',
+      appMode: false,
+    });
+    return;
+  }
   state.startingHost = true;
   renderShareCards();
   try {
@@ -1766,7 +1785,7 @@ async function openUpdateModal() {
     $('updateInstallBtn').hidden = false;
   } else {
     $('updateModalBody').textContent = t('updateUpToDate', {
-      ver: `v${info.currentVersion || state.status?.update?.current || '2.6.1'}`,
+      ver: `v${info.currentVersion || state.status?.update?.current || '2.6.2'}`,
     });
   }
   await fetchStatus();
