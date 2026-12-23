@@ -1,5 +1,66 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+function svgShapes(shapes, size = 16) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of shapes) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    svg.append(node);
+  }
+  return svg;
+}
+
+const CONTEXT_ICONS = {
+  'top-center': [
+    ['rect', { x: '2', y: '2.5', width: '12', height: '11', rx: '2' }],
+    ['rect', { x: '4.75', y: '4.5', width: '6.5', height: '2', rx: '0.8', fill: 'currentColor', stroke: 'none' }],
+  ],
+  'top-left': [
+    ['rect', { x: '2', y: '2.5', width: '12', height: '11', rx: '2' }],
+    ['rect', { x: '3.25', y: '3.75', width: '5.5', height: '2.2', rx: '0.7', fill: 'currentColor', stroke: 'none' }],
+  ],
+  'top-right': [
+    ['rect', { x: '2', y: '2.5', width: '12', height: '11', rx: '2' }],
+    ['rect', { x: '7.25', y: '3.75', width: '5.5', height: '2.2', rx: '0.7', fill: 'currentColor', stroke: 'none' }],
+  ],
+  'bottom-center': [
+    ['rect', { x: '2', y: '2.5', width: '12', height: '11', rx: '2' }],
+    ['rect', { x: '4.75', y: '9.5', width: '6.5', height: '2', rx: '0.8', fill: 'currentColor', stroke: 'none' }],
+  ],
+  'bottom-left': [
+    ['rect', { x: '2', y: '2.5', width: '12', height: '11', rx: '2' }],
+    ['rect', { x: '3.25', y: '10.05', width: '5.5', height: '2.2', rx: '0.7', fill: 'currentColor', stroke: 'none' }],
+  ],
+  'bottom-right': [
+    ['rect', { x: '2', y: '2.5', width: '12', height: '11', rx: '2' }],
+    ['rect', { x: '7.25', y: '10.05', width: '5.5', height: '2.2', rx: '0.7', fill: 'currentColor', stroke: 'none' }],
+  ],
+  pin: [
+    ['path', { d: 'M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z', class: 'iconFill' }],
+    ['path', { d: 'M8 8.75v4.5' }],
+  ],
+  display: [
+    ['rect', { x: '1.75', y: '2.5', width: '12.5', height: '8.5', rx: '1.8', class: 'iconFill' }],
+    ['path', { d: 'M5.5 13.75h5M8 11v2.75' }],
+  ],
+  external: [
+    ['path', { d: 'M6 4.25h5.75V10M11.75 4.25 4.25 11.75' }],
+  ],
+  remove: [
+    ['path', { d: 'M4 5.25h8l-.65 7.35a1.5 1.5 0 0 1-1.5 1.4H6.15a1.5 1.5 0 0 1-1.5-1.4Z', class: 'iconFill' }],
+    ['path', { d: 'M2.75 5.25h10.5M6.25 5.25V3.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v1.75M6.75 8v3.25M9.25 8v3.25' }],
+  ],
+};
+
 function svgIcon(paths, size = 14) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
@@ -102,10 +163,18 @@ export function showContextMenu({ x, y, items, anchorEl = null, onClose = null }
     btn.setAttribute('role', 'menuitem');
     if (item.disabled) btn.disabled = true;
 
+    const main = document.createElement('span');
+    main.className = 'uiContextMain';
+    if (item.icon && CONTEXT_ICONS[item.icon]) {
+      const iconEl = svgShapes(CONTEXT_ICONS[item.icon], 16);
+      iconEl.classList.add('uiContextIcon');
+      main.append(iconEl);
+    }
     const label = document.createElement('span');
     label.className = 'uiContextLabel';
     label.textContent = item.label;
-    btn.append(label);
+    main.append(label);
+    btn.append(main);
 
     if (item.active) {
       const check = svgIcon(['M3.5 8.5 6.5 11.5 12.5 5'], 14);

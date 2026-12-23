@@ -1537,6 +1537,25 @@ dialog select:hover {
   text-align: left;
 }
 
+.uiContextMain {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.uiContextIcon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  opacity: 0.9;
+}
+
+.uiContextIcon .iconFill {
+  fill: currentColor;
+  fill-opacity: 0.25;
+}
+
 .uiContextMenu[data-sheet='true'] .uiContextItem {
   min-height: 46px;
   font-size: 15px;

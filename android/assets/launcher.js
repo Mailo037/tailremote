@@ -500,6 +500,50 @@ function attachLongPress(el, onTrigger) {
   }, true);
 }
 
+const MENU_ICONS = {
+  connect: [
+    ['rect', { x: '2', y: '2.75', width: '12', height: '8.25', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M5.5 13.75h5M8 11v2.75' }],
+  ],
+  edit: [
+    ['path', { d: 'M9.75 3.5 12.5 6.25 6.25 12.5H3.5V9.75Z', class: 'iconFill' }],
+    ['path', { d: 'M8.75 4.5 11.5 7.25' }],
+  ],
+  icon: [
+    ['rect', { x: '2.25', y: '2.25', width: '11.5', height: '11.5', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M2.75 11 5.75 8l2.5 2.5 1.75-1.75 3.25 3.25M5.75 5.75h.01' }],
+  ],
+  auto: [
+    ['path', { d: 'M9 2 3.75 9H8l-1 5 5.25-7H8Z', class: 'iconFill' }],
+  ],
+  remove: [
+    ['path', { d: 'M4 5.25h8l-.65 7.35a1.5 1.5 0 0 1-1.5 1.4H6.15a1.5 1.5 0 0 1-1.5-1.4Z', class: 'iconFill' }],
+    ['path', { d: 'M2.75 5.25h10.5M6.25 5.25V3.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v1.75M6.75 8v3.25M9.25 8v3.25' }],
+  ],
+};
+
+function createMenuIconSvg(key) {
+  const shapes = MENU_ICONS[key];
+  if (!shapes) return null;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'menuIcon');
+  for (const [tag, attrs] of shapes) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    svg.append(node);
+  }
+  return svg;
+}
+
 function openHostMenu(host) {
   const backdrop = $('menuBackdrop');
   const menu = $('contextMenu');
@@ -511,13 +555,18 @@ function openHostMenu(host) {
     setTimeout(() => { backdrop.hidden = true; }, 190);
   };
 
-  const addItem = (label, { active = false, danger = false, onClick }) => {
+  const addItem = (label, { icon = '', active = false, danger = false, onClick }) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'menuItem' + (active ? ' active' : '') + (danger ? ' danger' : '');
+    const main = document.createElement('span');
+    main.className = 'menuItemMain';
+    const iconSvg = createMenuIconSvg(icon);
+    if (iconSvg) main.append(iconSvg);
     const span = document.createElement('span');
     span.textContent = label;
-    btn.append(span);
+    main.append(span);
+    btn.append(main);
     if (active) {
       const check = svgEl(['M3.5 8.5 6.5 11.5 12.5 5'], 15);
       check.classList.add('menuCheck');
@@ -528,18 +577,21 @@ function openHostMenu(host) {
   };
 
   addItem(t('action.connect'), {
+    icon: 'connect',
     onClick: (_, __, done) => {
       done();
       connectToHost(host);
     },
   });
   addItem(t('action.edit'), {
+    icon: 'edit',
     onClick: (_, __, done) => {
       done();
       openHostSheet(host);
     },
   });
   addItem(t('action.changeIcon'), {
+    icon: 'icon',
     onClick: (_, __, done) => {
       done();
       openHostSheet(host, { focusIcon: true });
@@ -547,6 +599,7 @@ function openHostMenu(host) {
   });
   const isDefault = (settings.defaultHostId || hosts[0]?.id) === host.id;
   addItem(t('action.setDefault'), {
+    icon: 'auto',
     active: isDefault,
     onClick: (_, __, done) => {
       settings.defaultHostId = host.id;
@@ -561,6 +614,7 @@ function openHostMenu(host) {
   menu.append(gap);
 
   addItem(t('action.remove'), {
+    icon: 'remove',
     danger: true,
     onClick: (_, span, done) => {
       if (!confirmDelete) {

@@ -638,6 +638,25 @@ button:disabled {
   text-align: left;
 }
 
+.menuItemMain {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.menuIcon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  opacity: 0.9;
+}
+
+.menuIcon .iconFill {
+  fill: currentColor;
+  fill-opacity: 0.25;
+}
+
 .menuItem:hover {
   background: var(--s2);
   color: var(--t1);

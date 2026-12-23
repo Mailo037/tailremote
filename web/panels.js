@@ -282,6 +282,7 @@ export function installPanels({
           if (!isCurrent) {
             items.push({
               label: t('panel.switchDisplay'),
+              icon: 'display',
               onSelect: () => {
                 closePanel();
                 selectDisplay(d, true);
@@ -290,6 +291,7 @@ export function installPanels({
           }
           items.push({
             label: t('panel.openNewTab'),
+            icon: 'external',
             onSelect: () => window.open('/display/' + encodeURIComponent(d.id), '_blank', 'noopener'),
           });
           if (d.isVirtual) {
@@ -298,6 +300,7 @@ export function installPanels({
               items.push({ separator: true });
               items.push({
                 label: t('panel.removeVirtual'),
+                icon: 'remove',
                 danger: true,
                 onSelect: () => removeBtn.click(),
               });

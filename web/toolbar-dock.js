@@ -407,17 +407,18 @@ export function installToolbarDock({
         applyState({ dock }, { persist: true, animateFrom: fromRect });
       };
       const items = [
-        { label: t('toolbar.dockTopCenter'), active: state.dock === 'top-center', onSelect: () => setDock('top-center') },
-        { label: t('toolbar.dockTopLeft'), active: state.dock === 'top-left', onSelect: () => setDock('top-left') },
-        { label: t('toolbar.dockTopRight'), active: state.dock === 'top-right', onSelect: () => setDock('top-right') },
-        { label: t('toolbar.dockBottomCenter'), active: state.dock === 'bottom-center', onSelect: () => setDock('bottom-center') },
-        { label: t('toolbar.dockBottomLeft'), active: state.dock === 'bottom-left', onSelect: () => setDock('bottom-left') },
-        { label: t('toolbar.dockBottomRight'), active: state.dock === 'bottom-right', onSelect: () => setDock('bottom-right') },
+        { label: t('toolbar.dockTopCenter'), icon: 'top-center', active: state.dock === 'top-center', onSelect: () => setDock('top-center') },
+        { label: t('toolbar.dockTopLeft'), icon: 'top-left', active: state.dock === 'top-left', onSelect: () => setDock('top-left') },
+        { label: t('toolbar.dockTopRight'), icon: 'top-right', active: state.dock === 'top-right', onSelect: () => setDock('top-right') },
+        { label: t('toolbar.dockBottomCenter'), icon: 'bottom-center', active: state.dock === 'bottom-center', onSelect: () => setDock('bottom-center') },
+        { label: t('toolbar.dockBottomLeft'), icon: 'bottom-left', active: state.dock === 'bottom-left', onSelect: () => setDock('bottom-left') },
+        { label: t('toolbar.dockBottomRight'), icon: 'bottom-right', active: state.dock === 'bottom-right', onSelect: () => setDock('bottom-right') },
       ];
       if (togglePin) {
         items.push({ separator: true });
         items.push({
           label: isPinned?.() ? t('toolbar.unpinTitle') : t('toolbar.pinTitle'),
+          icon: 'pin',
           active: Boolean(isPinned?.()),
           onSelect: () => togglePin(),
         });
