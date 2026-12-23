@@ -78,38 +78,12 @@ void fillRoundRect(float x, float y, float w, float h, float r, COLORREF fill, C
     }
 }
 
-void fillGradientButton(float x, float y, float w, float h, float r, COLORREF topCol, COLORREF botCol,
-                        float highlightAlpha) {
+void fillGradientButton(float x, float y, float w, float h, float r, COLORREF topCol, COLORREF /*botCol*/,
+                        float /*highlightAlpha*/) {
     if (w <= 0 || h <= 0)
         return;
-    D2D1_GRADIENT_STOP stops[2] = {
-        {0.0f, d2dColor(topCol)},
-        {1.0f, d2dColor(botCol)},
-    };
-    ComPtr<ID2D1GradientStopCollection> coll;
-    if (SUCCEEDED(theme.drawingTarget()->CreateGradientStopCollection(stops, 2, &coll))) {
-        ComPtr<ID2D1LinearGradientBrush> grad;
-        auto props = D2D1::LinearGradientBrushProperties(D2D1::Point2F(x, y), D2D1::Point2F(x, y + h));
-        if (SUCCEEDED(theme.drawingTarget()->CreateLinearGradientBrush(props, coll.Get(), &grad))) {
-            theme.drawingTarget()->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), r, r), grad.Get());
-        }
-    }
-    if (!theme.highContrast && highlightAlpha > 0.0f) {
-        D2D1_GRADIENT_STOP edgeStops[2] = {
-            {0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, highlightAlpha)},
-            {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.04f)},
-        };
-        ComPtr<ID2D1GradientStopCollection> ecoll;
-        if (SUCCEEDED(theme.drawingTarget()->CreateGradientStopCollection(edgeStops, 2, &ecoll))) {
-            ComPtr<ID2D1LinearGradientBrush> egrad;
-            auto props = D2D1::LinearGradientBrushProperties(D2D1::Point2F(x, y), D2D1::Point2F(x, y + h));
-            if (SUCCEEDED(theme.drawingTarget()->CreateLinearGradientBrush(props, ecoll.Get(), &egrad))) {
-                theme.drawingTarget()->DrawRoundedRectangle(
-                    D2D1::RoundedRect(D2D1::RectF(x + 0.5f, y + 0.5f, x + w - 0.5f, y + h - 0.5f), r, r),
-                    egrad.Get(), 1.0f);
-            }
-        }
-    }
+    fillRoundRect(x, y, w, h, r, topCol, theme.ink, theme.highContrast ? 1.0f : 0.0f,
+                  theme.highContrast ? 1.0f : 0.0f);
 }
 
 namespace {
@@ -283,7 +257,7 @@ ComPtr<ID2D1StrokeStyle> roundStroke() {
 }
 
 void drawBrandIcon(float x, float y, float w, float h) {
-    fillGradientButton(x, y, w, h, pxf(7.0f), RGB(44, 114, 238), RGB(60, 132, 246), 0.16f);
+    fillRoundRect(x, y, w, h, pxf(6.0f), theme.accent, theme.ink, 0.0f, 0.0f);
     float cx = x + w * 0.5f, cy = y + h * 0.5f;
     auto br = makeBrush(theme.accentText);
     auto st = roundStroke();
@@ -297,16 +271,17 @@ void drawBrandIcon(float x, float y, float w, float h) {
                           D2D1::Point2F(cx + pxf(3.4f), cy + pxf(5.7f)), br.Get(), sw, st.Get());
 }
 
-void drawLaptopTile(float x, float y, float w, float h, float radius, bool connectedTint, bool isDesktop) {
-    float tileR = std::max(radius, w * 0.27f);
-    COLORREF tileFill = connectedTint ? theme.goodPill : theme.tint;
-    COLORREF glyphCol = connectedTint ? theme.good : theme.accent;
+void drawLaptopTile(float x, float y, float w, float h, float radius, bool offlineTint, bool isDesktop) {
+    float tileR = pxf(10.0f);
+    (void)radius;
+    COLORREF tileFill = theme.tint;
+    COLORREF glyphCol = offlineTint ? theme.muted : theme.accent;
     fillRoundRect(x, y, w, h, tileR, tileFill, theme.ink, theme.highContrast ? 1.0f : 0.0f,
                   theme.highContrast ? 1.0f : 0.0f);
     float cx = x + w * 0.5f, cy = y + h * 0.5f;
     float s = w / 36.0f;
     auto strokeBr = makeBrush(glyphCol);
-    auto screenFillBr = makeBrush(glyphCol, theme.darkMode ? 0.24f : 0.20f);
+    auto screenFillBr = makeBrush(glyphCol, theme.darkMode ? 0.26f : 0.20f);
     auto st = roundStroke();
     float sw = std::max(1.45f, 1.65f * s);
 
@@ -381,15 +356,11 @@ void drawArrowUpRight(float cx, float cy, COLORREF color) {
 }
 
 void drawCheckbox(float x, float y, float size, bool checked, bool hot, bool enabled) {
-    float r = pxf(4.5f);
+    float r = pxf(6.0f);
     if (checked) {
-        if (!enabled) {
-            fillRoundRect(x, y, size, size, r, theme.muted, theme.muted, 0.0f, 0.0f);
-        } else {
-            fillGradientButton(x, y, size, size, r,
-                               hot ? RGB(48, 120, 242) : RGB(45, 117, 240),
-                               hot ? RGB(66, 138, 252) : RGB(58, 130, 246), 0.14f);
-        }
+        COLORREF boxFill = !enabled ? theme.muted : (hot ? theme.accentHover : theme.accent);
+        fillRoundRect(x, y, size, size, r, boxFill, theme.ink, theme.highContrast ? 1.0f : 0.0f,
+                      theme.highContrast ? 1.0f : 0.0f);
         auto br = makeBrush(theme.accentText);
         auto st = roundStroke();
         float sw = std::max(1.5f, pxf(1.7f));
@@ -398,8 +369,10 @@ void drawCheckbox(float x, float y, float size, bool checked, bool hot, bool ena
         theme.drawingTarget()->DrawLine(D2D1::Point2F(x + size * 0.43f, y + size * 0.72f),
                               D2D1::Point2F(x + size * 0.77f, y + size * 0.30f), br.Get(), sw, st.Get());
     } else {
-        COLORREF boxEdge = hot ? theme.accent : (theme.darkMode ? RGB(78, 78, 84) : RGB(206, 210, 218));
-        fillRoundRect(x, y, size, size, r, theme.card, boxEdge, 1.0f, 1.2f);
+        COLORREF boxFill = hot ? theme.segSelected : theme.tint;
+        COLORREF boxEdge = hot ? theme.accent : theme.line;
+        fillRoundRect(x, y, size, size, r, boxFill, boxEdge, theme.highContrast ? 1.0f : 0.0f,
+                      theme.highContrast ? 1.0f : 0.0f);
     }
 }
 
@@ -476,8 +449,8 @@ void drawUpdateProgressRing(float cx, float cy, float r, bool determinate, float
 
 void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, bool enabled) {
     t = std::clamp(t, 0.0f, 1.0f);
-    float r = h * 0.5f;
-    COLORREF offBg = theme.darkMode ? RGB(66, 72, 84) : RGB(212, 216, 224);
+    float r = pxf(10.0f);
+    COLORREF offBg = theme.darkMode ? RGB(39, 39, 42) : RGB(218, 220, 226);
     COLORREF onBg = hot ? theme.accentHover : theme.accent;
     auto blend = [&](COLORREF a, COLORREF b) -> COLORREF {
         return RGB(int(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t + 0.5f),
@@ -485,15 +458,14 @@ void drawToggleSwitch(float x, float y, float w, float h, float t, bool hot, boo
                    int(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t + 0.5f));
     };
     COLORREF track = !enabled ? theme.line : blend(offBg, onBg);
-    fillRoundRect(x, y, w, h, r, track, hot && enabled ? theme.accent : theme.line, hot && enabled ? 0.5f : 0.0f, 1.0f);
-    float pad = pxf(2.2f);
+    fillRoundRect(x, y, w, h, r, track, theme.ink, theme.highContrast ? 1.0f : 0.0f,
+                  theme.highContrast ? 1.0f : 0.0f);
+    float pad = pxf(2.5f);
     float knobD = h - pad * 2.0f;
     float knobX = x + pad + t * (w - knobD - pad * 2.0f);
     float knobY = y + pad;
-    auto kbr = makeBrush(RGB(255, 255, 255));
-    theme.drawingTarget()->FillEllipse(D2D1::Ellipse(D2D1::Point2F(knobX + knobD * 0.5f, knobY + knobD * 0.5f),
-                                           knobD * 0.5f, knobD * 0.5f),
-                             kbr.Get());
+    COLORREF knobCol = (t >= 0.5f && enabled) ? theme.accentText : theme.ink;
+    fillRoundRect(knobX, knobY, knobD, knobD, pxf(6.0f), knobCol, knobCol, 0.0f, 0.0f);
 }
 
 void initThemeColors() {
@@ -507,24 +479,25 @@ void initThemeColors() {
     auto pick = [&](int role, COLORREF a, COLORREF b) {
         return theme.highContrast ? GetSysColor(role) : light ? a : b;
     };
-    theme.bg = pick(COLOR_WINDOW, RGB(250, 250, 252), RGB(28, 28, 30));
-    theme.card = pick(COLOR_WINDOW, RGB(255, 255, 255), RGB(38, 38, 41));
-    theme.ink = pick(COLOR_WINDOWTEXT, RGB(24, 27, 33), RGB(242, 242, 245));
-    theme.muted = pick(COLOR_WINDOWTEXT, RGB(112, 118, 129), RGB(154, 154, 162));
-    theme.line = pick(COLOR_WINDOWTEXT, RGB(232, 234, 238), RGB(56, 56, 60));
-    theme.dividerLine = pick(COLOR_WINDOWTEXT, RGB(238, 240, 244), RGB(50, 50, 54));
-    theme.accent = pick(COLOR_HIGHLIGHT, RGB(52, 124, 243), RGB(66, 138, 255));
-    theme.accentHover = pick(COLOR_HIGHLIGHT, RGB(44, 116, 236), RGB(88, 152, 255));
-    theme.accentText = pick(COLOR_HIGHLIGHTTEXT, RGB(255, 255, 255), RGB(255, 255, 255));
-    theme.tint = pick(COLOR_WINDOW, RGB(236, 243, 255), RGB(38, 50, 70));
-    theme.good = pick(COLOR_WINDOWTEXT, RGB(52, 199, 89), RGB(68, 214, 106));
-    theme.goodPill = pick(COLOR_WINDOW, RGB(234, 247, 237), RGB(30, 48, 36));
-    theme.goodText = pick(COLOR_WINDOWTEXT, RGB(52, 62, 72), RGB(180, 226, 192));
-    theme.rowHover = pick(COLOR_WINDOW, RGB(247, 248, 251), RGB(46, 46, 50));
-    theme.btnHover = pick(COLOR_WINDOW, RGB(245, 246, 249), RGB(50, 50, 55));
-    theme.segTrack = pick(COLOR_WINDOW, RGB(236, 238, 242), RGB(38, 38, 41));
-    theme.segSelected = pick(COLOR_WINDOW, RGB(255, 255, 255), RGB(60, 60, 65));
-    theme.warnOrange = pick(COLOR_WINDOWTEXT, RGB(214, 118, 24), RGB(245, 166, 62));
+    // Variant C design tokens (DESIGN.md): flat grey/black surfaces + single muted blue accent (#8fb4e8)
+    theme.bg = pick(COLOR_WINDOW, RGB(246, 246, 248), RGB(14, 14, 15));
+    theme.card = pick(COLOR_WINDOW, RGB(255, 255, 255), RGB(26, 26, 28));
+    theme.ink = pick(COLOR_WINDOWTEXT, RGB(20, 20, 22), RGB(241, 241, 242));
+    theme.muted = pick(COLOR_WINDOWTEXT, RGB(110, 112, 120), RGB(150, 150, 156));
+    theme.line = pick(COLOR_WINDOWTEXT, RGB(224, 226, 232), RGB(52, 52, 56));
+    theme.dividerLine = pick(COLOR_WINDOWTEXT, RGB(236, 238, 242), RGB(39, 39, 42));
+    theme.accent = pick(COLOR_HIGHLIGHT, RGB(64, 118, 204), RGB(143, 180, 232));
+    theme.accentHover = pick(COLOR_HIGHLIGHT, RGB(52, 104, 188), RGB(164, 196, 240));
+    theme.accentText = pick(COLOR_HIGHLIGHTTEXT, RGB(255, 255, 255), RGB(16, 17, 19));
+    theme.tint = pick(COLOR_WINDOW, RGB(236, 238, 243), RGB(39, 39, 42));
+    theme.good = pick(COLOR_WINDOWTEXT, RGB(64, 118, 204), RGB(143, 180, 232));
+    theme.goodPill = pick(COLOR_WINDOW, RGB(236, 238, 243), RGB(26, 26, 28));
+    theme.goodText = pick(COLOR_WINDOWTEXT, RGB(20, 20, 22), RGB(241, 241, 242));
+    theme.rowHover = pick(COLOR_WINDOW, RGB(244, 245, 248), RGB(39, 39, 42));
+    theme.btnHover = pick(COLOR_WINDOW, RGB(236, 238, 243), RGB(52, 52, 56));
+    theme.segTrack = pick(COLOR_WINDOW, RGB(236, 238, 243), RGB(26, 26, 28));
+    theme.segSelected = pick(COLOR_WINDOW, RGB(255, 255, 255), RGB(52, 52, 56));
+    theme.warnOrange = pick(COLOR_WINDOWTEXT, RGB(204, 130, 40), RGB(224, 180, 106));
 
     if (theme.surfaceBrush)
         DeleteObject(theme.surfaceBrush);

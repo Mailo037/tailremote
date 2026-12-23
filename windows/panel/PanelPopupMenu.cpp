@@ -51,14 +51,14 @@ LRESULT CALLBACK popupMenuProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             theme.d2dRT->SetTransform(D2D1::Matrix3x2F::Identity());
             theme.d2dRT->Clear(d2dColor(theme.card));
 
-            // Subtle rounded outer border matching Win11 DWM corner clip
+            // Low-contrast edge separating floating popup over same-colour surfaces
             auto borderBr = makeBrush(theme.line, theme.darkMode ? 1.0f : 0.9f);
-            float rad = pxf(8.0f);
+            float rad = pxf(16.0f);
             theme.d2dRT->DrawRoundedRectangle(
                 D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, float(bw) - 0.5f, float(bh) - 0.5f), rad, rad),
                 borderBr.Get(), 1.0f);
 
-            const float padX = pxf(5.0f);
+            const float padX = pxf(6.0f);
             const float checkCx = pxf(18.0f);
             const float textX = pxf(30.0f);
             const float textW = std::max(1.0f, float(bw) - textX - pxf(14.0f));
@@ -67,15 +67,11 @@ LRESULT CALLBACK popupMenuProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
                 const float y = float(st->rowTop[i]);
                 const float h = float(st->rowH[i]);
                 if (it.id == 0) {
-                    float ly = y + h * 0.5f;
-                    auto sepBr = makeBrush(theme.line, theme.darkMode ? 0.9f : 0.75f);
-                    theme.d2dRT->DrawLine(D2D1::Point2F(pxf(10.0f), ly), D2D1::Point2F(float(bw) - pxf(10.0f), ly),
-                                          sepBr.Get(), 1.0f);
                     continue;
                 }
                 if (int(i) == st->hoverIndex && !it.disabled) {
-                    fillRoundRect(padX, y + pxf(1.0f), float(bw) - padX * 2.0f, h - pxf(2.0f), pxf(6.0f),
-                                  theme.btnHover, theme.line, 0.0f, 0.0f);
+                    fillRoundRect(padX, y + pxf(1.0f), float(bw) - padX * 2.0f, h - pxf(2.0f), pxf(10.0f),
+                                  theme.tint, theme.line, 0.0f, 0.0f);
                 }
                 if (it.checked) {
                     drawCheckIcon(checkCx, y + h * 0.5f, it.disabled ? theme.muted : theme.accent);

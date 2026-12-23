@@ -57,13 +57,14 @@ static void drawControl(int id) {
         float tw = measureTextWidth(text, tf);
         float pillW = std::min(float(bw), tw + pxf(14.0f));
         float pillH = float(bh) - pxf(1.0f);
-        COLORREF fill = pressed ? tint : hot ? btnHover : segTrack;
-        fillRoundRect(0.0f, pxf(0.5f), pillW, pillH, pillH * 0.5f, fill, line, hot ? 0.9f : 0.0f, 1.0f);
+        COLORREF fill = pressed ? segSelected : hot ? btnHover : tint;
+        fillRoundRect(0.0f, pxf(0.5f), pillW, pillH, pxf(6.0f), fill, line, highContrast ? 1.0f : 0.0f,
+                      highContrast ? 1.0f : 0.0f);
         drawText(text, tf, 0.0f, 0.0f, pillW, float(bh), hot ? ink : muted, DWRITE_TEXT_ALIGNMENT_CENTER);
     } else if (id == DirAddrCombo) {
-        COLORREF fill = !enabled ? bg : pressed ? tint : hot ? btnHover : (darkMode ? RGB(42, 46, 54) : card);
-        COLORREF edge = !enabled ? line : hot ? muted : line;
-        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
+        COLORREF fill = !enabled ? bg : pressed ? segSelected : hot ? btnHover : tint;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line, highContrast ? 1.0f : 0.0f,
+                      highContrast ? 1.0f : 0.0f);
         drawText(controls[DirAddrCombo].text, fmtRegular.Get(), pxf(10.0f), 0.0f, float(bw) - pxf(28.0f), float(bh),
                  enabled ? ink : muted);
         // Subtle downward chevron on right
@@ -76,11 +77,9 @@ static void drawControl(int id) {
         rt->DrawLine(D2D1::Point2F(cx, cy + pxf(2.0f)), D2D1::Point2F(cx + pxf(3.4f), cy - pxf(1.6f)), br.Get(),
                         sw, st.Get());
     } else if (id == TsOpenConsole) {
-        COLORREF fill = pressed ? (darkMode ? RGB(48, 64, 92) : RGB(220, 232, 255))
-                        : hot   ? (darkMode ? RGB(44, 58, 82) : RGB(228, 238, 255))
-                                : tint;
-        COLORREF edge = hot ? accent : (darkMode ? RGB(64, 88, 128) : RGB(196, 218, 252));
-        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), fill, edge, 1.0f, 1.0f);
+        COLORREF fill = pressed ? segSelected : hot ? btnHover : tint;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line, highContrast ? 1.0f : 0.0f,
+                      highContrast ? 1.0f : 0.0f);
         auto name = controls[TsOpenConsole].text;
         float tw = measureTextWidth(name, fmtSemiBold.Get());
         float gap = pxf(6.0f), arrowW = pxf(10.0f);
@@ -91,15 +90,15 @@ static void drawControl(int id) {
         drawArrowUpRight(startX + tw + gap + arrowW * 0.5f, float(bh) * 0.5f, fg);
     } else if (id == TsCopyAiBtn || id == DirCopyAiBtn) {
         const bool isCopied = (id == TsCopyAiBtn) ? tsAiCopied : dirAiCopied;
-        COLORREF fill = isCopied ? goodPill
-                        : pressed ? tint
+        COLORREF fill = isCopied ? segSelected
+                        : pressed ? segSelected
                         : hot     ? btnHover
-                                  : card;
-        COLORREF edge = isCopied ? good : (hot ? muted : line);
-        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
+                                  : tint;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line, highContrast ? 1.0f : 0.0f,
+                      highContrast ? 1.0f : 0.0f);
         auto name = controls[id].text;
         float tw = measureTextWidth(name, fmtSemiBold.Get());
-        COLORREF fg = isCopied ? goodText : ink;
+        COLORREF fg = isCopied ? accent : ink;
         if (isCopied) {
             float gap = pxf(6.0f), iconW = pxf(10.0f);
             float totalW = iconW + gap + tw;
@@ -111,10 +110,11 @@ static void drawControl(int id) {
                      DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     } else if (id == DirResetBtn) {
-        COLORREF fill = !enabled ? bg : pressed ? tint : hot ? btnHover : card;
-        COLORREF edge = !enabled ? line : hot ? muted : line;
-        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), fill, edge, 1.0f, 1.0f);
-        drawRotateIcon(float(bw) * 0.5f, float(bh) * 0.5f, enabled ? ink : muted);
+        COLORREF dangerRed = RGB(229, 104, 106);
+        COLORREF fill = !enabled ? bg : pressed ? segSelected : hot ? btnHover : tint;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line, highContrast ? 1.0f : 0.0f,
+                      highContrast ? 1.0f : 0.0f);
+        drawRotateIcon(float(bw) * 0.5f, float(bh) * 0.5f, !enabled ? muted : (hot || pressed) ? dangerRed : ink);
     } else if (id == StatusLabel) {
         auto text = controls[StatusLabel].text;
         float tw = measureTextWidth(text, fmtSemiBold.Get());
@@ -122,10 +122,10 @@ static void drawControl(int id) {
         float pillL = 0.0f;
         float pillT = pxf(1.0f), pillH = float(bh) - pxf(2.0f);
         bool ok = (!model.url.empty() || model.directEnabled) && model.displays > 0;
-        COLORREF dotCol = ok ? good : muted;
-        COLORREF pillBg = highContrast ? bg : ok ? goodPill : tint;
-        COLORREF pillFg = highContrast ? ink : ok ? goodText : muted;
-        fillRoundRect(pillL, pillT, pillW, pillH, pillH * 0.5f, pillBg, ink, highContrast ? 1.0f : 0.0f,
+        COLORREF dotCol = ok ? accent : muted;
+        COLORREF pillBg = highContrast ? bg : card;
+        COLORREF pillFg = highContrast ? ink : ok ? ink : muted;
+        fillRoundRect(pillL, pillT, pillW, pillH, pxf(10.0f), pillBg, ink, highContrast ? 1.0f : 0.0f,
                       highContrast ? 1.0f : 0.0f);
         float dotR = pxf(3.2f);
         auto dotBr = makeBrush(dotCol);
@@ -135,12 +135,12 @@ static void drawControl(int id) {
     } else if (id == WinMinBtn || id == WinCloseBtn) {
         bool isClose = (id == WinCloseBtn);
         if (hot || pressed) {
-            COLORREF fill = isClose ? (pressed ? RGB(196, 43, 40) : RGB(224, 62, 58))
-                                    : (pressed ? tint : btnHover);
+            COLORREF fill = isClose ? RGB(229, 104, 106)
+                                    : (pressed ? segSelected : tint);
             fillRoundRect(pxf(1.0f), pxf(1.0f), float(bw) - pxf(2.0f), float(bh) - pxf(2.0f), pxf(6.0f), fill, fill,
                           0.0f, 0.0f);
         }
-        COLORREF glyphCol = (isClose && (hot || pressed)) ? RGB(255, 255, 255) : (hot ? ink : muted);
+        COLORREF glyphCol = (isClose && (hot || pressed)) ? RGB(16, 17, 19) : (hot ? ink : muted);
         auto br = makeBrush(glyphCol);
         auto st = roundStroke();
         float sw = std::max(1.2f, pxf(1.25f));
@@ -189,12 +189,8 @@ static void drawControl(int id) {
     } else if (id >= FirstPeer) {
         size_t index = id - FirstPeer;
         if (hot || pressed)
-            fillRoundRect(0, 0, float(bw), float(bh), pxf(12), pressed ? tint : rowHover, line, 0, 0);
-        if (index > 0) {
-            auto dbr = makeBrush(dividerLine);
-            rt->DrawLine(D2D1::Point2F(pxf(60.0f), 0.5f), D2D1::Point2F(float(bw) - pxf(14.0f), 0.5f),
-                            dbr.Get(), 1.0f);
-        }
+            fillRoundRect(pxf(6.0f), pxf(3.0f), float(bw) - pxf(12.0f), float(bh) - pxf(6.0f), pxf(10.0f),
+                          pressed ? segSelected : rowHover, line, 0.0f, 0.0f);
         const auto &peer = peers[index];
         const bool isOffline = !peer.available;
         const bool isControlling = !isOffline && !stalePeers && peerIsControlling(peer);
@@ -308,23 +304,18 @@ static void drawControl(int id) {
             const bool secondaryBtn = isViewing || isOffline;
             COLORREF btnFg = secondaryBtn ? ink : accentText;
             if (secondaryBtn) {
-                COLORREF pillBg = pressed ? (darkMode ? RGB(54, 58, 66) : RGB(230, 232, 238))
+                COLORREF pillBg = pressed ? segSelected
                                 : hot     ? btnHover
-                                          : (darkMode ? RGB(42, 46, 54) : RGB(244, 245, 248));
-                COLORREF pillEdge = hot ? muted : line;
-                fillRoundRect(btnX, btnY, btnW, btnH, pxf(8.0f), pillBg, pillEdge, 1.0f, 1.0f);
+                                          : tint;
+                fillRoundRect(btnX, btnY, btnW, btnH, pxf(10.0f), pillBg, line, highContrast ? 1.0f : 0.0f,
+                              highContrast ? 1.0f : 0.0f);
             } else {
-                ensureShadows();
-                drawNineSliceShadow(compactGlowBmp.Get(), btnX, btnY, btnW, btnH, px(8), std::max(3, px(4)), pxf(1.5f));
-                COLORREF topC = isConnecting ? RGB(82, 134, 222)
-                              : pressed      ? RGB(32, 96, 212)
-                              : hot          ? RGB(48, 120, 242)
-                                             : RGB(45, 117, 240);
-                COLORREF botC = isConnecting ? RGB(96, 148, 232)
-                              : pressed      ? RGB(40, 106, 224)
-                              : hot          ? RGB(66, 138, 252)
-                                             : RGB(58, 130, 246);
-                fillGradientButton(btnX, btnY, btnW, btnH, pxf(8.0f), topC, botC, (pressed || isConnecting) ? 0.08f : 0.16f);
+                COLORREF btnCol = isConnecting ? theme.accentHover
+                                : pressed      ? accent
+                                : hot          ? theme.accentHover
+                                               : accent;
+                fillRoundRect(btnX, btnY, btnW, btnH, pxf(10.0f), btnCol, ink, highContrast ? 1.0f : 0.0f,
+                              highContrast ? 1.0f : 0.0f);
             }
             if (isConnecting) {
                 const std::wstring dots = L"\u00B7\u00B7\u00B7";
@@ -345,8 +336,8 @@ static void drawControl(int id) {
             int n = qrToDraw->getSize();
             if (n > 0) {
                 if (darkMode) {
-                    fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(8.0f), RGB(255, 255, 255),
-                                  RGB(255, 255, 255), 0.0f, 0.0f);
+                    fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), RGB(241, 241, 242),
+                                  RGB(241, 241, 242), 0.0f, 0.0f);
                 }
                 const float inset = darkMode ? pxf(4.0f) : 0.0f;
                 const float avail = std::max(1.0f, float(std::min<int>(bw, bh)) - inset * 2.0f);
@@ -455,24 +446,18 @@ static void drawControl(int id) {
         } else {
             auto name = controls[id].text;
             bool copied = (id == Copy && tsCopied) || (id == DirCopyBtn && directCopied);
-            COLORREF fg = !enabled ? muted : primary ? accentText : ink;
+            COLORREF fg = !enabled ? muted : primary ? (copied ? accent : accentText) : ink;
             if (primary && enabled) {
-                ensureShadows();
-                drawNineSliceShadow(copied ? greenGlowBmp.Get() : btnGlowBmp.Get(), 0.0f, 0.0f, float(bw), float(bh),
-                                    px(9), std::max(3, px(5)), pxf(1.5f));
-                COLORREF topC = copied   ? RGB(36, 162, 76)
-                              : pressed  ? RGB(32, 96, 212)
-                              : hot      ? RGB(48, 120, 242)
-                                         : RGB(45, 117, 240);
-                COLORREF botC = copied   ? RGB(54, 188, 96)
-                              : pressed  ? RGB(40, 106, 224)
-                              : hot      ? RGB(66, 138, 252)
-                                         : RGB(58, 130, 246);
-                fillGradientButton(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), topC, botC, pressed ? 0.08f : 0.16f);
+                COLORREF fill = copied  ? segSelected
+                              : pressed ? accent
+                              : hot     ? theme.accentHover
+                                        : accent;
+                fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, ink,
+                              highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
             } else {
-                COLORREF fill = !enabled ? bg : pressed ? tint : hot ? btnHover : card;
-                COLORREF edge = !enabled ? line : hot ? muted : line;
-                fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), fill, edge, 1.0f, 1.0f);
+                COLORREF fill = !enabled ? bg : pressed ? segSelected : hot ? btnHover : tint;
+                fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line,
+                              highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
             }
             if (primary) {
                 float tw = measureTextWidth(name, fmtSemiBold.Get());
@@ -565,29 +550,21 @@ void paint() {
         rt->SetTransform(D2D1::Matrix3x2F::Translation(0, float(-scrollY)));
         ensureShadows();
 
-        // Share This PC card with smooth animated height & Gaussian soft shadow
+        // Share This PC card (flat Variant C surface, 16px radius, no shadow or outline)
         float cardTopF = 82.0f;
         float cardH = currentCardH;
-        float borderAlpha = highContrast ? 1.0f : darkMode ? 0.72f : 1.0f;
-        drawNineSliceShadow(cardShadowBmp.Get(), pxf(20.0f), pxf(cardTopF), pxf(float(width - 40)), pxf(cardH),
-                            px(14), std::max(4, px(7)), pxf(2.0f));
-        fillRoundRect(pxf(20.0f), pxf(cardTopF), pxf(float(width - 40)), pxf(cardH), pxf(14.0f), card, line,
-                      borderAlpha);
+        float borderAlpha = highContrast ? 1.0f : 0.0f;
+        fillRoundRect(pxf(20.0f), pxf(cardTopF), pxf(float(width - 40)), pxf(cardH), pxf(16.0f), card, line,
+                      borderAlpha, highContrast ? 1.0f : 0.0f);
         if (shareTab == ShareTab::Tailscale) {
             drawLaptopTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), false,
                            model.deviceType == "desktop");
-        } else if (model.directEnabled && cardH >= 120.0f) {
-            auto divBr = makeBrush(dividerLine);
-            const float divY = cardTopF + (model.directError.empty() ? 61.0f : 103.0f);
-            rt->DrawLine(D2D1::Point2F(pxf(36.0f), pxf(divY)),
-                            D2D1::Point2F(pxf(float(width - 36)), pxf(divY)), divBr.Get(), 1.0f);
         }
 
-        // My Devices grouped inset card with true Gaussian soft shadow
-        drawNineSliceShadow(cardShadowBmp.Get(), pxf(20.0f), pxf(float(deviceTop())), pxf(float(width - 40)),
-                            pxf(float(devicesCardHeight())), px(14), std::max(4, px(7)), pxf(2.0f));
+        // My Devices grouped card (flat Variant C surface, 16px radius, no shadow or outline)
         fillRoundRect(pxf(20.0f), pxf(float(deviceTop())), pxf(float(width - 40)),
-                      pxf(float(devicesCardHeight())), pxf(14.0f), card, line, borderAlpha);
+                      pxf(float(devicesCardHeight())), pxf(16.0f), card, line, borderAlpha,
+                      highContrast ? 1.0f : 0.0f);
 
         drawControl(SectionLabel);
         rt->SetTransform(D2D1::Matrix3x2F::Identity());
@@ -620,23 +597,16 @@ void paint() {
         }
         rt->PopAxisAlignedClip();
 
-        // Fixed header centered segmented tab track
+        // Fixed header centered segmented tab track (flat Variant C)
         {
             constexpr float kSegW = 178.0f, kSegH = 26.0f;
             float segX = float((width - int(kSegW)) / 2);
-            fillRoundRect(pxf(segX), pxf(11.0f), pxf(kSegW), pxf(kSegH), pxf(8.0f), segTrack, line,
-                          highContrast ? 1.0f : darkMode ? 0.35f : 0.0f, 1.0f);
-        }
-
-        // Fixed footer divider
-        {
-            auto dbr = makeBrush(line);
-            float fy = botY + 0.5f;
-            rt->DrawLine(D2D1::Point2F(0.0f, fy), D2D1::Point2F(pxf(float(width)), fy), dbr.Get(), 1.0f);
+            fillRoundRect(pxf(segX), pxf(11.0f), pxf(kSegW), pxf(kSegH), pxf(10.0f), segTrack, line,
+                          highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
         }
 
         fillRoundRect(pxf(float((width - 178) / 2 + 2) + 88 * tabAnim), pxf(13), pxf(86), pxf(22), pxf(6),
-                      segSelected, line, highContrast ? 1.f : darkMode ? .85f : .45f);
+                      segSelected, line, highContrast ? 1.f : 0.0f, highContrast ? 1.0f : 0.0f);
         for (int id : {StatusLabel, TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, FooterVersion, RemoteUnlock, Login})
             drawControl(id);
         const HRESULT endHr = rt->EndDraw();
