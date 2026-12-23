@@ -38,7 +38,14 @@ void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, boo
 }
 
 bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req) {
-    if (!host || !req || is_direct_req || host->cfg.direct_mode) return false;
+    if (!host || !req) return false;
+    // In standalone --direct mode the panel shares the primary listener.
+    // Only its status and access routes may use the local key on this port.
+    if (is_direct_req || host->cfg.direct_mode) {
+        if (!host->cfg.direct_mode || !is_direct_req) return false;
+        if (!((!strcmp(req->method, "GET") && !strcmp(req->path, "/api/status")) ||
+              (!strcmp(req->method, "POST") && !strcmp(req->path, "/api/access")))) return false;
+    }
     if (!is_loopback_ip(req->peer_ip)) return false;
     if (tailhttp_header(req, "X-Forwarded-For") != NULL) return false;
     const char *host_hdr = tailhttp_header(req, "Host");
@@ -272,6 +279,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     if (want_rotate || port_changed || (has_enabled && !want_enabled)) {
         auth_clear_all_failures_locked(host);
         host->direct_auth_gen++;
+        tr_access_revoke_direct(&host->access);
         for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
             tr_session_t *s = host->sessions[i];
             if (s && s->direct) {
@@ -382,7 +390,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     uint64_t direct_auth_gen = 0;
     bool direct_cookie_auth = false;
     bool clear_stale_cookie = false;
-    if (is_direct_req) {
+    if (is_direct_req && !local) {
         if (strcmp(req->method, "GET") == 0 &&
             (strncmp(req->path, "/T/", 3) == 0 || strncmp(req->path, "/t/", 3) == 0)) {
             const char *ptok = req->path + 3;
@@ -508,6 +516,42 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         }
     }
 
+    if (strcmp(req->path, "/api/access") == 0 && strcmp(req->method, "POST") == 0) {
+        if (!local) tailhttp_send_error(conn, 403, "Local access required", NULL, false);
+        else tr_host_handle_access(host, conn, req);
+        return;
+    }
+    uint64_t viewer_id = 0;
+    if (!local && strncmp(req->path, "/api/", 5) == 0 && !tr_access_public(req->method, req->path) &&
+        !tr_peer_switch(is_direct_req, req->method, req->path, tailhttp_header(req, TR_VIEWER_HEADER))) {
+        char owner[64];
+        tr_host_get_caller_ip(host, req, is_direct_req, owner, sizeof(owner));
+        const char *key = tailhttp_header(req, TR_VIEWER_HEADER);
+        const uint64_t now = tr_host_now_ms();
+        pthread_mutex_lock(&host->mu);
+        tr_host_expire_access_locked(host, now);
+        tr_viewer *v = tr_access_find(&host->access, owner, is_direct_req, key);
+        if (!strcmp(req->path, "/api/access/request")) {
+            bool create = !strcmp(req->method, "POST");
+            if (create && !v) v = tr_access_request(&host->access, owner, is_direct_req, key, now);
+            char json[100];
+            int len = snprintf(json, sizeof(json), "{\"role\":\"%s\",\"id\":%llu}",
+                v ? tr_role_name(v->role) : "denied", (unsigned long long)(v ? v->id : 0));
+            bool full = create && !v;
+            pthread_mutex_unlock(&host->mu);
+            if (full) tailhttp_send_error(conn, 429, "Invalid request or viewer limit reached", NULL, false);
+            else tailhttp_send_json(conn, 200, json, (size_t)len, NULL);
+            return;
+        }
+        bool permitted = v && tr_access_permits(v->role, req->path);
+        if (permitted) viewer_id = v->id;
+        pthread_mutex_unlock(&host->mu);
+        if (!permitted) {
+            tailhttp_send_error(conn, 403, "Viewer access required", "access-denied", false);
+            return;
+        }
+    }
+
     /* API Routes */
     if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/device") == 0) {
         tr_host_handle_device(host, conn, req, is_direct_req);
@@ -579,7 +623,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     }
 
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/files/upload") == 0) {
-        tr_host_handle_upload(host, conn, req);
+        tr_host_handle_upload(host, conn, req, viewer_id);
         return;
     }
 

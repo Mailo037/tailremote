@@ -27,6 +27,10 @@ final class HubViewController: NSViewController {
     private let bodyStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 18)
 
     // Share section
+    private let accessButton = ModernButton(variant: .secondary, compact: true)
+    private let accessStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 9)
+    private var accessExpanded = false
+    private var devicesSection: NSStackView!
     private let shareTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: .secondaryLabelColor)
     var permissionsBanner: PermissionsBanner!
     let shareCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
@@ -155,7 +159,14 @@ final class HubViewController: NSViewController {
         shareCard.addSubview(shareCardContent)
         shareCardContent.pinEdges(to: shareCard, inset: 16)
 
-        let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
+        accessButton.onClick = { [weak self] in
+            guard let self else { return }
+            self.accessExpanded.toggle()
+            self.render(self.model.makeState(), force: true)
+        }
+        let shareHeader = HubTheme.makeStack([shareTitleLabel, HubTheme.makeSpacer(priority: .init(1)), accessButton],
+                                             orientation: .horizontal, alignment: .centerY, spacing: 6)
+        let shareSection = HubTheme.makeStack([shareHeader, accessStack, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(shareSection)
 
         // Devices section
@@ -184,7 +195,7 @@ final class HubViewController: NSViewController {
         peersCard.addSubview(peersStack)
         peersStack.pinEdges(to: peersCard)
 
-        let devicesSection = HubTheme.makeStack([devicesHeader, emptyCard, peersCard], orientation: .vertical, alignment: .width, spacing: 9)
+        devicesSection = HubTheme.makeStack([devicesHeader, emptyCard, peersCard], orientation: .vertical, alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(devicesSection)
 
         // 3. Footer Divider & Footer Bar
@@ -267,6 +278,11 @@ final class HubViewController: NSViewController {
 
     func render(_ state: HubState, force: Bool = false) {
         guard force || state != renderedState else { return }
+        if force || state.viewers != renderedState?.viewers || state.viewerMode != renderedState?.viewerMode ||
+            state.blockedDevices != renderedState?.blockedDevices ||
+            state.languageCode != renderedState?.languageCode {
+            renderAccess(state)
+        }
         renderedState = state
 
         let lang = AppLanguage.shared
@@ -277,7 +293,7 @@ final class HubViewController: NSViewController {
         let dnActive = state.directEnabled && state.directError == nil
         tailscaleTabBtn.update(selected: state.shareTab == .tailscale, active: tsActive)
         directTabBtn.update(selected: state.shareTab == .direct, active: dnActive)
-        titlebarTabsContainer.isHidden = !permissionsReady
+        titlebarTabsContainer.isHidden = !permissionsReady || accessExpanded
 
         let online = tsActive || dnActive
         let ready = online && permissionsReady
@@ -294,9 +310,12 @@ final class HubViewController: NSViewController {
         statusPill.style = .fill(statusColor, alpha: 0.11)
 
         // Share section
-        shareTitleLabel.stringValue = lang.t("share.title")
-        permissionsBanner.view.isHidden = permissionsReady
-        shareCard.isHidden = !permissionsReady
+        shareTitleLabel.stringValue = lang.t(accessExpanded ? "access.title" : "share.title")
+        // The access page replaces the main content instead of pushing it down.
+        permissionsBanner.view.isHidden = permissionsReady || accessExpanded
+        shareCard.isHidden = !permissionsReady || accessExpanded
+        devicesSection.isHidden = accessExpanded
+        if accessExpanded { directCard.closePortPopover() }
         if !permissionsReady {
             directCard.closePortPopover()
             permissionsBanner.update(state: state, lang: lang)
@@ -364,6 +383,75 @@ final class HubViewController: NSViewController {
         launchAtLoginCheckbox.state = state.launchAtLogin ? .on : .off
 
         notifyDesiredHeight()
+    }
+
+    private func renderAccess(_ state: HubState) {
+        let lang = AppLanguage.shared
+        let waiting = state.viewers.filter { $0.role == "ask" }.count
+        let title = waiting > 0 ? "\(lang.t("access.pending")) (\(waiting))" : lang.t("access.title")
+        accessButton.variant = waiting > 0 && !accessExpanded ? .primary : .secondary
+        if accessExpanded {
+            accessButton.configure(title: lang.t("share.title"), leadingSymbol: "chevron.left")
+        } else {
+            accessButton.configure(title: title, trailingSymbol: "chevron.right")
+        }
+        accessStack.isHidden = !accessExpanded
+        for view in accessStack.arrangedSubviews { view.removeFromSuperview() }
+        guard accessExpanded else { return }
+
+        func choice(_ role: String, _ viewer: ViewerRow? = nil) -> ModernButton {
+            let selected = (viewer?.role ?? state.viewerMode) == role
+            return ModernButton(variant: selected ? .primary : .secondary, compact: true,
+                                title: lang.t("access." + role)) { [weak self] in
+                self?.model.changeViewerAccess(id: viewer?.id, role: role)
+            }
+        }
+        accessStack.addArrangedSubview(HubTheme.makeLabel(lang.t("access.new"), size: 12, weight: .semibold))
+        accessStack.addArrangedSubview(HubTheme.makeStack([choice("control"), choice("view"), choice("ask"),
+            HubTheme.makeSpacer(priority: .init(1))], orientation: .horizontal, alignment: .centerY, spacing: 6))
+        func addCard(_ rows: NSStackView) {
+            let card = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
+            card.addSubview(rows)
+            rows.pinEdges(to: card, inset: 16)
+            accessStack.addArrangedSubview(card)
+        }
+        let rows = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 12)
+        for viewer in state.viewers {
+            let pending = viewer.role == "ask"
+            let source = pending ? lang.t("access.pending") : (viewer.direct ? "LAN / VPN" : "Tailscale")
+            let name = HubTheme.makeLabel(viewer.address, size: 13, weight: .semibold, singleLine: true)
+            let detail = HubTheme.makeLabel("#\(viewer.id % 10000) · \(source)", size: 12, weight: .medium, color: .secondaryLabelColor)
+            name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let text = HubTheme.makeStack([name, detail], orientation: .vertical, alignment: .leading, spacing: 2)
+            let remove = makeFooterIconButton(symbol: "xmark.circle.fill", size: 16, tint: .systemRed,
+                tooltip: lang.t(pending ? "access.deny" : "access.kick"),
+                a11y: "\(lang.t(pending ? "access.deny" : "access.kick")) \(viewer.address)") { [weak self] in
+                    self?.model.changeViewerAccess(id: viewer.id, role: "denied")
+                }
+            let block = makeFooterIconButton(symbol: "nosign", size: 15, tint: .systemRed,
+                tooltip: lang.t("access.block"), a11y: "\(lang.t("access.block")) \(viewer.address)") { [weak self] in
+                    self?.model.blockViewer(id: viewer.id)
+                }
+            rows.addArrangedSubview(HubTheme.makeStack([text, HubTheme.makeSpacer(priority: .init(1)),
+                choice("control", viewer), choice("view", viewer), remove, block],
+                orientation: .horizontal, alignment: .centerY, spacing: 6))
+        }
+        if !state.viewers.isEmpty { addCard(rows) }
+
+        guard !state.blockedDevices.isEmpty else { return }
+        accessStack.addArrangedSubview(HubTheme.makeLabel(lang.t("access.blocked"), size: 12, weight: .semibold))
+        let blockedRows = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 12)
+        for address in state.blockedDevices {
+            let name = HubTheme.makeLabel(address, size: 13, weight: .semibold, singleLine: true)
+            name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let unblock = ModernButton(variant: .secondary, compact: true, title: lang.t("access.unblock")) { [weak self] in
+                self?.model.unblockDevice(address)
+            }
+            blockedRows.addArrangedSubview(HubTheme.makeStack([name, HubTheme.makeSpacer(priority: .init(1)), unblock],
+                orientation: .horizontal, alignment: .centerY, spacing: 6))
+        }
+        addCard(blockedRows)
     }
 
     private func makeFooterHoverControl(hoverTint: NSColor, hoverAlpha: CGFloat) -> HubActionControl {

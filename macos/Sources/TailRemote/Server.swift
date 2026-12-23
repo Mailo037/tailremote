@@ -12,6 +12,7 @@ struct HostRequest: Sendable {
     let directToken: String?
     let clientIP: String?
     let hostHeader: String?
+    let viewerKey: String
     let query: [String: String]
 
     init(
@@ -23,6 +24,7 @@ struct HostRequest: Sendable {
         directToken: String?,
         clientIP: String?,
         hostHeader: String?,
+        viewerKey: String = "",
         query: [String: String] = [:]
     ) {
         self.method = method
@@ -33,6 +35,7 @@ struct HostRequest: Sendable {
         self.directToken = directToken
         self.clientIP = clientIP
         self.hostHeader = hostHeader
+        self.viewerKey = viewerKey
         self.query = query
     }
 }
@@ -97,6 +100,7 @@ actor HostHTTPServer {
     var authFailures: [String: [Date]] = [:]
 
     private let webRoot: URL
+    private let authorizeTransfer: @Sendable (HostRequest) async -> Bool
     private let handler: Handler
     private let createUpload: UploadCreator
     private let downloadLookup: DownloadLookup
@@ -151,6 +155,7 @@ actor HostHTTPServer {
         handler: @escaping Handler,
         createUpload: @escaping UploadCreator,
         downloadLookup: @escaping DownloadLookup,
+        authorizeTransfer: @escaping @Sendable (HostRequest) async -> Bool = { _ in false },
         appleTouchIconProvider: (@Sendable () -> Data?)? = nil,
         pacer: HTTPTransferPacer = .shared,
         tailscaleProxyVerifier: @escaping TailscaleProxyVerifier = {
@@ -162,6 +167,7 @@ actor HostHTTPServer {
         self.pacer = pacer
         self.listener = TailHTTPServer(host: "127.0.0.1", port: port, pacer: pacer)
         self.webRoot = webRoot
+        self.authorizeTransfer = authorizeTransfer
         self.handler = handler
         self.createUpload = createUpload
         self.downloadLookup = downloadLookup
@@ -350,7 +356,7 @@ actor HostHTTPServer {
 
     // MARK: - Shared File & API Handlers
 
-    private nonisolated func handleFileUpload(_ request: HTTPRequest) async -> HostResponse {
+    private nonisolated func handleFileUpload(_ request: HTTPRequest, allowed: (@Sendable () async -> Bool)?) async -> HostResponse {
         let filename = request.headers["x-filename"] ?? "file"
         let relativePath = request.headers["x-relative-path"]
         let transferId = request.headers["x-transfer-id"]
@@ -385,9 +391,11 @@ actor HostHTTPServer {
                         batch = pending
                         pending = Data()
                     }
+                    if let allowed, !(await allowed()) { throw PlatformError("Access revoked", status: 403) }
                     try await HTTPFileIO.run { try fileHandle.write(contentsOf: batch) }
                     bytesWritten += Int64(batch.count)
                 }
+                if let allowed, !(await allowed()) { throw PlatformError("Access revoked", status: 403) }
                 let tail = pending
                 try await HTTPFileIO.run {
                     if !tail.isEmpty { try fileHandle.write(contentsOf: tail) }
@@ -481,14 +489,34 @@ actor HostHTTPServer {
     }
 
     func response(to request: HTTPRequest, local: Bool, direct: Bool, origin: String, clientIP: String?, hostHeader: String?, inlineStatus: Bool = true) async -> HostResponse {
+        var transferAllowed: (@Sendable () async -> Bool)?
+        let viewerKey = request.headers["x-tailremote-viewer"] ?? ""
+        if !local && (request.path == "/api/files/upload" || request.path == "/api/files/download") {
+            var key = viewerKey
+            if key.isEmpty && request.path == "/api/files/download" {
+                for part in (request.headers["cookie"] ?? "").split(separator: ";") {
+                    let cookie = part.trimmingCharacters(in: .whitespaces)
+                    if cookie.hasPrefix("tr_download=") { key = String(cookie.dropFirst("tr_download=".count)) }
+                }
+            }
+            let check = HostRequest(method: request.method, path: request.path, body: Data(), local: false,
+                                    direct: direct, directToken: direct ? directConfig.token : nil,
+                                    clientIP: clientIP, hostHeader: hostHeader, viewerKey: key)
+            transferAllowed = { [authorizeTransfer] in await authorizeTransfer(check) }
+            guard await authorizeTransfer(check) else {
+                return .error("Viewer access required", status: 403, code: "access-denied")
+            }
+        }
         if request.path == "/api/files/upload" && request.method == "POST" {
             guard originMatches(request.headers["origin"], expected: origin) else {
                 return .error("Open this action from TailRemote.", status: 403)
             }
-            return await handleFileUpload(request)
+            return await handleFileUpload(request, allowed: transferAllowed)
         }
         if request.path == "/api/files/download" && request.method == "GET" {
-            return await handleFileDownload(request)
+            var download = await handleFileDownload(request)
+            download.file?.transferAllowed = transferAllowed
+            return download
         }
         if request.path.hasPrefix("/api/") {
             if request.method != "GET" && !originMatches(request.headers["origin"], expected: origin) {
@@ -507,6 +535,7 @@ actor HostHTTPServer {
                     directToken: token,
                     clientIP: clientIP,
                     hostHeader: hostHeader,
+                    viewerKey: viewerKey,
                     query: request.query
                 )
                 return try await handler(input)

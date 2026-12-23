@@ -45,8 +45,10 @@ int width = 520, height = 434;
 std::optional<QrCode> qr;
 
 static std::vector<int> focusOrder() {
-    std::vector<int> order{TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsPower, TsOpenConsole,
-                           TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn, DirResetBtn};
+    std::vector<int> order{ViewerAccess};
+    for (int id = AccessBack; id < StatusLabel; ++id) order.push_back(id);
+    order.insert(order.end(), {TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsPower, TsOpenConsole,
+                               TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn, DirResetBtn});
     for (int id = FirstPeer; id < int(controls.size()); ++id) order.push_back(id);
     order.insert(order.end(), {FooterVersion, RemoteUnlock, Login});
     return order;
@@ -109,7 +111,7 @@ static int hitControl(POINT pt) {
         const auto &c = controls[id];
         if (!c.visible || !PtInRect(&c.rect, pt)) continue;
         if (c.scrollable && (pt.y < px(kHeaderH) || pt.y >= px(height - kFooterH))) continue;
-        if (c.scrollable && id < FirstPeer && id != TabTailscale && id != TabDirect &&
+        if (c.scrollable && id < FirstPeer && id != TabTailscale && id != TabDirect && !isAccessPageControl(id) &&
             pt.y >= pxf(float(kShareCardTop) + currentCardH) - scrollY) continue;
         return id;
     }
@@ -131,7 +133,8 @@ static LRESULT onCreate(HWND w) {
     DwmExtendFrameIntoClientArea(w, &margins);
     tooltipHwnd = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP,
                                   0, 0, 0, 0, w, nullptr, GetModuleHandleW(nullptr), nullptr);
-    for (int id : {int(RemoteUnlock), int(DirPortPill), int(DirResetBtn), int(FooterVersion), int(kPeerNameTooltipId)}) {
+    for (int id : {int(RemoteUnlock), int(DirPortPill), int(DirResetBtn), int(FooterVersion), int(kPeerNameTooltipId),
+                   int(kAccessTooltipId)}) {
         TOOLINFOW tool{sizeof tool};
         tool.uFlags = TTF_SUBCLASS;
         tool.hwnd = w;
@@ -261,6 +264,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         int id = hitControl(pt);
         if (hovered != id) {
             hovered = id;
+            syncAccessTooltip(id);
             InvalidateRect(w, nullptr, FALSE);
         }
         syncPeerNameTooltip(hitPeerName(pt));
@@ -319,6 +323,10 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         InvalidateRect(w, nullptr, FALSE);
         return 0;
     case WM_KEYDOWN:
+        if (a == VK_ESCAPE && accessOpen) {
+            setAccessOpen(false);
+            return 0;
+        }
         if (a == VK_TAB) {
             auto order = focusOrder();
             std::erase_if(order, [](int id) { return !controls[id].visible || !controls[id].enabled; });

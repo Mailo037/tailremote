@@ -110,7 +110,9 @@ def launch_chrome(
             flags,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=stderr_handle,
+            # Chrome's crash reporter can inherit this handle and outlive
+            # the browser, preventing profile cleanup on Windows.
+            stderr=subprocess.DEVNULL if os.name == "nt" else stderr_handle,
         )
     port_file = profile_dir / "DevToolsActivePort"
     deadline = time.monotonic() + startup_timeout
@@ -253,6 +255,10 @@ class SmokeHTTPHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/access/request":
+            if self.headers.get("X-TailRemote-Viewer") != self.race_hooks.get("waiting_viewer"):
+                return self._send_json({"role": "denied"})
+            return self._send_json({"id": 17314, "role": "view"})
         if path == "/api/status":
             body = json.dumps(self.status_state).encode("utf-8")
             gate = self.race_hooks.get("stale_status_gate")
@@ -308,6 +314,12 @@ class SmokeHTTPHandler(http.server.SimpleHTTPRequestHandler):
             except ValueError:
                 body = {}
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/access/request":
+            key = self.headers.get("X-TailRemote-Viewer", "")
+            if len(key) != 32:
+                return self._send_json({"role": "denied"})
+            self.race_hooks["waiting_viewer"] = key
+            return self._send_json({"id": 17314, "role": "ask"})
         if path == "/api/offer":
             self.offer_requests.append(body)
             self._send_json({"sessionID": "smoke-1", "sdp": ""})
@@ -353,6 +365,7 @@ def run_swap_ctrl_cmd_check(
 ) -> None:
     """Verify cross-OS Swap Ctrl / Cmd UI toggle swaps ControlLeft <-> MetaLeft in binary DataChannel frames."""
     is_mac = bool(cdp.evaluate("/Mac/i.test(navigator.platform || navigator.userAgent || '')", session_id))
+    status_state["viewerAccess"] = True
     status_state["platform"] = "windows" if is_mac else "macos"
     status_state["displays"] = [
         {
@@ -376,7 +389,7 @@ def run_swap_ctrl_cmd_check(
           RTCPeerConnection.prototype.createDataChannel = function (label, opts) {
             if (label === 'input') {
               window.__swapInputOpen = true;
-              return {
+              return window.__swapChannel = {
                 label,
                 readyState: 'open',
                 bufferedAmount: 0,
@@ -412,6 +425,10 @@ def run_swap_ctrl_cmd_check(
     )
     try:
         wait_until(
+            lambda: cdp.evaluate("document.getElementById('connectionTitle').textContent.includes('#7314') && !window.__swapInputOpen", session_id),
+            "Viewer did not wait for approval before creating a data channel",
+        )
+        wait_until(
             lambda: cdp.evaluate("location.pathname === '/display/swap-1' && window.__swapInputOpen === true", session_id),
             "Timed out loading swap-1 with intercepted input DataChannel",
         )
@@ -439,6 +456,10 @@ def run_swap_ctrl_cmd_check(
                 }
                 return { off: null, on: null };
               };
+              const badge = document.getElementById('viewOnly');
+              if (badge.hidden || firePair().length) return { error: 'View-only grant failed' };
+              window.__swapChannel.onmessage({ data: 'access-control' });
+              if (!badge.hidden) return { error: 'Control grant failed' };
               const before = firePair();
               const { off, on } = findSwapButtons();
               if (!off || !on) return { error: 'Swap Ctrl / Cmd segmented control not found' };
@@ -453,6 +474,10 @@ def run_swap_ctrl_cmd_check(
               const offPressed = again.off.getAttribute('aria-pressed');
               const storedOff = localStorage.getItem('tailremote.swapCtrlCmd');
               document.getElementById('panel').close();
+              window.__swapChannel.onmessage({ data: 'access-view' });
+              if (badge.hidden || firePair().length) return { error: 'Live downgrade failed' };
+              window.__swapChannel.onmessage({ data: 'access-denied' });
+              if (document.getElementById('reconnect').hidden) return { error: 'Kick did not end session' };
               return { before, swapped, initialOff, onPressed, storedOn, offPressed, storedOff };
             })()""",
             session_id,
@@ -481,8 +506,10 @@ def run_swap_ctrl_cmd_check(
         ):
             raise RuntimeError(f"Cross-OS Swap Ctrl / Cmd E2E check failed: {res!r}")
     finally:
+        status_state.pop("viewerAccess", None)
         cdp.evaluate(
             """(() => {
+              delete window.__swapChannel;
               if (window.__swapOrigCreateDC) {
                 RTCPeerConnection.prototype.createDataChannel = window.__swapOrigCreateDC;
                 delete window.__swapOrigCreateDC;

@@ -1,4 +1,7 @@
 {
+  "toolbar.viewOnly": "Só visualizar",
+  "conn.waitApproval": "Aguardando aprovação do anfitrião · nº {id}",
+  "conn.accessDenied": "O anfitrião recusou ou encerrou a sessão.",
   "stage.aria": "Área de trabalho remota",
   "hud.connecting": "Conectando…",
   "hud.waiting": "Aguardando…",

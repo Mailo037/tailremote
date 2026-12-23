@@ -12,7 +12,8 @@ TailRemote is designed around peer-to-peer, end-to-end encrypted remote access:
 
 The following are intentional design boundaries and are not treated as security vulnerabilities:
 
-- **Tailnet peer trust**: In Tailscale mode, access control is delegated to Tailscale ACLs and node sharing. TailRemote is designed for unattended access and intentionally does not add per-session approval prompts or secondary account matching on top of Tailscale.
+- **Viewer permissions** apply after Tailscale or Direct Mode authentication. Full control is the default for unattended access. The host can require approval or grant view-only access. Each grant is bound to the browser page's random key, source IP and connection type. Pending requests expire after 90 seconds. A 30-second grace period allows a page to recover a dropped stream.
+- **Disconnect** ends that viewer's streams and revokes its grant. It does not permanently block an identity. For ongoing restrictions, require approval, restrict Tailscale grants or rotate the Direct Mode token. Only give full control to trusted users, who can interact with the host's own desktop and controls.
 - **Direct Mode transport and short codes**: Direct Mode is for trusted LAN/VPN networks only (plain HTTP signaling with a 6-character code and per-source exponential backoff).
 - **Authorized viewer actions**: Once a viewer is authorized to control the remote desktop, normal desktop actions (such as file uploads, clipboard sync, or triggering an official signed host update) are expected behavior, not privilege escalation.
 - **Personal file transfers**: Files transferred between your own devices intentionally omit forced Mark-of-the-Web or quarantine attributes.

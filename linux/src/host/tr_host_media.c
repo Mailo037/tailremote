@@ -229,7 +229,7 @@ static void on_rtc_datachannel_open(void *userdata, const char *label) {
     tr_host_media_on_datachannel_open((tr_session_t *)userdata, label);
 }
 
-void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, size_t len) {
+static void handle_input_locked(tr_session_t *s, const uint8_t *data, size_t len) {
     if (!s || !data || len == 0) return;
 
     uint8_t op = data[0];
@@ -309,9 +309,17 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
         float amount_f = read_le_f32(data + 7);
         double amount = isfinite(amount_f) ? (double)amount_f : 0.0;
         tr_input_magnify(in, phase, has_pos, nx, ny, amount);
+    }
+}
+
+void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, size_t len) {
+    if (!s || !data || !len) return;
+    if (data[0] >= 1 && data[0] <= 8) {
+        pthread_mutex_lock(&s->media_mu);
+        if (!s->view_only && !atomic_load(&s->tearing_down)) handle_input_locked(s, data, len);
+        pthread_mutex_unlock(&s->media_mu);
         return;
     }
-
     if (len == 16 && memcmp(data, "request-keyframe", 16) == 0) {
         atomic_store(&s->force_idr, true);
         pthread_mutex_lock(&s->media_mu);

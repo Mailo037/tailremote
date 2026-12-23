@@ -1,0 +1,20 @@
+[package]
+name = "tailremote-hub"
+version = "2.6.0"
+description = "Cross-platform Tauri Hub UI for TailRemote"
+authors = ["TailRemote"]
+edition = "2021"
+
+[lib]
+name = "tailremote_hub_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }

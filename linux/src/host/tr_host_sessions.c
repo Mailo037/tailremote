@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tr_settings.h"
 #include "capture/tr_portal_session.h"
 
 #include <stdio.h>
@@ -6,6 +7,82 @@
 #include <string.h>
 
 #define TR_VDISP_CREATE_LEASE_MS      30000ULL
+
+// The other Tailscale address of the same device, or NULL.
+static const char *peer_alias_locked(const tr_host_t *host, const char *address) {
+    for (size_t i = 0; i < host->ts.peer_count; i++) {
+        const tr_ts_peer_t *p = &host->ts.peers[i];
+        if (!strcmp(p->ipv4, address)) return p->ipv6;
+        if (!strcmp(p->ipv6, address)) return p->ipv4;
+    }
+    return NULL;
+}
+
+void tr_host_handle_access(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+    tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
+    const char *mode_name = tr_jv_str(tr_jv_get(body, "mode"), NULL);
+    tr_access_role mode = tr_parse_role(mode_name);
+    const char *role_name = tr_jv_str(tr_jv_get(body, "role"), "");
+    tr_access_role role = tr_parse_role(role_name);
+    bool block = !strcmp(role_name, "blocked");
+    char unblock[64];
+    snprintf(unblock, sizeof(unblock), "%s", tr_jv_str(tr_jv_get(body, "unblock"), ""));
+    uint64_t id = (uint64_t)tr_jv_i64(tr_jv_get(body, "id"), 0);
+    bool change_mode = mode_name != NULL;
+    tr_json_free(body);
+    tr_session_t *removed[TR_MAX_SESSIONS];
+    int count = 0;
+    bool wake = false;
+    int error = 0;
+    pthread_mutex_lock(&host->mu);
+    uint64_t now = tr_host_now_ms();
+    tr_host_expire_access_locked(host, now);
+    if (change_mode) {
+        if (!tr_admitted(mode) && mode != TR_ASK) error = 400;
+        else if (!tr_settings_save_access(mode)) error = 500;
+        else host->access.mode = mode;
+    } else if (*unblock || block) {
+        tr_access next = host->access;
+        const tr_viewer *v = block ? tr_viewer_by_id(&next, id) : NULL;
+        char address[64];
+        snprintf(address, sizeof(address), "%s", v ? v->address : unblock);
+        if (block && !v) error = 400;
+        else if (block && !tr_access_block(&next, address, peer_alias_locked(host, address), now)) error = 409;
+        else if (!block && !tr_access_unblock(&next, address)) error = 400;
+        else if (!tr_settings_save_blocked(&next)) error = 500;
+        else host->access = next;
+        role = TR_DENIED;
+    } else if (!tr_access_decide(&host->access, id, role, now)) {
+        error = 400;
+    }
+    if (!error && !change_mode && !*unblock) {
+        for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+            tr_session_t *s = host->sessions[i];
+            if (!s) continue;
+            const tr_viewer *owner = block ? tr_viewer_by_id(&host->access, s->viewer_id) : NULL;
+            if (block ? !owner || owner->role != TR_DENIED : s->viewer_id != id) continue;
+            pthread_mutex_lock(&s->media_mu);
+            s->view_only = role != TR_CONTROL;
+            if (s->view_only && s->input) tr_input_release_all(s->input);
+            pthread_mutex_unlock(&s->media_mu);
+            const char *msg = role == TR_CONTROL ? "access-control" :
+                              role == TR_VIEW ? "access-view" : "access-denied";
+            if (s->rtc) tailrtc_send_datachannel(s->rtc, msg, strlen(msg));
+            if (role == TR_DENIED && tr_host_detach_session_locked(host, s))
+                removed[count++] = s;
+        }
+        if (count) {
+            tr_host_refresh_idle_inhibit_locked(host);
+            wake = tr_host_update_idle_state_locked(host);
+        }
+    }
+    pthread_mutex_unlock(&host->mu);
+    if (count) tr_host_sync_sleep_inhibit(host);
+    for (int i = 0; i < count; ++i) tr_host_teardown_session_resources(removed[i]);
+    if (wake) tr_host_wake_reaper(host);
+    if (error) tailhttp_send_error(conn, error, "Could not change viewer access", NULL, false);
+    else tailhttp_send_json(conn, 200, "{}", 2, NULL);
+}
 
 bool tr_host_parse_valid_fps(const tr_jv_t *v, int *out) {
     if (!tr_jv_is_int(v)) return false;
@@ -42,7 +119,7 @@ void tr_host_handle_control_state(tr_host_t *host, tailhttp_conn_t *conn,
     pthread_mutex_lock(&host->mu);
     for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
         tr_session_t *s = host->sessions[i];
-        if (s && strcmp(s->owner, caller) == 0) {
+        if (s && s->direct == is_direct_req && strcmp(s->owner, caller) == 0) {
             if (strcmp(req->method, "POST") == 0) {
                 if (s->rtc) tailrtc_send_datachannel(s->rtc, "direction-switched", 18);
                 tr_host_detach_session_locked(host, s);
@@ -52,7 +129,7 @@ void tr_host_handle_control_state(tr_host_t *host, tailhttp_conn_t *conn,
             }
         }
         pending_offer_t *po = &host->pending_offers_list[i];
-        if (po->active && !po->invalidated && strcmp(po->owner, caller) == 0) {
+        if (po->active && po->direct == is_direct_req && !po->invalidated && strcmp(po->owner, caller) == 0) {
             if (strcmp(req->method, "POST") == 0) {
                 po->invalidated = true;
             } else {
@@ -76,10 +153,13 @@ void tr_host_handle_control_state(tr_host_t *host, tailhttp_conn_t *conn,
                       active ? 16 : 17, NULL);
 }
 
-static tr_session_t *find_session_locked(tr_host_t *host, const char *sid, const char *owner) {
+static tr_session_t *find_session_locked(tr_host_t *host, const char *sid, const char *owner,
+                                         const tailhttp_req_t *req, bool direct) {
+    tr_viewer *viewer = tr_access_find(&host->access, owner, direct, tailhttp_header(req, TR_VIEWER_HEADER));
     for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
         tr_session_t *s = host->sessions[i];
-        if (s && strcmp(s->id, sid) == 0 && strcmp(s->owner, owner) == 0) {
+        if (s && s->direct == direct && (!s->viewer_id || (viewer && viewer->id == s->viewer_id)) &&
+            strcmp(s->id, sid) == 0 && strcmp(s->owner, owner) == 0) {
             return s;
         }
     }
@@ -112,7 +192,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
     if (strcmp(req->method, "DELETE") == 0 && sub[0] == '\0') {
         bool need_wake = false;
         pthread_mutex_lock(&host->mu);
-        tr_session_t *s = find_session_locked(host, sid, owner);
+        tr_session_t *s = find_session_locked(host, sid, owner, req, is_direct_req);
         if (!s) {
             pthread_mutex_unlock(&host->mu);
             tailhttp_send_error(conn, 404, "Session closed", NULL, false);
@@ -131,7 +211,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
 
     if (strcmp(req->method, "GET") == 0 && strcmp(sub, "/stats") == 0) {
         pthread_mutex_lock(&host->mu);
-        tr_session_t *s = find_session_locked(host, sid, owner);
+        tr_session_t *s = find_session_locked(host, sid, owner, req, is_direct_req);
         if (!s) {
             pthread_mutex_unlock(&host->mu);
             tailhttp_send_error(conn, 404, "Session closed", NULL, false);
@@ -201,7 +281,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
         pthread_mutex_lock(&host->mu);
-        tr_session_t *s = find_session_locked(host, sid, owner);
+        tr_session_t *s = find_session_locked(host, sid, owner, req, is_direct_req);
         if (!s || !s->rtc) {
             pthread_mutex_unlock(&host->mu);
             tr_json_free(body);
@@ -250,7 +330,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
         pthread_mutex_lock(&host->mu);
-        tr_session_t *s = find_session_locked(host, sid, owner);
+        tr_session_t *s = find_session_locked(host, sid, owner, req, is_direct_req);
         if (!s) {
             pthread_mutex_unlock(&host->mu);
             tr_json_free(body);
@@ -321,7 +401,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
         pthread_mutex_lock(&host->mu);
-        tr_session_t *s = find_session_locked(host, sid, owner);
+        tr_session_t *s = find_session_locked(host, sid, owner, req, is_direct_req);
         if (!s) {
             pthread_mutex_unlock(&host->mu);
             tr_json_free(body);

@@ -34,6 +34,27 @@ const DICT = {
     'status.online': 'Online',
     'status.offline': 'Offline',
     'status.checking': 'Checking…',
+    'ts.on': 'Connected',
+    'ts.off': 'Off',
+    'ts.missing': 'Not installed',
+    'ts.onSub': 'Tailnet active',
+    'ts.offSub': 'Turn on Tailscale to reach your PCs anywhere',
+    'ts.missingSub': 'Install Tailscale for encrypted remote access',
+    'ts.open': 'Open',
+    'ts.install': 'Install',
+    'update.check': 'Check for updates',
+    'update.install': 'Update to v{ver}',
+    'update.installShort': 'Update',
+    'update.available': 'Update v{ver} available',
+    'update.downloading': 'Downloading v{ver}… {pct}%',
+    'update.verifying': 'Verifying update…',
+    'update.installing': 'Installing update…',
+    'update.checking': 'Checking for updates…',
+    'update.upToDate': '{name} is up to date (v{ver})',
+    'update.started': 'Updating {name}…',
+    'update.failed': 'Update check failed',
+    'update.approvalRequired': 'Approve this device on {name} under Access first',
+    'update.accessDenied': 'Full control permission required on {name}',
   },
   de: {
     'empty.title': 'Noch keine Hosts',
@@ -70,6 +91,27 @@ const DICT = {
     'status.online': 'Online',
     'status.offline': 'Offline',
     'status.checking': 'Prüfe…',
+    'ts.on': 'Verbunden',
+    'ts.off': 'Aus',
+    'ts.missing': 'Nicht installiert',
+    'ts.onSub': 'Tailnet aktiv',
+    'ts.offSub': 'Schalte Tailscale ein, um deine PCs von überall zu erreichen',
+    'ts.missingSub': 'Installiere Tailscale für verschlüsselten Fernzugriff',
+    'ts.open': 'Öffnen',
+    'ts.install': 'Installieren',
+    'update.check': 'Nach Updates suchen',
+    'update.install': 'Auf v{ver} updaten',
+    'update.installShort': 'Updaten',
+    'update.available': 'Update v{ver} verfügbar',
+    'update.downloading': 'Lädt v{ver}… {pct}%',
+    'update.verifying': 'Update wird geprüft…',
+    'update.installing': 'Update wird installiert…',
+    'update.checking': 'Suche nach Updates…',
+    'update.upToDate': '{name} ist aktuell (v{ver})',
+    'update.started': '{name} wird aktualisiert…',
+    'update.failed': 'Update-Prüfung fehlgeschlagen',
+    'update.approvalRequired': 'Bitte dieses Gerät erst auf {name} unter Zugriff erlauben',
+    'update.accessDenied': 'Vollzugriff auf {name} erforderlich',
   },
 };
 
@@ -152,6 +194,9 @@ const STORAGE_SETTINGS = 'tailremote.mobile.settings';
 let hosts = [];
 let settings = { autoConnect: false, defaultHostId: '' };
 const statusById = new Map();
+const updateBusyIds = new Set();
+let tailscaleStatus = { state: 'unknown', installed: false, ip: '' };
+let updatePollTimer = 0;
 let editingId = null;
 let selectedIcon = '';
 let selectedCustomImage = '';
@@ -311,6 +356,75 @@ function renderAutoConnect() {
   $('autoConnectToggle').setAttribute('aria-checked', String(Boolean(settings.autoConnect)));
 }
 
+function renderTailscaleCard() {
+  const card = $('tailscaleCard');
+  if (!card) return;
+  const st = tailscaleStatus?.state || 'unknown';
+  if (st === 'unknown') {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const tile = $('tsIconTile');
+  const chip = $('tsChip');
+  const sub = $('tsSub');
+  const btn = $('tsActionBtn');
+
+  if (st === 'on') {
+    tile?.classList?.add('online');
+    chip?.classList?.add('online');
+    if (chip) chip.textContent = t('ts.on');
+    if (sub) sub.textContent = tailscaleStatus.ip || t('ts.onSub');
+    if (btn) btn.hidden = true;
+  } else if (st === 'off') {
+    tile?.classList?.remove('online');
+    chip?.classList?.remove('online');
+    if (chip) chip.textContent = t('ts.off');
+    if (sub) sub.textContent = t('ts.offSub');
+    if (btn) {
+      btn.textContent = t('ts.open');
+      btn.hidden = false;
+    }
+  } else {
+    tile?.classList?.remove('online');
+    chip?.classList?.remove('online');
+    if (chip) chip.textContent = t('ts.missing');
+    if (sub) sub.textContent = t('ts.missingSub');
+    if (btn) {
+      btn.textContent = t('ts.install');
+      btn.hidden = false;
+    }
+  }
+}
+
+function triggerHostUpdate(host, action) {
+  if (!host?.id || !host?.url) return;
+  if (!nativeBridge?.hostUpdateAction) {
+    showToast(t('update.failed'));
+    return;
+  }
+  updateBusyIds.add(host.id);
+  if (action === 'check') showToast(t('update.checking'));
+  else showToast(t('update.started', { name: host.name || defaultHostName(host.url) }));
+  renderHosts();
+  nativeBridge.hostUpdateAction(host.id, host.url, action);
+}
+
+function scheduleUpdatePollIfNeeded() {
+  clearTimeout(updatePollTimer);
+  const active = hosts.filter((h) => {
+    const st = statusById.get(h.id);
+    const u = st?.updateState;
+    return u === 'downloading' || u === 'verifying' || u === 'installing';
+  });
+  if (!active.length) return;
+  updatePollTimer = setTimeout(() => {
+    for (const h of active) {
+      nativeBridge?.pingHost?.(h.id, h.url);
+    }
+  }, 1800);
+}
+
 function renderHosts() {
   const list = $('hostList');
   const empty = $('emptyState');
@@ -322,6 +436,9 @@ function renderHosts() {
     const state = statusById.get(host.id) || { state: 'offline' };
     const card = document.createElement('div');
     card.className = 'hostCard';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'hostCardTop';
 
     const main = document.createElement('button');
     main.type = 'button';
@@ -344,9 +461,21 @@ function renderHosts() {
 
     const info = document.createElement('span');
     info.className = 'hostInfo';
+    const nameRow = document.createElement('span');
+    nameRow.className = 'hostNameRow';
     const title = document.createElement('span');
     title.className = 'hostName';
     title.textContent = host.name || defaultHostName(host.url);
+    nameRow.append(title);
+
+    const ver = state.version || host.version || '';
+    if (ver && state.state === 'online') {
+      const vChip = document.createElement('span');
+      vChip.className = 'versionChip' + (state.updateState === 'available' ? ' updateAvail' : '');
+      vChip.textContent = `v${ver}`;
+      nameRow.append(vChip);
+    }
+
     const meta = document.createElement('span');
     meta.className = 'hostMeta';
     const parts = [displayHostAddress(host.url)];
@@ -355,7 +484,7 @@ function renderHosts() {
     if (state.state === 'online') parts.push(t('status.online'));
     else if (state.state === 'checking') parts.push(t('status.checking'));
     meta.textContent = parts.join(' · ');
-    info.append(title, meta);
+    info.append(nameRow, meta);
     main.append(tile, info);
     main.onclick = () => connectToHost(host);
 
@@ -382,7 +511,57 @@ function renderHosts() {
     };
 
     attachLongPress(card, () => openHostMenu(host));
-    card.append(main, more);
+    topRow.append(main, more);
+    card.append(topRow);
+
+    // Inline remote update bar when an update is available or actively installing
+    const uState = state.updateState || 'idle';
+    const uAvail = state.updateAvailable || '';
+    if (state.state === 'online' && (uState === 'available' || uState === 'downloading' || uState === 'verifying' || uState === 'installing')) {
+      const bar = document.createElement('div');
+      bar.className = 'hostUpdateBar';
+      const uInfo = document.createElement('div');
+      uInfo.className = 'hostUpdateInfo';
+      const uText = document.createElement('span');
+      uText.className = 'hostUpdateText' + (uState === 'available' ? ' isAccent' : '');
+      if (uState === 'available') {
+        uText.textContent = t('update.available', { ver: uAvail || '' });
+      } else if (uState === 'downloading') {
+        const pct = Math.round(Math.max(0, Math.min(1, Number(state.updateProgress || 0))) * 100);
+        uText.textContent = t('update.downloading', { ver: uAvail || '', pct });
+      } else if (uState === 'verifying') {
+        uText.textContent = t('update.verifying');
+      } else {
+        uText.textContent = t('update.installing');
+      }
+      uInfo.append(uText);
+
+      if (uState === 'downloading') {
+        const track = document.createElement('div');
+        track.className = 'hostUpdateProgress';
+        const fill = document.createElement('div');
+        fill.className = 'hostUpdateProgressFill';
+        fill.style.width = `${Math.round(Math.max(0, Math.min(1, Number(state.updateProgress || 0))) * 100)}%`;
+        track.append(fill);
+        uInfo.append(track);
+      }
+
+      bar.append(uInfo);
+      if (uState === 'available') {
+        const uBtn = document.createElement('button');
+        uBtn.type = 'button';
+        uBtn.className = 'hostUpdateBtn';
+        uBtn.disabled = updateBusyIds.has(host.id);
+        uBtn.textContent = t('update.installShort');
+        uBtn.onclick = (e) => {
+          e.stopPropagation();
+          triggerHostUpdate(host, 'install');
+        };
+        bar.append(uBtn);
+      }
+      card.append(bar);
+    }
+
     list.append(card);
   }
 }
@@ -516,6 +695,9 @@ const MENU_ICONS = {
   auto: [
     ['path', { d: 'M9 2 3.75 9H8l-1 5 5.25-7H8Z', class: 'iconFill' }],
   ],
+  update: [
+    ['path', { d: 'M8 2.5v7.5M5 7.25 8 10.25 11 7.25M3 12.75h10' }],
+  ],
   remove: [
     ['path', { d: 'M4 5.25h8l-.65 7.35a1.5 1.5 0 0 1-1.5 1.4H6.15a1.5 1.5 0 0 1-1.5-1.4Z', class: 'iconFill' }],
     ['path', { d: 'M2.75 5.25h10.5M6.25 5.25V3.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v1.75M6.75 8v3.25M9.25 8v3.25' }],
@@ -583,6 +765,27 @@ function openHostMenu(host) {
       connectToHost(host);
     },
   });
+  const hostSt = statusById.get(host.id);
+  if (hostSt?.state === 'online') {
+    if (hostSt.updateState === 'available' && hostSt.updateAvailable) {
+      addItem(t('update.install', { ver: hostSt.updateAvailable }), {
+        icon: 'update',
+        active: true,
+        onClick: (_, __, done) => {
+          done();
+          triggerHostUpdate(host, 'install');
+        },
+      });
+    } else {
+      addItem(t('update.check'), {
+        icon: 'update',
+        onClick: (_, __, done) => {
+          done();
+          triggerHostUpdate(host, 'check');
+        },
+      });
+    }
+  }
   addItem(t('action.edit'), {
     icon: 'edit',
     onClick: (_, __, done) => {
@@ -667,13 +870,77 @@ function closeHostSheet() {
   setTimeout(() => { backdrop.hidden = true; }, 190);
 }
 
+window.__onTailscaleStatus = (rawJson) => {
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (parsed && typeof parsed.state === 'string') {
+      tailscaleStatus = parsed;
+      renderTailscaleCard();
+    }
+  } catch {}
+};
+
+window.__onHostUpdateResult = (id, rawJson) => {
+  updateBusyIds.delete(id);
+  try {
+    const res = JSON.parse(rawJson);
+    const host = hosts.find((h) => h.id === id);
+    const name = host ? (host.name || defaultHostName(host.url)) : '';
+    const prev = statusById.get(id) || { state: 'online' };
+
+    if (res?.version || res?.updateState) {
+      statusById.set(id, {
+        ...prev,
+        version: res.version || prev.version || '',
+        updateState: res.updateState || prev.updateState || 'idle',
+        updateAvailable: res.updateAvailable || prev.updateAvailable || '',
+        updateProgress: Number(res.updateProgress || 0),
+        updateNotes: res.updateNotes || prev.updateNotes || '',
+        updateError: res.updateError || '',
+      });
+    }
+
+    if (!res?.ok) {
+      if (res?.code === 'approval_required') {
+        showToast(t('update.approvalRequired', { name }));
+      } else if (res?.code === 'access_denied') {
+        showToast(t('update.accessDenied', { name }));
+      } else {
+        showToast(res?.error || t('update.failed'));
+      }
+    } else if (res.action === 'check') {
+      if (res.updateState === 'available' && res.updateAvailable) {
+        showToast(t('update.available', { ver: res.updateAvailable }));
+      } else {
+        showToast(t('update.upToDate', { name, ver: res.version || prev.version || '—' }));
+      }
+    } else if (res.action === 'install') {
+      showToast(t('update.started', { name }));
+    }
+    renderHosts();
+    scheduleUpdatePollIfNeeded();
+  } catch {
+    showToast(t('update.failed'));
+    renderHosts();
+  }
+};
+
 window.__onHostPingResult = (id, rawJson) => {
   try {
     const res = JSON.parse(rawJson);
     const host = hosts.find((h) => h.id === id);
     if (!host) return;
     if (res?.online) {
-      statusById.set(id, { state: 'online', platform: res.platform || '' });
+      statusById.set(id, {
+        state: 'online',
+        platform: res.platform || '',
+        version: res.version || '',
+        updateState: res.updateState || 'idle',
+        updateAvailable: res.updateAvailable || '',
+        updateProgress: Number(res.updateProgress || 0),
+        updateNotes: res.updateNotes || '',
+        updateError: res.updateError || '',
+      });
       let changed = false;
       if (res.name && !host.customName && host.name !== res.name) {
         host.name = res.name;
@@ -683,11 +950,16 @@ window.__onHostPingResult = (id, rawJson) => {
         host.platform = res.platform;
         changed = true;
       }
+      if (res.version && host.version !== res.version) {
+        host.version = res.version;
+        changed = true;
+      }
       if (changed) saveData();
     } else {
       statusById.set(id, { state: 'offline' });
     }
     renderHosts();
+    scheduleUpdatePollIfNeeded();
   } catch {}
 };
 
@@ -720,7 +992,20 @@ window.__onConnectionError = (failedUrl) => {
   $('errorBanner').hidden = false;
 };
 
+function refreshTailscaleStatus() {
+  if (nativeBridge?.getTailscaleStatus) {
+    try {
+      const parsed = JSON.parse(nativeBridge.getTailscaleStatus());
+      if (parsed && typeof parsed.state === 'string') {
+        tailscaleStatus = parsed;
+      }
+    } catch {}
+  }
+  renderTailscaleCard();
+}
+
 function pingAllHosts() {
+  refreshTailscaleStatus();
   const btn = $('refreshBtn');
   btn.classList.add('spinning');
   setTimeout(() => btn.classList.remove('spinning'), 700);
@@ -740,6 +1025,8 @@ function init() {
   $('addBtn').onclick = () => openHostSheet();
   $('emptyAddBtn').onclick = () => openHostSheet();
   $('refreshBtn').onclick = () => pingAllHosts();
+  const tsBtn = $('tsActionBtn');
+  if (tsBtn) tsBtn.onclick = () => nativeBridge?.openTailscale?.();
   $('sheetCancelBtn').onclick = () => closeHostSheet();
   $('sheetBackdrop').addEventListener('pointerdown', (e) => {
     if (e.target === $('sheetBackdrop')) closeHostSheet();

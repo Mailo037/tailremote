@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, requestAccess } from './api.js';
 import { setAudioOffer } from './codec.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
@@ -73,7 +73,27 @@ function startViewer() {
   let viewerHz = 60;
   let selectionGeneration = 0;
 
+  let viewOnly = false;
+  const canControl = () => !viewOnly;
   const getHost = () => host;
+  function setViewOnly(value) {
+    if (viewOnly === value) return;
+    viewOnly = value;
+    if (viewOnly) {
+      getCurrent()?.sendInput.cancelPending?.();
+      input?.releaseAll();
+      transfer?.revokeAccess();
+      navigator.keyboard?.unlock?.();
+      $('softKeyboard').blur();
+    } else if (document.fullscreenElement) {
+      navigator.keyboard?.lock?.()?.catch?.(() => {});
+    }
+    panels?.closePanel();
+    document.body.classList.toggle('view-only', value);
+    $('viewOnly').hidden = !value;
+    refreshBadges();
+    reveal();
+  }
   const getDisplay = () => display;
   const syncCursorBaked = () => {
     stage.classList.toggle('cursor-baked', !touchViewer && Boolean(display?.cursorBaked));
@@ -156,7 +176,7 @@ function startViewer() {
     const target = viewerMatchTarget(host?.platform);
     const curW = isWin ? (display.pixelWidth || display.width) : display.width;
     const curH = isWin ? (display.pixelHeight || display.height) : display.height;
-    const mismatch = !phoneViewer && (curW !== target.width || curH !== target.height);
+    const mismatch = !viewOnly && !phoneViewer && (curW !== target.width || curH !== target.height);
     $('displayMismatchDot').hidden = !mismatch;
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
@@ -247,7 +267,7 @@ function startViewer() {
     const active = Boolean(document.fullscreenElement);
     syncFullscreenButton();
     refreshBadges();
-    if (active) navigator.keyboard?.lock?.()?.catch?.(() => {});
+    if (active && !viewOnly) navigator.keyboard?.lock?.()?.catch?.(() => {});
     else {
       navigator.keyboard?.unlock?.();
       input?.releaseAll?.();
@@ -333,6 +353,20 @@ function startViewer() {
         $('reconnect').hidden = true;
         return;
       }
+      if (status.viewerAccess && !status.localSettings) {
+        const role = await requestAccess(
+          (id) => overlay.showConnection(t('conn.waitApproval', { id })),
+          () => isSelectionCurrent(generation),
+        );
+        if (!isSelectionCurrent(generation)) return;
+        if (role !== 'view' && role !== 'control') {
+          overlay.showConnection(t('conn.accessDenied'), true);
+          return;
+        }
+        setViewOnly(role === 'view');
+      } else {
+        setViewOnly(false);
+      }
       const routeID =
         location.pathname.split('/')[1] === 'display'
           ? decodeURIComponent(location.pathname.split('/')[2] || '')
@@ -345,7 +379,7 @@ function startViewer() {
         throw new Error(t('conn.needScreenPerm'));
       if (!next) {
         overlay.showConnection(t('conn.noDisplay'), true);
-        $('addVirtualButton').hidden = host.virtualDisplays === false;
+        $('addVirtualButton').hidden = viewOnly || host.virtualDisplays === false;
         return;
       }
       if (fellBackFromRoute) {
@@ -368,7 +402,7 @@ function startViewer() {
     if (!isSelectionCurrent(generation)) return;
     await viewerHzReady;
     if (!isSelectionCurrent(generation)) return;
-    if (next.isVirtual && matchViewer && !phoneViewer) {
+    if (!viewOnly && next.isVirtual && matchViewer && !phoneViewer) {
       const isWin = host.platform === 'windows';
       const target = viewerMatchTarget(host.platform, { virtual: true });
       const curW = isWin ? (next.pixelWidth || next.width) : next.width;
@@ -488,7 +522,7 @@ function startViewer() {
             prefs = null;
             session.setSuppressAutoReconnect(true);
             overlay.showConnection(t('conn.noDisplay'), true);
-            $('addVirtualButton').hidden = status.virtualDisplays === false;
+            $('addVirtualButton').hidden = viewOnly || status.virtualDisplays === false;
           }
         }
       } catch (err) {
@@ -506,6 +540,7 @@ function startViewer() {
     getPrefs,
     refreshSound,
     scheduleHide,
+    onAccessChange: setViewOnly,
     onFirstFrame: () => {
       if (!hasPlayedFirstFrame) {
         hasPlayedFirstFrame = true;
@@ -618,12 +653,13 @@ function startViewer() {
   transfer = installTransfer({
     stage,
     zoom,
-    getCurrent,
+    getCurrent: () => viewOnly ? null : getCurrent(),
     getDisplay,
     getHostName: () => host?.name || 'host',
     restoreStageFocus,
   });
   input = installInput({
+    canControl,
     zoom,
     touchViewer,
     stage,
@@ -632,12 +668,13 @@ function startViewer() {
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
     getHost,
     getSwapCtrlCmd,
-    send: (data) => getCurrent()?.sendInput(data) ?? false,
+    send: (data) => !viewOnly && (getCurrent()?.sendInput(data) ?? false),
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
-    onBeforePaste: transfer.syncClipboardBeforePaste,
+    onBeforePaste: (...args) => !viewOnly && transfer.syncClipboardBeforePaste(...args),
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
   });
   panels = installPanels({
+    canControl,
     panel,
     toolbar,
     zoom,

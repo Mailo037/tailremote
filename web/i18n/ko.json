@@ -1,4 +1,7 @@
 {
+  "toolbar.viewOnly": "보기 전용",
+  "conn.waitApproval": "호스트 승인 대기 중 · #{id}",
+  "conn.accessDenied": "호스트가 세션을 거부하거나 종료했습니다.",
   "stage.aria": "원격 데스크톱",
   "hud.connecting": "연결 중…",
   "hud.waiting": "대기 중…",

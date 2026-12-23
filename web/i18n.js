@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'b61e4fa678ab';
+export const I18N_VERSION = 'af08947a199c';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -18,6 +18,9 @@ const DEFAULT_FETCH_TIMEOUT_MS = 4000;
 const STORAGE_PREFIX = 'tailremote.i18n.';
 
 const EN_DICT = {
+  "toolbar.viewOnly": "View only",
+  "conn.waitApproval": "Waiting for host approval · #{id}",
+  "conn.accessDenied": "The host declined or ended this session.",
   "stage.aria": "Remote desktop",
   "hud.connecting": "Connecting…",
   "hud.waiting": "Waiting…",

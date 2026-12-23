@@ -286,9 +286,100 @@ class HTTPContract(unittest.TestCase):
         for path, method in [('/api/files/upload','POST'),('/api/files/download?token=known','GET')]:
             r=self.request(path,method,{'Origin':origin},port=p); self.assertEqual(r[0],401); self.assertTrue(json.loads(r[2])['authRequired'])
         for h in [cookie,dict(cookie,Origin='http://wrong.test')]: self.assertEqual(self.request('/api/files/upload','POST',h,port=p)[0],403)
+        cookie['X-TailRemote-Viewer'] = 'a' * 32
+        self.assertEqual(self.post('/api/access/request', headers=dict(cookie, Origin=origin), port=p)[0], 200)
         self.upload('direct.bin',b,headers=dict(cookie,Origin=origin),port=p)
         self.assertEqual((self.files/'direct.bin').read_bytes(),b)
         self.assertEqual(self.request('/api/files/download?token=known',headers=cookie,port=p)[2],b)
+    def test_viewer_approval_view_only_control_and_kick(self):
+        p, token = self.enable()
+        h = {'Origin': f'http://127.0.0.1:{p}', 'Cookie': 'tr_direct=' + token, 'X-TailRemote-Viewer': 'a' * 32}
+
+        def remote(path, method='GET', headers=h):
+            return self.request('/api/' + path, method, headers, port=p)
+
+        def manage(**args):
+            return self.post('/api/access', json.dumps(args).encode())[0]
+
+        self.assertEqual(manage(mode='ask'), 200)
+        self.assertEqual(manage(mode='bad'), 400)
+        self.assertEqual(remote('access', 'POST')[0], 403)
+        self.assertEqual(remote('offer', 'POST')[0], 403)
+        pending = json.loads(remote('access/request', 'POST')[2])
+        self.assertEqual(pending['role'], 'ask')
+        self.assertEqual(json.loads(remote('access/request')[2]), pending)
+        self.assertNotIn('viewers', json.loads(remote('status')[2]))
+        local = json.loads(self.request('/api/status')[2])
+        self.assertEqual(local['viewers'][0]['id'], pending['id'])
+        self.assertNotIn('a' * 32, json.dumps(local))
+        self.assertEqual(manage(id=pending['id'], role='view'), 200)
+        self.assertEqual(json.loads(remote('access/request')[2])['role'], 'view')
+        self.assertEqual(remote('offer', 'POST')[0], 400)  # reaches SDP validation
+        for path, method in [('clipboard', 'GET'), ('clipboard', 'POST'), ('drop-target', 'GET'),
+                             ('files/upload', 'POST'), ('files/download?token=known', 'GET'),
+                             ('displays', 'POST'), ('displays/virtual', 'DELETE'), ('displays/1/mode', 'POST'),
+                             ('control-state', 'POST'), ('update/install', 'POST'), ('wake', 'POST')]:
+            self.assertEqual(remote(path, method)[0], 403, path)
+        self.assertEqual(manage(id=pending['id'], role='control'), 200)
+        self.assertEqual(remote('access', 'POST')[0], 403)
+        self.assertEqual(remote('files/download?token=missing')[0], 404)
+        other = {**h, 'X-TailRemote-Viewer': 'b' * 32}
+        self.assertEqual(remote('files/download?token=missing', headers=other)[0], 403)
+        self.assertEqual(manage(id=pending['id'], role='denied'), 200)
+        self.assertEqual(manage(id=pending['id'], role='control'), 400)
+        self.assertEqual(remote('offer', 'POST')[0], 403)
+        self.assertEqual(remote('files/download?token=missing')[0], 403)
+        self.assertEqual(json.loads(remote('access/request', 'POST')[2])['role'], 'denied')
+        self.assertEqual(manage(mode='view'), 200)
+        self.direct(p, rotateToken=True)
+        self.assertEqual(json.loads(self.request('/api/status')[2])['viewers'], [])
+
+    def test_blocked_device_stays_out_until_unblocked(self):
+        p, token = self.enable()
+        h = {'Origin': f'http://127.0.0.1:{p}', 'Cookie': 'tr_direct=' + token, 'X-TailRemote-Viewer': 'a' * 32}
+        other = {**h, 'X-TailRemote-Viewer': 'b' * 32}
+
+        def join(headers):
+            return json.loads(self.post('/api/access/request', headers=headers, port=p)[2])
+
+        def manage(**args):
+            return self.post('/api/access', json.dumps(args).encode())[0]
+
+        def local():
+            return json.loads(self.request('/api/status')[2])
+
+        self.assertEqual(manage(mode='control'), 200)
+        grant = join(h)
+        self.assertEqual(grant['role'], 'control')
+        self.assertEqual(manage(id=grant['id'] + 99, role='blocked'), 400)
+        self.assertEqual(manage(id=grant['id'], role='blocked'), 200)
+        self.assertEqual(local()['blocked'], ['127.0.0.1'])
+        self.assertEqual(local()['viewers'], [])
+        for headers in (h, other):  # a new page or key does not help
+            self.assertEqual(join(headers)['role'], 'denied')
+            self.assertEqual(self.request('/api/offer', 'POST', headers, port=p)[0], 403)
+            self.assertEqual(self.request('/api/files/download?token=known', 'GET', headers, port=p)[0], 403)
+        self.assertNotIn('blocked', json.loads(self.request('/api/status', headers=h, port=p)[2]))
+        self.assertEqual(manage(unblock='10.9.9.9'), 400)
+        self.assertEqual(manage(unblock='127.0.0.1'), 200)
+        self.assertEqual(local()['blocked'], [])
+        self.assertEqual(join(h)['role'], 'control')
+
+    def test_downgrade_aborts_in_progress_upload(self):
+        p, token = self.enable()
+        h = {'Origin': f'http://127.0.0.1:{p}', 'Cookie': 'tr_direct=' + token, 'X-TailRemote-Viewer': 'a' * 32}
+        grant = json.loads(self.post('/api/access/request', headers=h, port=p)[2])
+        with Wire(p) as c:
+            headers = ''.join(f'{name}: {value}\r\n' for name, value in h.items())
+            c.send(f'POST /api/files/upload HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\n{headers}'
+                   'X-Filename: revoked.bin\r\nContent-Length: 8\r\n\r\npart')
+            self.wait(lambda: (self.files / 'revoked.bin').exists())
+            change = json.dumps({'id': grant['id'], 'role': 'view'}).encode()
+            self.assertEqual(self.post('/api/access', change)[0], 200)
+            c.send('last')
+            self.assertEqual(c.response()[0], 403)
+        self.assertFalse((self.files / 'revoked.bin').exists())
+
     def test_direct_wrong_empty_rotated_cookie(self):
         p,token=self.enable()
         for t in ['wrong','']: self.assertEqual(self.request('/api/status',headers={'Cookie':'tr_direct='+t},port=p)[0],401)

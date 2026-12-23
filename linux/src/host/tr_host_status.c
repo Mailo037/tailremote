@@ -85,6 +85,27 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
 
     tr_jb_kv_bool(&jb, "sameDevice", local && !host->cfg.allow_local_offer);
     tr_jb_kv_bool(&jb, "localSettings", local);
+    tr_jb_kv_bool(&jb, "viewerAccess", true);
+    if (local) {
+        tr_host_expire_access_locked(host, tr_host_now_ms());
+        tr_jb_kv_str(&jb, "accessMode", tr_role_name(host->access.mode));
+        tr_jb_kv_arr_begin(&jb, "viewers");
+        for (int i = 0; i < TR_ACCESS_CAPACITY; i++) {
+            const tr_viewer *v = &host->access.entries[i];
+            if (!v->id || v->role == TR_DENIED) continue;
+            tr_jb_obj_begin(&jb);
+            tr_jb_kv_uint(&jb, "id", v->id);
+            tr_jb_kv_str(&jb, "role", tr_role_name(v->role));
+            tr_jb_kv_str(&jb, "address", v->address);
+            tr_jb_kv_bool(&jb, "direct", v->direct);
+            tr_jb_obj_end(&jb);
+        }
+        tr_jb_arr_end(&jb);
+        tr_jb_kv_arr_begin(&jb, "blocked");
+        for (int i = 0; i < TR_BLOCKED_CAPACITY; i++)
+            if (*host->access.blocked[i].address) tr_jb_str(&jb, host->access.blocked[i].address);
+        tr_jb_arr_end(&jb);
+    }
 
     tr_jb_kv_arr_begin(&jb, "displays");
     for (int i = 0; i < disp_count; ++i) {
@@ -105,7 +126,7 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     tr_jb_kv_bool(&jb, "virtualDisplayDriverInstalled", cap_vdisp);
 
     tr_jb_kv_arr_begin(&jb, "sessions");
-    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+    for (int i = 0; local && i < TR_MAX_SESSIONS; ++i) {
         tr_session_t *s = host->sessions[i];
         if (!s) continue;
         tailrtc_stats_t rstats;

@@ -215,6 +215,11 @@ typedef enum {
     TR_HIT_TAB_TAILSCALE,
     TR_HIT_TAB_DIRECT,
     TR_HIT_CLOSE_BTN,
+    TR_HIT_ACCESS,
+    TR_HIT_ACCESS_MODE,
+    TR_HIT_ACCESS_VIEWER,
+    TR_HIT_ACCESS_PREV,
+    TR_HIT_ACCESS_NEXT,
     TR_HIT_COPY_BTN,
     TR_HIT_AI_FIX,
     TR_HIT_QR_BADGE,
@@ -255,6 +260,8 @@ typedef struct {
     tr_rect_t close_btn;
 
     double share_title_y;
+    tr_rect_t access_btn, access_modes[3], access_prev, access_next;
+    tr_rect_t access_actions[TR_VIEWERS_PER_PAGE][4]; /* control, view, remove, block */
     tr_rect_t share_card;
     /* Tailscale tab controls */
     tr_rect_t qr_badge;

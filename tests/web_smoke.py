@@ -720,11 +720,16 @@ def main() -> int:
                     pass
                 cdp.close()
             if proc is not None and proc.poll() is None:
-                proc.terminate()
+                # Give Browser.close time to release the profile on Windows.
                 try:
                     proc.wait(timeout=3.0)
                 except subprocess.TimeoutExpired:
-                    proc.kill()
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=3.0)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
             server.shutdown()
             server.server_close()
 

@@ -264,6 +264,19 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
 
     /* 2. Share Section */
     l->share_title_y = oy + 54.0;
+    l->access_btn = (tr_rect_t){ox + m + cw - 116, oy + 50, 116, 24};
+    double bw = (cw - 16) / 3;
+    for (int col = 0; col < 3; col++) {
+        double x = ox + m + col * (bw + 8);
+        l->access_modes[col] = (tr_rect_t){x, oy + 86, bw, 30};
+    }
+    double aw = (cw - 24) / 4;
+    for (int row = 0; row < TR_VIEWERS_PER_PAGE; row++)
+        for (int col = 0; col < 4; col++)
+            l->access_actions[row][col] = (tr_rect_t){ox + m + col * (aw + 8), oy + 184 + 78 * row, aw, 30};
+    l->access_prev = (tr_rect_t){ox + m, oy + content_h - 48, 96, 30};
+    l->access_next = (tr_rect_t){ox + m + cw - 96, oy + content_h - 48, 96, 30};
+
     double share_y = oy + 80.0;
     double pad = (double)TR_CARD_PAD;
     double qr_sz = (double)TR_QR_SIZE;
@@ -448,6 +461,27 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
     }
     if (!st->server_decorations && rect_contains(l->header, x, y)) {
         h.kind = TR_HIT_HEADER_DRAG;
+        return h;
+    }
+
+    if (st->host_running && st->access_mode != TR_INVALID && rect_contains(l->access_btn, x, y))
+        return (tr_hit_t){TR_HIT_ACCESS, -1};
+    if (st->access_open) {
+        int rows = st->viewer_count + st->blocked_count;
+        for (int col = 0; col < 4; col++) {
+            if (col < 3 && rect_contains(l->access_modes[col], x, y))
+                return (tr_hit_t){TR_HIT_ACCESS_MODE, col};
+            for (int row = 0; row < TR_VIEWERS_PER_PAGE; row++) {
+                int index = st->access_page * TR_VIEWERS_PER_PAGE + row;
+                if (index < rows && (index < st->viewer_count || col == 3) &&
+                    rect_contains(l->access_actions[row][col], x, y))
+                    return (tr_hit_t){TR_HIT_ACCESS_VIEWER, index * 4 + col};
+            }
+        }
+        if (st->access_page > 0 && rect_contains(l->access_prev, x, y))
+            h.kind = TR_HIT_ACCESS_PREV;
+        if ((st->access_page + 1) * TR_VIEWERS_PER_PAGE < rows && rect_contains(l->access_next, x, y))
+            h.kind = TR_HIT_ACCESS_NEXT;
         return h;
     }
 

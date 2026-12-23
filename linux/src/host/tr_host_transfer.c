@@ -276,13 +276,22 @@ typedef struct {
     int fd;
     tailhttp_conn_t *conn;
     uint64_t bytes;
-    bool ok;
+    bool ok, revoked;
+    tr_host_t *host;
+    uint64_t viewer_id;
 } upload_write_ctx_t;
 
 static bool upload_write_chunk(const uint8_t *data, size_t len, void *userdata) {
     upload_write_ctx_t *ctx = (upload_write_ctx_t *)userdata;
     if (ctx->fd < 0) return true;
     tailhttp_pacer_pace(ctx->conn, len, true);
+    if (ctx->viewer_id) {
+        pthread_mutex_lock(&ctx->host->mu);
+        tr_viewer *v = tr_viewer_by_id(&ctx->host->access, ctx->viewer_id);
+        ctx->revoked = !v || v->role != TR_CONTROL;
+        pthread_mutex_unlock(&ctx->host->mu);
+        if (ctx->revoked) return false;
+    }
     size_t off = 0;
     while (off < len) {
         ssize_t w = write(ctx->fd, data + off, len - off);
@@ -297,7 +306,7 @@ static bool upload_write_chunk(const uint8_t *data, size_t len, void *userdata) 
     return true;
 }
 
-void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req, uint64_t viewer_id) {
     const char *filename = tailhttp_header(req, "X-Filename");
     const char *rel_path = tailhttp_header(req, "X-Relative-Path");
     const char *transfer_id = tailhttp_header(req, "X-Transfer-Id");
@@ -324,10 +333,15 @@ void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
         return;
     }
 
-    upload_write_ctx_t wctx = { .fd = uh.fd, .conn = conn, .bytes = 0, .ok = true };
+    upload_write_ctx_t wctx = { .fd = uh.fd, .conn = conn, .ok = true,
+                                .host = host, .viewer_id = viewer_id };
     int stream_rc = tailhttp_stream_body(conn, upload_write_chunk, &wctx);
     if (stream_rc != 0 || !wctx.ok) {
         tr_transfer_abort_upload(host->transfer, &uh);
+        if (wctx.revoked) {
+            tailhttp_send_error(conn, 403, "Access revoked", "access-denied", false);
+            return;
+        }
         tailhttp_send_error(conn, 500, "File upload failed", NULL, false);
         return;
     }

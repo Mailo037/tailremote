@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, viewerHeaders } from './api.js';
 import { localizeError, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -63,6 +63,7 @@ function sendUploadXhr({ file, isDir = false, name = '', relPath, destination, d
     const onAbort = () => xhr.abort();
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     xhr.open('POST', '/api/files/upload');
+    for (const [key, value] of Object.entries(viewerHeaders())) xhr.setRequestHeader(key, value);
     const leafName = isDir ? (name || 'folder') : (file?.name || name || 'file');
     xhr.setRequestHeader('X-Filename', encodeURIComponent(leafName));
     if (isDir) xhr.setRequestHeader('X-Entry-Type', 'directory');
@@ -586,5 +587,11 @@ export function createTransferQueue(showTransferToast, commitDroppedFiles) {
     pumpScheduler();
   }
 
-  return enqueueDropJob;
+  function cancelUploads() {
+    for (const job of jobs.slice()) {
+      if (job.status === 'running' || job.status === 'queued') cancelJob(job);
+    }
+  }
+
+  return { enqueueDropJob, cancelUploads };
 }

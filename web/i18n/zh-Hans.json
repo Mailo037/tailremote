@@ -1,4 +1,7 @@
 {
+  "toolbar.viewOnly": "仅查看",
+  "conn.waitApproval": "正在等待主机批准 · #{id}",
+  "conn.accessDenied": "主机已拒绝或结束此会话。",
   "stage.aria": "远程桌面",
   "hud.connecting": "正在连接…",
   "hud.waiting": "等待中…",

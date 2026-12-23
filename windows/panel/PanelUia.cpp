@@ -6,8 +6,10 @@ namespace panel_ui {
 namespace {
 
 std::vector<int> visibleInteractiveIds() {
-    std::vector<int> ids{TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsPower, TsOpenConsole,
-                         TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn, DirResetBtn};
+    std::vector<int> ids{ViewerAccess};
+    for (int id = AccessBack; id < StatusLabel; ++id) ids.push_back(id);
+    ids.insert(ids.end(), {TabTailscale, TabDirect, WinMinBtn, WinCloseBtn, Copy, TsPower, TsOpenConsole,
+                           TsCopyAiBtn, DirPortPill, DirToggle, DirCopyAiBtn, DirAddrCombo, DirCopyBtn, DirResetBtn});
     for (int id = FirstPeer; id < int(controls.size()); ++id) ids.push_back(id);
     ids.insert(ids.end(), {FooterVersion, RemoteUnlock, Login});
     std::erase_if(ids, [](int id) { return id < 0 || id >= int(controls.size()) || !controls[id].visible; });
@@ -15,7 +17,7 @@ std::vector<int> visibleInteractiveIds() {
 }
 
 bool isToggleId(int id) {
-    return id == Login || id == RemoteUnlock || id == DirToggle;
+    return id == Login || id == RemoteUnlock || id == DirToggle || isAccessChoice(id);
 }
 
 int stablePeerRuntimeId(const std::wstring &dns) {
@@ -29,6 +31,11 @@ int stablePeerRuntimeId(const std::wstring &dns) {
 
 std::wstring automationIdFor(int id) {
     switch (id) {
+    case ViewerAccess:  return L"ViewerAccess";
+    case AccessBack:    return L"AccessBack";
+    case AccessModeControl: return L"AccessModeControl";
+    case AccessModeView:    return L"AccessModeView";
+    case AccessModeAsk:     return L"AccessModeAsk";
     case TabTailscale:  return L"TabTailscale";
     case TabDirect:     return L"TabDirect";
     case Copy:          return L"Copy";
@@ -55,6 +62,7 @@ std::wstring automationIdFor(int id) {
 }
 
 std::wstring nameFor(int id) {
+    if (isAccessPageControl(id)) return accessControlName(id);
     switch (id) {
     case TabTailscale: return L"Tailscale";
     case TabDirect:    return L"LAN / VPN";
@@ -95,7 +103,7 @@ bool clippedControlClientRect(HWND hwnd, int id, RECT &out) {
     RECT client{};
     GetClientRect(hwnd, &client);
     RECT clip{0, px(kHeaderH), client.right, px(height - kFooterH)};
-    if (id < FirstPeer && id != TabTailscale && id != TabDirect) {
+    if (id < FirstPeer && id != TabTailscale && id != TabDirect && !isAccessPageControl(id)) {
         RECT cardClip{0, px(kShareCardTop) - scrollY, client.right,
                       int(std::lround(pxf(float(kShareCardTop) + currentCardH))) - scrollY};
         if (!IntersectRect(&clip, &clip, &cardClip)) {
@@ -432,7 +440,8 @@ public:
         if (!pRetVal) return E_POINTER;
         int id = resolveId();
         if (id < 0) return UIA_E_ELEMENTNOTAVAILABLE;
-        bool on = (id == Login)        ? model.login
+        bool on = isAccessChoice(id)   ? accessChoiceSelected(id)
+                : (id == Login)        ? model.login
                 : (id == RemoteUnlock) ? model.remoteUnlock
                                        : model.directEnabled;
         *pRetVal = on ? ToggleState_On : ToggleState_Off;

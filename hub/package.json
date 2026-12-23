@@ -1,0 +1,11 @@
+{
+  "name": "tailremote-hub",
+  "version": "2.6.0",
+  "private": true,
+  "description": "Cross-platform Tauri Hub UI for TailRemote (Windows, macOS, Linux)",
+  "scripts": {
+    "dev": "cargo run --manifest-path src-tauri/Cargo.toml",
+    "build": "cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "check": "cargo check --manifest-path src-tauri/Cargo.toml"
+  }
+}

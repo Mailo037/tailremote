@@ -66,6 +66,9 @@ public:
     SessionDiag diagnostics() const;
     bool expired() const;
     void displayChanged();
+    void setViewOnly(bool value);
+    void disconnect();
+    void sendClipboard(const std::vector<uint8_t>& data);
     void sendMessage(const std::string& text);
     void sendBinary(const uint8_t* data, size_t len);
     void sendBinary(const std::vector<uint8_t>& data);
@@ -87,6 +90,8 @@ private:
     Rtc& rtc_;
     Display display_;
     Input input_;
+    std::mutex accessMutex_;
+    bool viewOnly_ = false;
     tailrtc_t* transport_ = nullptr;
     tailrtc_video_codec_t negotiatedCodec_ = TAILRTC_CODEC_H264;
     CaptureFitPolicy fitPolicy_{};

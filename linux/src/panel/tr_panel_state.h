@@ -10,6 +10,8 @@
 #define TAILREMOTE_VERSION "2.0.0"
 #endif
 
+enum { TR_VIEWERS_PER_PAGE = 3 };
+
 typedef enum {
     TR_TAB_TAILSCALE = 0,
     TR_TAB_DIRECT = 1,
@@ -54,6 +56,13 @@ typedef struct {
     bool host_running;
     uint16_t host_port;
     int active_sessions;
+    tr_access_role access_mode;
+    bool access_open;
+    int access_page;
+    int viewer_count;
+    tr_viewer viewers[TR_ACCESS_CAPACITY];
+    int blocked_count;
+    char blocked[TR_BLOCKED_CAPACITY][64];
     int display_count;
     bool launch_at_login;
     bool server_decorations;

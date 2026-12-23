@@ -565,6 +565,9 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
         if (p->state.update_sheet_open) {
             p->state.update_sheet_open = false;
             tr_panel_relayout(p);
+        } else if (p->state.access_open) {
+            p->state.access_open = false;
+            tr_panel_relayout(p);
         } else {
             p->running = false;
         }

@@ -279,6 +279,15 @@ void tr_panel_poll_refresh_result(tr_wl_panel_t *p) {
     if (snap) {
         if (p->refresh_start_gen == p->refresh_gen) {
             bool keep_autostart = p->state.launch_at_login;
+            // The row under a held pointer may have changed since mouse-down.
+            if (p->pressed.kind == TR_HIT_ACCESS_VIEWER) {
+                int index = p->pressed.peer_index / 4, blocked = index - snap->viewer_count;
+                bool same = snap->viewer_count == p->state.viewer_count &&
+                    (blocked < 0 ? p->state.viewers[index].id == snap->viewers[index].id
+                                 : blocked < snap->blocked_count && !strcmp(p->state.blocked[blocked], snap->blocked[blocked]));
+                if (!same)
+                    p->pressed = (tr_hit_t){TR_HIT_NONE, -1};
+            }
             tr_panel_merge_live_state(&p->state, snap);
             if (p->autostart_thread_active) p->state.launch_at_login = keep_autostart;
             tr_panel_relayout(p);

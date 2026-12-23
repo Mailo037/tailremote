@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tr_host.h"
+#include "../../../shared/viewer_access.h"
 #include "tr_capture_fit.h"
 #include "tr_vdisp_state.h"
 #include "tr_update.h"
@@ -28,9 +29,8 @@ typedef struct {
     bool active;
     uint64_t id;
     char owner[64];
-    char client_id[65];
+    bool direct;
     bool invalidated;
-    bool replaced;
 } pending_offer_t;
 
 typedef struct {
@@ -43,7 +43,8 @@ typedef struct tr_session {
     bool in_use;
     char id[40];
     char owner[64];
-    char client_id[65];
+    uint64_t viewer_id;
+    bool view_only; /* media_mu */
     char display_id[64];
     char host_ip[64];
     char host_ips[8][64];
@@ -124,6 +125,7 @@ struct tr_host {
     pthread_mutex_t vdisp_mu;
     pthread_mutex_t sleep_inhibit_mu;
     bool stopping;
+    tr_access access;
     uint64_t direct_auth_gen;
     int pending_offers;
     uint64_t next_pending_offer_id;
@@ -154,6 +156,15 @@ bool tr_host_detach_session_locked(tr_host_t *host, tr_session_t *s);
 void tr_host_wake_reaper(tr_host_t *host);
 bool tr_host_update_idle_state_locked(tr_host_t *host);
 void tr_host_reap_stale_sessions(tr_host_t *host);
+
+/* Called under host->mu, including during offer publication. */
+static inline void tr_host_expire_access_locked(tr_host_t *host, uint64_t now) {
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i)
+        if (host->sessions[i]) tr_access_live(&host->access, host->sessions[i]->viewer_id, now);
+    tr_access_expire(&host->access, now);
+}
+
+void tr_host_handle_access(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 
 /* tr_host_http.c */
 void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req,
@@ -202,4 +213,4 @@ void tr_host_handle_displays(tr_host_t *host, tailhttp_conn_t *conn, const tailh
 /* tr_host_transfer.c */
 void tr_host_handle_drop_target(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
-void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
+void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req, uint64_t viewer_id);

@@ -1,3 +1,4 @@
+import { viewerHeaders } from './api.js';
 import { t } from './i18n.js';
 import { installClipboard } from './transfer-clipboard.js';
 import { createTransferQueue } from './transfer-queue.js';
@@ -267,7 +268,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     showClipboardSurface,
     restoreStageFocus: restoreToastFocus,
   });
-  const enqueueDropJob = createTransferQueue(showTransferToast, (files, autoPaste) =>
+  const { enqueueDropJob, cancelUploads } = createTransferQueue(showTransferToast, (files, autoPaste) =>
     clipboard.commitDroppedFiles(files, autoPaste, stageInteractionSeq));
 
   // Non-blocking compact bottom drop dock + dynamic cursor-following target badge
@@ -371,6 +372,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     });
     if (displayId) params.set('display', displayId);
     const res = await fetch('/api/drop-target?' + params.toString(), {
+      headers: viewerHeaders(),
       cache: 'no-store',
       signal,
     });
@@ -632,6 +634,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
         };
       }
     }
+    if (!getCurrent() || clipboard.activeSessionKey() !== dropSessionKey) return;
     enqueueDropJob(items, topLevelNames, destination, jobOpts);
     if (destination === 'clipboard') {
       stage.focus({ preventScroll: true });
@@ -643,6 +646,10 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
       showTransferToast(text, typeof opts === 'number' ? { autoHideMs: opts } : (opts || {})),
     hideToast: hideTransferToast,
     resetSession: clipboard.resetSession,
+    revokeAccess() {
+      cancelUploads();
+      clipboard.resetSession();
+    },
     hasActionToast: () => !$('transferToast').hidden && (!$('transferToastAction').hidden || surfaceOpen),
     syncClipboardBeforePaste: clipboard.syncClipboardBeforePaste,
     noteRemoteClipboardAction: clipboard.noteRemoteClipboardAction,

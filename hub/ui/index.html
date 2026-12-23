@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TailRemote</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Custom frameless titlebar -->
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="titlebar-left" data-tauri-drag-region>
+        <div class="brand-tile" aria-hidden="true" id="brandIcon"></div>
+        <span class="brand-name" data-tauri-drag-region>TailRemote</span>
+        <span class="status-badge" id="statusBadge" data-state="starting">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="statusText">Startet…</span>
+        </span>
+      </div>
+      <div class="titlebar-spacer" data-tauri-drag-region></div>
+      <div class="titlebar-right">
+        <button class="access-btn" id="accessNavBtn" type="button">
+          <span class="access-dot" id="accessPendingDot" hidden></span>
+          <span class="icon-slot" id="accessNavIcon"></span>
+          <span id="accessNavLabel">Zugriff</span>
+          <span class="access-count" id="accessCountBadge" hidden>0</span>
+        </button>
+        <button class="nav-icon-btn" id="settingsNavBtn" type="button" aria-label="Einstellungen">
+          <span class="icon-slot" id="settingsNavIcon"></span>
+          <span class="nav-dot" id="settingsUpdateDot" hidden></span>
+        </button>
+        <button class="win-btn" id="winMinBtn" type="button" aria-label="Minimize"></button>
+        <button class="win-btn win-btn-close" id="winCloseBtn" type="button" aria-label="Close"></button>
+      </div>
+    </header>
+
+    <!-- Scrollable page stack -->
+    <main class="content" id="contentScroll">
+      <!-- ONBOARDING PAGE (matches Variant C design tokens) -->
+      <section class="page" id="onboardingPage" hidden>
+        <div class="onboard-top">
+          <div class="onboard-steps" id="onboardSteps" aria-label="Setup steps">
+            <span class="step-bar" data-step="0"></span>
+            <span class="step-bar" data-step="1"></span>
+            <span class="step-bar" data-step="2"></span>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="onboardSkipBtn" type="button">Überspringen</button>
+        </div>
+
+        <!-- Step 1: Welcome & Host Check -->
+        <div class="onboard-step" id="onboardStep0">
+          <div class="onboard-hero">
+            <div class="onboard-hero-tile" id="onboardBrandIcon"></div>
+            <h1 class="onboard-title" id="onboardTitle0">Willkommen bei TailRemote</h1>
+            <p class="onboard-sub" id="onboardSub0">Schneller, privater Remote-Desktop direkt über Tailscale oder LAN.</p>
+          </div>
+          <div class="card list-card">
+            <div class="rows" id="onboardCheckList"></div>
+          </div>
+        </div>
+
+        <!-- Step 2: Network (Tailscale + LAN / VPN) -->
+        <div class="onboard-step" id="onboardStep1" hidden>
+          <div class="onboard-head">
+            <h1 class="onboard-title" id="onboardTitle1">Verbindung einrichten</h1>
+            <p class="onboard-sub" id="onboardSub1">Nutze Tailscale für weltweiten Zugriff oder aktiviere Direktes Netzwerk für dein WLAN/VPN.</p>
+          </div>
+          <div class="onboard-cards">
+            <div class="card share-card">
+              <div class="share-head">
+                <div class="icon-tile" id="obTsIcon"></div>
+                <div class="share-meta">
+                  <div class="share-title-row">
+                    <span class="share-title">Tailscale</span>
+                    <span class="state-chip" id="obTsChip" hidden></span>
+                  </div>
+                  <div class="share-sub" id="obTsSub">Verbindung wird geprüft…</div>
+                </div>
+                <button class="btn btn-accent" id="obTsActionBtn" type="button" hidden></button>
+              </div>
+            </div>
+            <div class="card share-card">
+              <div class="share-head">
+                <div class="icon-tile" id="obDirIcon"></div>
+                <div class="share-meta">
+                  <div class="share-title-row">
+                    <span class="share-title" id="obDirTitle">Direktes Netzwerk</span>
+                    <span class="state-chip" id="obDirPortChip">:7444</span>
+                  </div>
+                  <div class="share-sub" id="obDirSub">Auch WLAN, EasyTier, NetBird oder WireGuard erlauben</div>
+                </div>
+                <button class="switch" id="obDirToggle" type="button" role="switch" aria-checked="false">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Access & Startup -->
+        <div class="onboard-step" id="onboardStep2" hidden>
+          <div class="onboard-head">
+            <h1 class="onboard-title" id="onboardTitle2">Zugriffsrechte festlegen</h1>
+            <p class="onboard-sub" id="onboardSub2">Bestimme, was neue Geräte beim Verbinden auf diesem PC dürfen.</p>
+          </div>
+
+          <div class="notice-card" id="obAccessUnsupported" hidden>
+            <div class="notice-title" id="obAccessUnsupportedTitle"></div>
+            <div class="notice-text" id="obAccessUnsupportedText"></div>
+          </div>
+
+          <div class="field-label" id="obAccessLabel">Neue Verbindungen</div>
+          <div class="seg-track seg-access" id="obAccessSeg" role="radiogroup">
+            <div class="seg-thumb" id="obAccessThumb"></div>
+            <button class="seg-btn" data-mode="control" type="button" role="radio" aria-checked="true" id="obModeControl">Vollzugriff</button>
+            <button class="seg-btn" data-mode="view" type="button" role="radio" aria-checked="false" id="obModeView">Nur zuschauen</button>
+            <button class="seg-btn" data-mode="ask" type="button" role="radio" aria-checked="false" id="obModeAsk">Erst fragen</button>
+          </div>
+          <div class="onboard-mode-desc" id="obModeDesc"></div>
+
+          <div class="card onboard-opt-card">
+            <label class="check-item onboard-check" id="obLoginWrap">
+              <input type="checkbox" id="obLoginCheck" />
+              <span class="check-box" aria-hidden="true"></span>
+              <span class="onboard-check-text">
+                <span class="onboard-check-title" id="obLoginTitle">Mit System starten</span>
+                <span class="onboard-check-sub" id="obLoginSub">Host automatisch im Hintergrund starten</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="onboard-footer">
+          <button class="btn btn-neutral" id="onboardBackBtn" type="button" hidden>Zurück</button>
+          <div class="onboard-footer-spacer"></div>
+          <button class="btn btn-accent" id="onboardNextBtn" type="button">Weiter</button>
+        </div>
+      </section>
+
+      <!-- MAIN HUB PAGE -->
+      <section class="page" id="mainPage">
+        <div class="section-row">
+          <h2 class="section-title" id="shareSectionTitle">Diesen PC teilen</h2>
+          <div class="seg-track seg-share" id="shareSeg" role="tablist">
+            <div class="seg-thumb" id="shareSegThumb"></div>
+            <button class="seg-btn" id="tabTailscale" type="button" role="tab" aria-selected="true">
+              <span class="seg-dot" id="dotTailscale"></span>
+              <span>Tailscale</span>
+            </button>
+            <button class="seg-btn" id="tabDirect" type="button" role="tab" aria-selected="false">
+              <span class="seg-dot" id="dotDirect"></span>
+              <span>LAN / VPN</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tailscale Share Card -->
+        <div class="card share-card" id="tailscaleCard">
+          <div class="share-grid">
+            <div class="share-main">
+              <div class="share-head">
+                <div class="icon-tile" id="tsDeviceTile"></div>
+                <div class="share-meta">
+                  <div class="share-title-row">
+                    <span class="share-title" id="tsHostName">Dieser PC</span>
+                    <span class="state-chip" id="tsStateChip" hidden></span>
+                  </div>
+                  <div class="share-sub" id="tsHint">Warten auf Host…</div>
+                </div>
+              </div>
+              <div class="share-actions" id="tsActions">
+                <button class="btn btn-neutral" id="tsCopyBtn" type="button" hidden></button>
+                <button class="btn btn-accent" id="tsPowerBtn" type="button" hidden></button>
+                <button class="btn btn-neutral" id="tsConsoleBtn" type="button" hidden></button>
+                <button class="btn btn-neutral" id="tsAiBtn" type="button" hidden></button>
+              </div>
+            </div>
+            <button class="qr-box" id="tsQrBox" type="button" hidden aria-label="QR Code"></button>
+          </div>
+        </div>
+
+        <!-- Direct Network (LAN / VPN) Share Card -->
+        <div class="card share-card" id="directCard" hidden>
+          <div class="share-grid">
+            <div class="share-main">
+              <div class="share-head">
+                <div class="icon-tile" id="dirIconTile"></div>
+                <div class="share-meta">
+                  <div class="share-title-row">
+                    <span class="share-title" id="dirTitle">Direktes Netzwerk</span>
+                    <button class="port-chip" id="dirPortBtn" type="button">:7444</button>
+                  </div>
+                  <div class="share-sub" id="dirSubtitle">Auch WLAN, EasyTier, NetBird oder WireGuard erlauben</div>
+                </div>
+                <button class="switch" id="dirToggle" type="button" role="switch" aria-checked="false">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+
+              <div class="share-actions" id="dirErrorActions" hidden>
+                <button class="btn btn-neutral" id="dirAiBtn" type="button"></button>
+              </div>
+
+              <div class="dir-expanded" id="dirExpanded" hidden>
+                <div class="dir-select-wrap">
+                  <button class="custom-select-btn" id="dirAddrBtn" type="button">
+                    <span class="custom-select-label" id="dirAddrLabel"></span>
+                    <span class="icon-slot" id="dirAddrChevron"></span>
+                  </button>
+                  <div class="empty-inline" id="dirNoInterface" hidden></div>
+                </div>
+                <div class="share-actions">
+                  <button class="btn btn-neutral" id="dirCopyBtn" type="button"></button>
+                  <button class="btn btn-icon" id="dirResetBtn" type="button"></button>
+                </div>
+              </div>
+            </div>
+            <button class="qr-box qr-box-direct" id="dirQrBox" type="button" hidden aria-label="QR Code"></button>
+          </div>
+        </div>
+
+        <!-- My Devices -->
+        <div class="section-row section-devices">
+          <h2 class="section-title" id="devicesTitle">Meine Geräte</h2>
+          <button class="ghost-icon-btn" id="refreshPeersBtn" type="button" aria-label="Refresh"></button>
+        </div>
+        <div class="card list-card" id="devicesCard">
+          <div class="empty-row" id="devicesEmpty">Suche nach Geräten…</div>
+          <div class="rows" id="devicesList"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS PAGE -->
+      <section class="page" id="settingsPage" hidden>
+        <div class="access-header">
+          <button class="back-btn" id="settingsBackBtn" type="button" aria-label="Back"></button>
+          <h1 class="access-title" id="settingsPageTitle">Einstellungen</h1>
+        </div>
+
+        <div class="field-label" id="settingsGeneralLabel">Allgemein</div>
+        <div class="card list-card">
+          <div class="rows">
+            <!-- Language row -->
+            <div class="setting-row">
+              <div class="icon-tile" id="setLangIcon"></div>
+              <div class="device-info">
+                <div class="device-name" id="setLangTitle">Sprache</div>
+                <div class="device-sub" id="setLangSub">Anzeigesprache dieser Oberfläche</div>
+              </div>
+              <div class="role-switch" id="setLangSeg" role="radiogroup">
+                <button class="role-opt" data-lang="de" type="button" role="radio">Deutsch</button>
+                <button class="role-opt" data-lang="en" type="button" role="radio">English</button>
+              </div>
+            </div>
+
+            <!-- Launch at login row -->
+            <div class="setting-row">
+              <div class="icon-tile" id="setLoginIcon"></div>
+              <div class="device-info">
+                <div class="device-name" id="setLoginTitle">Mit System starten</div>
+                <div class="device-sub" id="setLoginSub">TailRemote-Host automatisch im Hintergrund starten</div>
+              </div>
+              <button class="switch" id="setLoginToggle" type="button" role="switch" aria-checked="false">
+                <span class="switch-knob"></span>
+              </button>
+            </div>
+
+            <!-- Remote unlock row -->
+            <div class="setting-row">
+              <div class="icon-tile" id="setUnlockIcon"></div>
+              <div class="device-info">
+                <div class="device-name" id="setUnlockTitle">Fernentsperrung</div>
+                <div class="device-sub" id="setUnlockSub">Systemdienst aktiv</div>
+              </div>
+              <span class="onboard-badge" id="setUnlockBadge">Aktiv</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Updates section -->
+        <div class="field-label field-label-gap" id="updatesSectionTitle">Updates</div>
+        <div class="card share-card" id="updatesCard">
+          <div class="update-card-head">
+            <div class="icon-tile" id="updateCardIcon"></div>
+            <div class="share-meta">
+              <div class="share-title-row">
+                <span class="share-title" id="updateCardVersion">TailRemote v2.6.0</span>
+                <span class="state-chip" id="updateCardChip">Aktuell</span>
+              </div>
+              <div class="share-sub" id="updateCardSub">Auf dem neuesten Stand</div>
+            </div>
+          </div>
+          <div class="update-progress" id="updateCardProgressTrack" hidden>
+            <div class="update-progress-bar" id="updateCardProgressBar"></div>
+          </div>
+          <div class="share-actions update-card-actions">
+            <button class="btn btn-neutral" id="updateCardCheckBtn" type="button"></button>
+            <button class="btn btn-accent" id="updateCardInstallBtn" type="button" hidden></button>
+          </div>
+        </div>
+
+        <!-- Setup / Onboarding section -->
+        <div class="field-label field-label-gap" id="settingsSetupLabel">Einrichtung</div>
+        <div class="card list-card">
+          <div class="rows">
+            <div class="setting-row">
+              <div class="icon-tile" id="setOnboardIcon"></div>
+              <div class="device-info">
+                <div class="device-name" id="setOnboardTitle">Einrichtungsassistent</div>
+                <div class="device-sub" id="setOnboardSub">Verbindungs- und Zugriffs-Onboarding erneut durchgehen</div>
+              </div>
+              <button class="btn btn-neutral" id="setOnboardBtn" type="button">Öffnen</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEWER ACCESS PAGE -->
+      <section class="page" id="accessPage" hidden>
+        <div class="access-header">
+          <button class="back-btn" id="accessBackBtn" type="button" aria-label="Back"></button>
+          <h1 class="access-title" id="accessPageTitle">Zugriff</h1>
+        </div>
+
+        <!-- Shown only when the running host binary is older and does not expose /api/access yet -->
+        <div class="notice-card" id="accessUnsupportedBanner" hidden>
+          <div class="notice-title" id="accessUnsupportedTitle"></div>
+          <div class="notice-text" id="accessUnsupportedText"></div>
+        </div>
+
+        <div class="field-label" id="accessNewLabel">Neue Verbindungen</div>
+        <div class="seg-track seg-access" id="accessModeSeg" role="radiogroup">
+          <div class="seg-thumb" id="accessModeThumb"></div>
+          <button class="seg-btn" data-mode="control" type="button" role="radio" aria-checked="false" id="modeControlBtn">Vollzugriff</button>
+          <button class="seg-btn" data-mode="view" type="button" role="radio" aria-checked="false" id="modeViewBtn">Nur zuschauen</button>
+          <button class="seg-btn" data-mode="ask" type="button" role="radio" aria-checked="false" id="modeAskBtn">Erst fragen</button>
+        </div>
+
+        <div class="field-label field-label-gap" id="accessConnectedLabel">Verbunden</div>
+        <div class="card list-card" id="viewersCard">
+          <div class="empty-row" id="viewersEmpty">Niemand ist verbunden</div>
+          <div class="rows" id="viewersList"></div>
+        </div>
+
+        <div id="blockedSection" hidden>
+          <div class="field-label field-label-gap" id="accessBlockedLabel">Gesperrt</div>
+          <div class="card list-card">
+            <div class="rows" id="blockedList"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Custom Context Menu / Dropdown Popup -->
+  <div class="popup-menu" id="popupMenu" hidden role="menu"></div>
+
+  <!-- Modal Backdrop -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <!-- Port Modal -->
+    <div class="modal" id="portModal" hidden role="dialog" aria-modal="true">
+      <h3 class="modal-title" id="portModalTitle">Port für direktes Netzwerk</h3>
+      <p class="modal-sub" id="portModalSub">1024–65535 (außer 7443 und 17581)</p>
+      <input class="input" id="portInput" type="number" min="1024" max="65535" inputmode="numeric" />
+      <div class="modal-error" id="portError" hidden></div>
+      <div class="modal-actions">
+        <button class="btn btn-neutral" id="portCancelBtn" type="button">Abbrechen</button>
+        <button class="btn btn-accent" id="portApplyBtn" type="button">Übernehmen</button>
+      </div>
+    </div>
+
+    <!-- Edit Device Modal -->
+    <div class="modal" id="editDeviceModal" hidden role="dialog" aria-modal="true">
+      <h3 class="modal-title" id="editDeviceTitle">Gerät bearbeiten</h3>
+      <input class="input" id="editDeviceName" type="text" maxlength="48" />
+      <div class="icon-picker" id="iconPicker"></div>
+      <input type="file" id="customIconFile" accept="image/*" hidden />
+      <div class="modal-actions modal-actions-split">
+        <button class="btn btn-ghost" id="editDeviceResetBtn" type="button">Zurücksetzen</button>
+        <div class="modal-actions-right">
+          <button class="btn btn-neutral" id="editDeviceCancelBtn" type="button">Abbrechen</button>
+          <button class="btn btn-accent" id="editDeviceSaveBtn" type="button">Speichern</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- QR Zoom Modal -->
+    <div class="modal modal-qr" id="qrModal" hidden role="dialog" aria-modal="true">
+      <h3 class="modal-title" id="qrModalTitle">QR-Code</h3>
+      <div class="qr-zoom-wrap" id="qrModalSvg"></div>
+      <div class="qr-zoom-url" id="qrModalUrl"></div>
+      <div class="modal-actions">
+        <button class="btn btn-neutral" id="qrModalCopyBtn" type="button">Link kopieren</button>
+        <button class="btn btn-accent" id="qrModalCloseBtn" type="button">Schließen</button>
+      </div>
+    </div>
+
+    <!-- Update Modal -->
+    <div class="modal" id="updateModal" hidden role="dialog" aria-modal="true">
+      <h3 class="modal-title" id="updateModalTitle">Updates</h3>
+      <p class="modal-sub" id="updateModalBody"></p>
+      <div class="update-progress" id="updateProgressTrack" hidden>
+        <div class="update-progress-bar" id="updateProgressBar"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-neutral" id="updateCloseBtn" type="button">Schließen</button>
+        <button class="btn btn-accent" id="updateInstallBtn" type="button" hidden>Jetzt aktualisieren</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

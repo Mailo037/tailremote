@@ -51,8 +51,8 @@ HWND gWnd = nullptr, gHot = nullptr;
 HWND gCloseBtn = nullptr, gRemoteBtn = nullptr, gDesktopBtn = nullptr, gChangeBtn = nullptr,
      gPrivacyBtn = nullptr, gActionBtn = nullptr;
 int gDpi = 96, gTextScale = 100;
-bool gDark = false, gHighContrast = false;
-COLORREF cBg, cCard, cLine, cInk, cMuted, cAccent, cAccentText, cGood, cWarn;
+bool gDark = true, gHighContrast = false;
+COLORREF cBg, cCard, cSurface2, cSurface3, cLine, cInk, cMuted, cAccent, cAccentText, cDanger, cDangerTint;
 ComPtr<ID2D1Factory> gD2D;
 ComPtr<ID2D1DCRenderTarget> gRT;
 ComPtr<ID2D1Bitmap> gBrandBmp;
@@ -124,20 +124,19 @@ void initColors() {
     HIGHCONTRASTW hc{sizeof hc};
     SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0);
     gHighContrast = (hc.dwFlags & HCF_HIGHCONTRASTON) != 0;
-    DWORD light = 1, sz = sizeof(light);
-    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &sz);
-    gDark = !light && !gHighContrast;
-    auto pick = [&](int role, COLORREF a, COLORREF b) { return gHighContrast ? GetSysColor(role) : light ? a : b; };
-    cBg = pick(COLOR_WINDOW, RGB(250, 250, 252), RGB(28, 28, 30));
-    cCard = pick(COLOR_WINDOW, RGB(255, 255, 255), RGB(38, 38, 41));
-    cInk = pick(COLOR_WINDOWTEXT, RGB(24, 27, 33), RGB(242, 242, 245));
-    cMuted = pick(COLOR_WINDOWTEXT, RGB(112, 118, 129), RGB(154, 154, 162));
-    cLine = pick(COLOR_WINDOWTEXT, RGB(232, 234, 238), RGB(56, 56, 60));
-    cAccent = pick(COLOR_HIGHLIGHT, RGB(52, 124, 243), RGB(66, 138, 255));
-    cAccentText = RGB(255, 255, 255);
-    cGood = pick(COLOR_WINDOWTEXT, RGB(52, 199, 89), RGB(68, 214, 106));
-    cWarn = pick(COLOR_WINDOWTEXT, RGB(214, 118, 24), RGB(245, 166, 62));
+    gDark = !gHighContrast;
+    auto pick = [&](int role, COLORREF token) { return gHighContrast ? GetSysColor(role) : token; };
+    cBg = pick(COLOR_WINDOW, RGB(14, 14, 15));          // --bg #0e0e0f
+    cCard = pick(COLOR_WINDOW, RGB(26, 26, 28));        // --s1 #1a1a1c
+    cSurface2 = pick(COLOR_BTNFACE, RGB(39, 39, 42));   // --s2 #27272a
+    cSurface3 = pick(COLOR_BTNFACE, RGB(52, 52, 56));   // --s3 #343438
+    cLine = pick(COLOR_WINDOWTEXT, RGB(52, 52, 56));    // --s3 #343438
+    cInk = pick(COLOR_WINDOWTEXT, RGB(241, 241, 242));  // --t1 #f1f1f2
+    cMuted = pick(COLOR_GRAYTEXT, RGB(150, 150, 154));  // --t3 ~60% ink
+    cAccent = pick(COLOR_HIGHLIGHT, RGB(143, 180, 232));// --accent #8fb4e8
+    cAccentText = pick(COLOR_HIGHLIGHTTEXT, RGB(16, 17, 19)); // --accent-ink #101113
+    cDanger = pick(COLOR_WINDOWTEXT, RGB(229, 104, 106));     // --danger #e5686a
+    cDangerTint = pick(COLOR_BTNFACE, RGB(52, 29, 31));       // --danger-tint over --bg
 }
 
 void initFonts() {
@@ -174,18 +173,6 @@ void fillRoundRect(float x, float y, float w, float h, float r, COLORREF fill, C
         D2D1_ROUNDED_RECT er{D2D1::RectF(x + 0.5f, y + 0.5f, x + w - 0.5f, y + h - 0.5f), r, r};
         auto ebr = makeBrush(edge, edgeAlpha);
         gRT->DrawRoundedRectangle(er, ebr.Get(), stroke);
-    }
-}
-
-void fillGradientButton(float x, float y, float w, float h, float r, COLORREF topCol, COLORREF botCol) {
-    D2D1_GRADIENT_STOP stops[2] = {{0.0f, d2dColor(topCol)}, {1.0f, d2dColor(botCol)}};
-    ComPtr<ID2D1GradientStopCollection> coll;
-    if (SUCCEEDED(gRT->CreateGradientStopCollection(stops, 2, &coll))) {
-        ComPtr<ID2D1LinearGradientBrush> grad;
-        auto props = D2D1::LinearGradientBrushProperties(D2D1::Point2F(x, y), D2D1::Point2F(x, y + h));
-        if (SUCCEEDED(gRT->CreateLinearGradientBrush(props, coll.Get(), &grad))) {
-            gRT->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), r, r), grad.Get());
-        }
     }
 }
 
@@ -271,11 +258,11 @@ void drawBrandIcon(float x, float y, float w, float h) {
         gRT->DrawBitmap(gBrandBmp.Get(), D2D1::RectF(x, y, x + w, y + h), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         return;
     }
-    fillGradientButton(x, y, w, h, pxf(10.0f), RGB(60, 132, 246), RGB(44, 114, 238));
+    fillRoundRect(x, y, w, h, pxf(10.0f), cSurface2, cLine, 0.0f, 0.0f);
     float cx = x + w * 0.5f, cy = y + h * 0.5f;
-    auto br = makeBrush(cAccentText);
+    auto br = makeBrush(cInk);
     auto st = roundStroke();
-    float sw = std::max(1.6f, pxf(1.9f));
+    float sw = std::max(1.5f, pxf(1.75f));
     gRT->DrawRoundedRectangle(
         D2D1::RoundedRect(D2D1::RectF(cx - pxf(9.0f), cy - pxf(7.2f), cx + pxf(9.0f), cy + pxf(4.5f)),
                           pxf(2.0f), pxf(2.0f)),
@@ -286,10 +273,9 @@ void drawBrandIcon(float x, float y, float w, float h) {
 }
 
 void drawCheckbox(float x, float y, float size, bool checked, bool hot) {
-    float r = pxf(4.5f);
+    float r = pxf(5.0f);
     if (checked) {
-        fillGradientButton(x, y, size, size, r, hot ? RGB(66, 138, 252) : RGB(58, 130, 246),
-                           hot ? RGB(48, 120, 242) : RGB(45, 117, 240));
+        fillRoundRect(x, y, size, size, r, cAccent, cLine, 0.0f, 0.0f);
         auto br = makeBrush(cAccentText);
         auto st = roundStroke();
         float sw = std::max(1.5f, pxf(1.7f));
@@ -298,8 +284,8 @@ void drawCheckbox(float x, float y, float size, bool checked, bool hot) {
         gRT->DrawLine(D2D1::Point2F(x + size * 0.43f, y + size * 0.72f),
                       D2D1::Point2F(x + size * 0.77f, y + size * 0.30f), br.Get(), sw, st.Get());
     } else {
-        COLORREF edge = hot ? cAccent : (gDark ? RGB(78, 78, 84) : RGB(206, 210, 218));
-        fillRoundRect(x, y, size, size, r, cCard, edge, 1.0f, 1.2f);
+        fillRoundRect(x, y, size, size, r, hot ? cSurface3 : cSurface2, cLine,
+                      gHighContrast ? 1.0f : 0.0f, gHighContrast ? 1.0f : 0.0f);
     }
 }
 
@@ -336,9 +322,9 @@ void layoutControls() {
     ShowWindow(gDesktopBtn, showOpts ? SW_SHOWNA : SW_HIDE);
     ShowWindow(gChangeBtn, showOpts ? SW_SHOWNA : SW_HIDE);
     if (showOpts) {
-        MoveWindow(gRemoteBtn, px(48), px(118), cw - px(96), px(28), TRUE);
-        MoveWindow(gDesktopBtn, px(48), px(154), cw - px(96), px(28), TRUE);
-        MoveWindow(gChangeBtn, cw - px(48) - px(68), px(206), px(68), px(22), TRUE);
+        MoveWindow(gRemoteBtn, px(48), px(114), cw - px(96), px(28), TRUE);
+        MoveWindow(gDesktopBtn, px(48), px(150), cw - px(96), px(28), TRUE);
+        MoveWindow(gChangeBtn, cw - px(52) - px(68), px(202), px(68), px(22), TRUE);
     }
     ShowWindow(gPrivacyBtn, gMode == Mode::Install ? SW_SHOWNA : SW_HIDE);
     MoveWindow(gPrivacyBtn, px(28), ch - px(58), px(128), px(28), TRUE);
@@ -450,29 +436,30 @@ void paintWindow() {
         gRT->SetTransform(D2D1::Matrix3x2F::Identity());
         gRT->Clear(d2dColor(cBg));
 
-        auto borderBr = makeBrush(cLine, gHighContrast ? 1.0f : gDark ? 0.85f : 1.0f);
-        gRT->DrawRectangle(D2D1::RectF(0.5f, 0.5f, float(cw) - 0.5f, float(ch) - 0.5f), borderBr.Get(), 1.0f);
+        if (gHighContrast) {
+            auto borderBr = makeBrush(cLine, 1.0f);
+            gRT->DrawRectangle(D2D1::RectF(0.5f, 0.5f, float(cw) - 0.5f, float(ch) - 0.5f), borderBr.Get(), 1.0f);
+        }
 
-        // Header: 44x44 brand icon + Title + version + subtitle
-        drawBrandIcon(pxf(28.0f), pxf(28.0f), pxf(44.0f), pxf(44.0f));
+        // Header: 40x40 brand icon + Title + version + subtitle (matching DESIGN.md tokens)
+        drawBrandIcon(pxf(28.0f), pxf(28.0f), pxf(40.0f), pxf(40.0f));
         std::wstring heading = gMode == Mode::Install ? L"TailRemote" : T(i18n::Key::InstUninstallTitle);
-        drawText(heading, gFmtTitle.Get(), pxf(86.0f), pxf(27.0f), float(cw) - pxf(144.0f), pxf(24.0f), cInk);
+        drawText(heading, gFmtTitle.Get(), pxf(82.0f), pxf(26.0f), float(cw) - pxf(140.0f), pxf(24.0f), cInk);
         std::wstring sub = gMode == Mode::Install
             ? (T(i18n::Key::InstSubtitle) + L"  ·  v" + gVersion)
             : T(i18n::Key::InstUninstallBody);
-        drawText(sub, gFmtSub.Get(), pxf(86.0f), pxf(53.0f), float(cw) - pxf(116.0f), pxf(20.0f), cMuted);
+        drawText(sub, gFmtSub.Get(), pxf(82.0f), pxf(51.0f), float(cw) - pxf(112.0f), pxf(20.0f), cMuted);
 
-        // Middle card
-        float cardY = pxf(100.0f), cardH = pxf(144.0f);
-        fillRoundRect(pxf(28.0f), cardY, float(cw) - pxf(56.0f), cardH, pxf(14.0f), cCard, cLine,
-                      gDark ? 0.75f : 1.0f);
+        // Middle card: flat --s1 surface with --radius: 16px, no outline or divider lines
+        float cardY = pxf(96.0f), cardH = pxf(148.0f);
+        fillRoundRect(pxf(28.0f), cardY, float(cw) - pxf(56.0f), cardH, pxf(16.0f), cCard, cLine,
+                      gHighContrast ? 1.0f : 0.0f, gHighContrast ? 1.0f : 0.0f);
 
         if (gState == State::Ready) {
             if (gMode == Mode::Install) {
-                auto divBr = makeBrush(cLine, gDark ? 0.55f : 0.8f);
-                gRT->DrawLine(D2D1::Point2F(pxf(48.0f), pxf(195.0f)),
-                              D2D1::Point2F(float(cw) - pxf(48.0f), pxf(195.0f)), divBr.Get(), 1.0f);
-                drawText(gInstallDir, gFmtMono.Get(), pxf(48.0f), pxf(207.0f), float(cw) - pxf(174.0f), pxf(20.0f),
+                fillRoundRect(pxf(44.0f), pxf(196.0f), float(cw) - pxf(88.0f), pxf(34.0f), pxf(10.0f),
+                              cBg, cLine, gHighContrast ? 1.0f : 0.0f, gHighContrast ? 1.0f : 0.0f);
+                drawText(gInstallDir, gFmtMono.Get(), pxf(56.0f), pxf(203.0f), float(cw) - pxf(184.0f), pxf(20.0f),
                          cMuted);
             } else {
                 drawText(gInstallDir, gFmtMono.Get(), pxf(48.0f), pxf(160.0f), float(cw) - pxf(96.0f), pxf(22.0f),
@@ -480,18 +467,17 @@ void paintWindow() {
             }
         } else if (gState == State::Working) {
             std::wstring msg = gMode == Mode::Install ? T(i18n::Key::InstInstalling) : T(i18n::Key::InstUninstalling);
-            drawText(msg, gFmtSemi.Get(), pxf(48.0f), pxf(148.0f), float(cw) - pxf(96.0f), pxf(24.0f), cInk,
+            drawText(msg, gFmtSemi.Get(), pxf(48.0f), pxf(144.0f), float(cw) - pxf(96.0f), pxf(24.0f), cInk,
                      DWRITE_TEXT_ALIGNMENT_CENTER);
-            // Clean animated-feel progress track
-            float barW = float(cw) - pxf(144.0f), barH = pxf(5.0f);
-            fillRoundRect(pxf(72.0f), pxf(184.0f), barW, barH, barH * 0.5f, cLine, cLine, 0.0f, 0.0f);
-            fillRoundRect(pxf(72.0f), pxf(184.0f), barW * 0.65f, barH, barH * 0.5f, cAccent, cAccent, 0.0f, 0.0f);
+            float barW = float(cw) - pxf(144.0f), barH = pxf(6.0f);
+            fillRoundRect(pxf(72.0f), pxf(182.0f), barW, barH, pxf(3.0f), cBg, cLine, 0.0f, 0.0f);
+            fillRoundRect(pxf(72.0f), pxf(182.0f), barW * 0.65f, barH, pxf(3.0f), cAccent, cAccent, 0.0f, 0.0f);
         } else if (gState == State::Done) {
             std::wstring msg = gMode == Mode::Install ? T(i18n::Key::InstDoneTitle) : T(i18n::Key::InstUninstallDone);
-            drawText(msg, gFmtSemi.Get(), pxf(48.0f), pxf(158.0f), float(cw) - pxf(96.0f), pxf(26.0f), cGood,
+            drawText(msg, gFmtSemi.Get(), pxf(48.0f), pxf(158.0f), float(cw) - pxf(96.0f), pxf(26.0f), cAccent,
                      DWRITE_TEXT_ALIGNMENT_CENTER);
         } else if (gState == State::Error) {
-            drawText(gErrorMsg, gFmtRegular.Get(), pxf(48.0f), pxf(116.0f), float(cw) - pxf(96.0f), pxf(112.0f), cWarn,
+            drawText(gErrorMsg, gFmtRegular.Get(), pxf(48.0f), pxf(116.0f), float(cw) - pxf(96.0f), pxf(112.0f), cDanger,
                      DWRITE_TEXT_ALIGNMENT_CENTER, true);
         }
 
@@ -531,13 +517,13 @@ void drawButtonItem(const DRAWITEMSTRUCT &d) {
         gRT->Clear(d2dColor(cBg));
         if (hot || pressed) {
             fillRoundRect(pxf(1.0f), pxf(1.0f), float(bw) - pxf(2.0f), float(bh) - pxf(2.0f), pxf(6.0f),
-                          pressed ? RGB(196, 43, 40) : RGB(224, 62, 58), cLine, 0.0f, 0.0f);
+                          cDangerTint, cLine, 0.0f, 0.0f);
         }
-        auto br = makeBrush((hot || pressed) ? cAccentText : cMuted);
+        auto br = makeBrush((hot || pressed) ? cDanger : cMuted);
         auto st = roundStroke();
         float cx = float(bw) * 0.5f, cy = float(bh) * 0.5f, rad = pxf(4.2f);
-        gRT->DrawLine(D2D1::Point2F(cx - rad, cy - rad), D2D1::Point2F(cx + rad, cy + rad), br.Get(), pxf(1.3f), st.Get());
-        gRT->DrawLine(D2D1::Point2F(cx + rad, cy - rad), D2D1::Point2F(cx - rad, cy + rad), br.Get(), pxf(1.3f), st.Get());
+        gRT->DrawLine(D2D1::Point2F(cx - rad, cy - rad), D2D1::Point2F(cx + rad, cy + rad), br.Get(), pxf(1.4f), st.Get());
+        gRT->DrawLine(D2D1::Point2F(cx + rad, cy - rad), D2D1::Point2F(cx - rad, cy + rad), br.Get(), pxf(1.4f), st.Get());
     } else if (d.CtlID == IdRemoteUnlock || d.CtlID == IdDesktopShortcut) {
         gRT->Clear(d2dColor(cCard));
         bool checked = (d.CtlID == IdRemoteUnlock) ? gOptRemoteUnlock : gOptDesktopShortcut;
@@ -545,7 +531,7 @@ void drawButtonItem(const DRAWITEMSTRUCT &d) {
         drawCheckbox(pxf(1.0f), (float(bh) - cb) * 0.5f, cb, checked, hot);
         drawText(txt, gFmtRegular.Get(), cb + pxf(10.0f), 0.0f, float(bw) - cb - pxf(12.0f), float(bh), cInk);
     } else if (d.CtlID == IdChangeDir) {
-        gRT->Clear(d2dColor(cCard));
+        gRT->Clear(d2dColor(cBg));
         drawText(txt, gFmtSmall.Get(), 0.0f, 0.0f, float(bw), float(bh), hot ? cAccent : cMuted,
                  DWRITE_TEXT_ALIGNMENT_TRAILING);
     } else if (d.CtlID == IdPrivacy) {
@@ -553,15 +539,18 @@ void drawButtonItem(const DRAWITEMSTRUCT &d) {
         drawText(txt, gFmtSmall.Get(), 0.0f, 0.0f, float(bw), float(bh), hot ? cInk : cMuted);
     } else if (d.CtlID == IdAction) {
         gRT->Clear(d2dColor(cBg));
-        if (enabled) {
-            COLORREF topC = pressed ? RGB(40, 106, 224) : hot ? RGB(66, 138, 252) : RGB(58, 130, 246);
-            COLORREF botC = pressed ? RGB(32, 96, 212) : hot ? RGB(48, 120, 242) : RGB(45, 117, 240);
-            fillGradientButton(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), topC, botC);
+        const bool destructive = (gMode == Mode::Uninstall && gState == State::Ready);
+        if (!enabled) {
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), cSurface2, cLine, 0.0f, 0.0f);
+            drawText(txt, gFmtSemi.Get(), 0.0f, 0.0f, float(bw), float(bh), cMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else if (destructive) {
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), (hot || pressed) ? cDangerTint : cSurface2,
+                          cLine, 0.0f, 0.0f);
+            drawText(txt, gFmtSemi.Get(), 0.0f, 0.0f, float(bw), float(bh), cDanger, DWRITE_TEXT_ALIGNMENT_CENTER);
         } else {
-            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(9.0f), cCard, cLine, 1.0f, 1.0f);
+            fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), cAccent, cLine, 0.0f, 0.0f);
+            drawText(txt, gFmtSemi.Get(), 0.0f, 0.0f, float(bw), float(bh), cAccentText, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
-        drawText(txt, gFmtSemi.Get(), 0.0f, 0.0f, float(bw), float(bh), enabled ? cAccentText : cMuted,
-                 DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 
     if (gRT->EndDraw() == D2DERR_RECREATE_TARGET) discardResources();
@@ -582,6 +571,8 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         DwmSetWindowAttribute(w, 20, &dark, sizeof dark);
         DWORD corner = 2;
         DwmSetWindowAttribute(w, 33, &corner, sizeof corner);
+        COLORREF border = gHighContrast ? cLine : 0xFFFFFFFE; // DWMWA_COLOR_NONE
+        DwmSetWindowAttribute(w, 34, &border, sizeof border);
 
         gCloseBtn = makeBtn(IdClose, L"");
         gRemoteBtn = makeBtn(IdRemoteUnlock, T(i18n::Key::InstRemoteUnlockOpt));

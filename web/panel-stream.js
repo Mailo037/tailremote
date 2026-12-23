@@ -57,6 +57,7 @@ function selectField(parent, label, choices, selected, onChange) {
 }
 
 export function renderStreamPanel({
+  canControl,
   panel,
   content,
   touchViewer,
@@ -109,7 +110,7 @@ export function renderStreamPanel({
       refreshHud();
     },
   );
-  if (getHost()?.platform === 'windows') {
+  if (canControl && getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';
     cadBtn.onclick = () => {
@@ -136,7 +137,7 @@ export function renderStreamPanel({
     segmentedField(details, t('panel.hdr'), [['off', t('panel.off')], ['on', t('panel.on')]],
       prefs.hdr ? 'on' : 'off', (v) => preference('hdr', v === 'on'));
   }
-  if (canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
+  if (canControl && canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
     segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
       getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));
   }
@@ -179,7 +180,7 @@ export function renderStreamPanel({
   content.append(details);
 
   const wakeablePeers = getHost()?.wakeablePeers;
-  if (Array.isArray(wakeablePeers) && wakeablePeers.length > 0) {
+  if (canControl && Array.isArray(wakeablePeers) && wakeablePeers.length > 0) {
     const wolSection = el('div', null, 'wolSection');
     wolSection.append(el('div', t('wol.section'), 'wolTitle'));
     const wolList = el('div', null, 'wolList');

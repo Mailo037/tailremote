@@ -474,6 +474,8 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     if (!host) return NULL;
 
     host->cfg = *cfg;
+    host->access.mode = tr_settings_load_access();
+    tr_settings_load_blocked(&host->access);
     if (host->cfg.https_port == 0) host->cfg.https_port = TR_TS_DEFAULT_HTTPS_PORT;
     if (host->cfg.port == 0) host->cfg.port = 7442;
 
@@ -533,14 +535,12 @@ int tr_host_start(tr_host_t *host) {
     host->stopping = false;
     pthread_mutex_unlock(&host->mu);
 
-    if (!host->cfg.direct_mode) {
-        if (!tr_host_generate_random_hex(host->local_key, TR_LOCAL_KEY_BYTES) ||
-            !tr_settings_write_local_key(host->local_key)) {
-            host->local_key[0] = '\0';
-            return -1;
-        }
-        host->local_key_written = true;
+    if (!tr_host_generate_random_hex(host->local_key, TR_LOCAL_KEY_BYTES) ||
+        !tr_settings_write_local_key(host->local_key)) {
+        host->local_key[0] = '\0';
+        return -1;
     }
+    host->local_key_written = true;
 
     if (host->cfg.headless) {
         tr_display_t d[4];

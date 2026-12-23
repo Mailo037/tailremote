@@ -250,6 +250,9 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(test_viewer_access ../tests/test_viewer_access.c)
+  add_test(NAME test_viewer_access COMMAND test_viewer_access)
+
   add_executable(test_input_xkb
     tests/test_input_xkb.c
     src/input/tr_input_xkb.c
@@ -286,6 +289,7 @@ if(BUILD_TESTING)
   add_executable(test_update_check
     tests/test_update_check.c
     src/host/tr_update.c
+    src/tr_settings.c
     src/tr_json.c
     src/tr_proc.c
     src/util/tr_proc_spawn.c

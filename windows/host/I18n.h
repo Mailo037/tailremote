@@ -11,6 +11,22 @@ struct LanguageOption {
 };
 
 enum class Key {
+    AccessTitle,
+    AccessNew,
+    AccessControl,
+    AccessView,
+    AccessAsk,
+    AccessPending,
+    AccessDeny,
+    AccessKick,
+    AccessError,
+    AccessBack,
+    AccessViewers,
+    AccessEmpty,
+    AccessBlock,
+    AccessBlocked,
+    AccessUnblock,
+
     // Tray & general
     AppTitle,
     TrayOpen,

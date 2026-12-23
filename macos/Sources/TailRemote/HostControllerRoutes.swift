@@ -1,10 +1,11 @@
 import AppKit
+import CTailRTC
 import ApplicationServices
 
 extension HostController {
     private static let supportedFrameRates = [30, 60, 90, 120]
 
-    private static func normalizeClientIP(_ raw: String?) -> String? {
+    static func normalizeClientIP(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let normalized = DirectNetwork.normalizeMappedIPv4(raw).lowercased()
         return normalized.isEmpty ? nil : normalized
@@ -13,7 +14,8 @@ extension HostController {
     func authorizeSessionAccess(_ req: HostRequest, sessionID: String) throws {
         if req.local { return }
         let callerIP = Self.normalizeClientIP(req.clientIP)
-        if media.sessionAccess(sessionID: sessionID, callerIP: callerIP, direct: req.direct) == .forbidden {
+        guard let v = viewer(for: req),
+              media.sessionAccess(sessionID: sessionID, callerIP: callerIP, direct: req.direct, viewerID: v.id) != .forbidden else {
             throw PlatformError("Session access denied.", status: 403)
         }
     }
@@ -59,7 +61,7 @@ extension HostController {
         let localLANs = WakeOnLAN.activeLANInterfaces()
         var status: [String: Any] = [
             "name": deviceName,
-            "platform": "macos",
+            "platform": "macos", "viewerAccess": true,
             "url": access?.url.absoluteString as Any,
             "sameDevice": isSameDeviceRequest(req),
             "networkError": networkError as Any, "displayError": displayError as Any,
@@ -149,12 +151,10 @@ extension HostController {
         let maxCaptureSize: (width: Int, height: Int)?
         let trace: Bool
         let switchDirection: Bool
-        let clientID: String?
     }
 
     @inline(never)
     private func parseOffer(_ req: HostRequest) throws -> ParsedOffer {
-        PlatformPower.wakeDisplay()
         let o = try JSONObject.decode(req.body)
         guard let sdp = o["sdp"] as? String,
               let displayID = o["displayID"] as? String,
@@ -184,14 +184,11 @@ extension HostController {
             }
         let trace = try JSONObject.optBool(o, "trace") == true
         let switchDirection = (try JSONObject.optBool(o, "switchDirection") == true) && !req.direct
-        let rawClientID = try JSONObject.optString(o, "clientId")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let clientID: String? = rawClientID.flatMap { $0.isEmpty ? nil : String($0.prefix(64)) }
         return ParsedOffer(
             sdp: sdp, display: display, fps: fps, audio: audio,
             maxBitrateMbps: maxBitrateMbps, showCursor: showCursor,
             codec: codec, preferredCodec: preferredCodec, hevcLevel: hevcLevel,
-            maxCaptureSize: maxCaptureSize, trace: trace, switchDirection: switchDirection,
-            clientID: clientID
+            maxCaptureSize: maxCaptureSize, trace: trace, switchDirection: switchDirection
         )
     }
 
@@ -206,7 +203,9 @@ extension HostController {
             throw PlatformError("This is your own Mac. Choose another desktop from the TailRemote menu.", status: 409)
         }
         do {
+            guard permitsViewer(req) else { throw PlatformError("Viewer access required", status: 403) }
             let parsed = try parseOffer(req)
+            PlatformPower.wakeDisplay()
             let hostIPs: [String]
             let viewer: TSAccess.Node?
             if req.direct {
@@ -227,6 +226,10 @@ extension HostController {
                 hostIPs = link.hostIPs
                 viewer = link.viewer
             }
+            guard let v = self.viewer(for: req), tr_admitted(v.role) else {
+                throw PlatformError("Viewer access required", status: 403)
+            }
+            guard media.sessionCount < 8 else { throw PlatformError("Host session limit reached", status: 429) }
             let result = try await media.answer(
                 sdp: parsed.sdp, displayID: parsed.display, fps: parsed.fps,
                 maxBitrateMbps: parsed.maxBitrateMbps, showCursor: parsed.showCursor,
@@ -234,9 +237,10 @@ extension HostController {
                 maxCaptureSize: parsed.maxCaptureSize, audio: parsed.audio,
                 hostIPs: hostIPs, viewer: viewer, direct: req.direct,
                 ownerClientIP: Self.normalizeClientIP(req.clientIP),
-                switchDirection: parsed.switchDirection, clientID: parsed.clientID, trace: parsed.trace
+                switchDirection: parsed.switchDirection && v.role == TR_CONTROL,
+                viewerID: v.id, viewOnly: v.role == TR_VIEW, trace: parsed.trace
             )
-            return ["sessionID": result.sessionID, "sdp": result.sdp]
+            return ["sessionID": result.sessionID, "sdp": result.sdp, "viewOnly": self.viewer(for: req)?.role == TR_VIEW]
         } catch {
             media.lastSessionError = error.localizedDescription
             throw error

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import CTailRTC
 @testable import TailRemote
 
 final class WakeOnLANTests: XCTestCase {
@@ -216,8 +217,10 @@ final class WakeOnLANTests: XCTestCase {
             direct: false,
             directToken: nil,
             clientIP: "100.64.0.2",
-            hostHeader: "host.ts.net:7443"
+            hostHeader: "host.ts.net:7443", viewerKey: String(repeating: "a", count: 32)
         )
+        host.viewerAccess.mode = TR_CONTROL
+        _ = host.viewer(for: publicIPReq, create: true)
         let publicIPResp = await host.handle(publicIPReq)
         XCTAssertEqual(publicIPResp.status, 400)
     }

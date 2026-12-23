@@ -139,6 +139,7 @@ enum HTTPFileIO {
 }
 
 struct HTTPFileBody: Sendable {
+    var transferAllowed: (@Sendable () async -> Bool)?
     let handle: FileHandle
     let count: Int
     init(url: URL) throws {
@@ -577,7 +578,9 @@ final class TailHTTPConnection: @unchecked Sendable {
                 let chunk = try await HTTPFileIO.run { try file.handle.read(upToCount: count) }
                 guard let data = chunk, !data.isEmpty else { throw FramingError(status: 500) }
                 try await pacer.pace(bytes: data.count)
-                try await send(data); remaining -= data.count
+                if let allowed = file.transferAllowed, !(await allowed()) { throw FramingError(status: 403) }
+                try await send(data)
+                remaining -= data.count
             }
         } else if !response.body.isEmpty { try await send(response.body) }
     }

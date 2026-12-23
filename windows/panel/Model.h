@@ -28,7 +28,17 @@ struct Peer {
 struct DirectAddress {
     std::wstring label, url, shareUrl, qrUrl;
 };
+struct Viewer {
+    uint64_t id;
+    std::wstring address;
+    std::string role;
+    bool direct;
+    bool operator==(const Viewer &) const = default;
+};
 struct Snapshot {
+    std::string accessMode;
+    std::vector<Viewer> viewers;
+    std::vector<std::wstring> blocked;
     std::wstring name, networkError, url;
     int displays = 0, connections = 0;
     bool reachable = false, login = false, remoteUnlock = false, writeFailed = false;
@@ -140,6 +150,12 @@ inline Snapshot fetch(std::optional<bool> setting) {
     s.networkError = wide(status.str("networkError"));
     s.displays = int(status["displays"].size());
     s.connections = status.i32("connections", 0);
+    s.accessMode = status.str("accessMode");
+    status["viewers"].forEachArray([&](tv::JsonVal row) {
+        s.viewers.push_back({static_cast<uint64_t>(row.i64("id", 0)), wide(row.str("address")),
+                             row.str("role"), row.boolean("direct")});
+    });
+    status["blocked"].forEachArray([&](tv::JsonVal row) { s.blocked.push_back(wide(row.str())); });
     status["sessions"].forEachArray([&](tv::JsonVal sess) {
         if (!sess.isObject()) return;
         auto pid = sess.str("peerId");

@@ -3,6 +3,20 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.6.0 (2026-12-23)
+
+> Second minor release of this fork, adding viewer access management across hosts, a cross-platform Tauri Hub desktop UI with onboarding and dedicated settings, and Android Tailscale status plus remote host updates.
+
+### Highlights
+- **Viewer access management**: Choose a default for new connections (Full control, View only, or Ask first), approve or deny pending viewers, switch permissions live, and disconnect or block/unblock devices across Windows, macOS, and Linux hosts.
+- **Unified Tauri desktop Hub UI**: Cross-platform desktop UI (`hub/`) sharing one HTML/CSS/JS codebase across Windows, macOS, and Linux, featuring Tailscale and LAN/VPN sharing with QR codes, device management with custom names and icons, a full Viewer Access page, a 3-step onboarding walkthrough, and a dedicated Settings page (language, launch at login, remote unlock status, updates, and setup guide).
+- **Android Tailscale status and remote host updates**: See whether Tailscale is connected, off, or not installed directly on the Android launcher (with one-tap open/install), view each PC's live TailRemote version, check for updates, and trigger 1-tap remote host updates with progress tracking straight from your phone.
+- **Updated Windows installer UI**: Aligned `windows/installer/Installer.cpp` with the flat dark Variant C design tokens, removing gradients, outlines, and divider lines.
+
+### Fixes
+- **Clean focus styling**: Removed distracting browser and native focus outlines across the Tauri Hub, web viewer, Android launcher, and Windows panel.
+- **Remote update checks**: Allowed authenticated Tailnet viewers with full control permission to call `POST /api/update/check` alongside `POST /api/update/install` on Windows and macOS hosts.
+
 ## v2.5.0 (2026-12-23)
 
 > First minor release of this fork, based on TailRemote v2.4.0. The new host window is available on Windows; the Linux and macOS windows follow in a later release.

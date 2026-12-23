@@ -145,6 +145,83 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                  (close_hot || close_prs) ? pal->fg : pal->fg_muted);
     }
 
+    if (st->host_running && st->access_mode != TR_INVALID) {
+        char label[32];
+        int waiting = 0;
+        for (int i = 0; i < st->viewer_count; i++)
+            if (st->viewers[i].role == TR_ASK) waiting++;
+        if (st->access_open) snprintf(label, sizeof(label), "Done");
+        else if (waiting) snprintf(label, sizeof(label), "Access (%d new)", waiting);
+        else snprintf(label, sizeof(label), "Viewer access");
+        tr_palette_t btn = *pal;
+        if (waiting && !st->access_open) btn.btn_secondary_fg = pal->warning;
+        tr_panel_draw_secondary_btn(g, cr, l->access_btn, label, false, hovered.kind == TR_HIT_ACCESS,
+                                    pressed.kind == TR_HIT_ACCESS, &f_pbtn, &btn);
+    }
+    if (st->access_open) {
+        const char *labels[] = {"Full control", "View only", "Ask each time"};
+        int rows = st->viewer_count + st->blocked_count;
+        double x = l->share_card.x, w = l->share_card.w;
+        tr_panel_draw_text_box(g, cr, "New connections", x, l->share_title_y, w - 120, 20, &f_section, pal->fg_secondary);
+        tr_panel_draw_text_box(g, cr, rows > st->viewer_count ? "Viewers, requests and blocked devices" : "Viewers and requests", x, l->content_y + 132, w, 20, &f_section, pal->fg_secondary);
+        if (!rows)
+            tr_panel_draw_text_box(g, cr, "No viewers or pending requests", x, l->content_y + 164, w, 24, &f_hint, pal->fg_muted);
+        for (int row = -1; row < TR_VIEWERS_PER_PAGE; row++) {
+            bool mode = row < 0;
+            int idx = st->access_page * TR_VIEWERS_PER_PAGE + row;
+            if (!mode && idx >= rows) break;
+            if (!mode && idx >= st->viewer_count) {
+                const tr_rect_t *cols = l->access_actions[row];
+                int action = idx * 4 + 3;
+                tr_panel_draw_text_box(g, cr, st->blocked[idx - st->viewer_count], x, cols[0].y - 26, w, 22, &f_mono, pal->fg);
+                tr_panel_draw_text_box(g, cr, "Blocked", x, cols[0].y, cols[0].w, 30, &f_hint, pal->fg_muted);
+                tr_panel_draw_secondary_btn(g, cr, cols[3], "Unblock", false,
+                    hovered.kind == TR_HIT_ACCESS_VIEWER && hovered.peer_index == action,
+                    pressed.kind == TR_HIT_ACCESS_VIEWER && pressed.peer_index == action, &f_pbtn, pal);
+                continue;
+            }
+            const tr_viewer *v = mode ? NULL : &st->viewers[idx];
+            tr_access_role role = mode ? st->access_mode : v->role;
+            if (v) {
+                char title[128];
+                snprintf(title, sizeof(title), "#%u   %s   %s", (unsigned)(v->id % 10000), v->address,
+                         v->direct ? "LAN / VPN" : "Tailscale");
+                double y = l->access_actions[row][0].y - 26;
+                tr_panel_draw_text_box(g, cr, title, x, y, w - 76, 22, &f_mono, pal->fg);
+                if (role == TR_ASK)
+                    tr_panel_draw_text_box(g, cr, "Waiting", x + w - 76, y, 76, 22, &f_pbtn, pal->warning);
+            }
+            tr_hit_kind_t kind = mode ? TR_HIT_ACCESS_MODE : TR_HIT_ACCESS_VIEWER;
+            for (int col = 0; col < (mode ? 3 : 4); col++) {
+                int action = mode ? col : idx * 4 + col;
+                tr_rect_t rect = mode ? l->access_modes[col] : l->access_actions[row][col];
+                const char *label = col < 3 ? labels[col] : "Block";
+                tr_palette_t btn = *pal;
+                if (!mode && col >= 2) {
+                    if (col == 2) label = role == TR_ASK ? "Deny" : "Disconnect";
+                    btn.btn_secondary_fg = pal->destructive;
+                } else if ((int)role == col) {
+                    btn.btn_secondary = pal->accent_bg;
+                    btn.btn_secondary_border = btn.btn_secondary_fg = pal->accent_icon;
+                }
+                tr_panel_draw_secondary_btn(g, cr, rect, label, false,
+                    hovered.kind == kind && hovered.peer_index == action,
+                    pressed.kind == kind && pressed.peer_index == action, &f_pbtn, &btn);
+            }
+        }
+        if (rows > TR_VIEWERS_PER_PAGE) {
+            char page[32];
+            int pages = (rows + TR_VIEWERS_PER_PAGE - 1) / TR_VIEWERS_PER_PAGE;
+            snprintf(page, sizeof(page), "%d / %d", st->access_page + 1, pages);
+            tr_panel_draw_text_box(g, cr, page, x, l->access_prev.y, w, 30, &f_pbtn, pal->fg_secondary);
+            tr_panel_draw_secondary_btn(g, cr, l->access_prev, "Previous", st->access_page == 0,
+                hovered.kind == TR_HIT_ACCESS_PREV, pressed.kind == TR_HIT_ACCESS_PREV, &f_pbtn, pal);
+            tr_panel_draw_secondary_btn(g, cr, l->access_next, "Next", st->access_page + 1 == pages,
+                hovered.kind == TR_HIT_ACCESS_NEXT, pressed.kind == TR_HIT_ACCESS_NEXT, &f_pbtn, pal);
+        }
+        goto overlays;
+    }
+
     /* 3. Share section header */
     tr_panel_draw_text_box(g, cr, "Share This Device", l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->share_title_y,
                            220.0, 20.0, &f_section, pal->fg_secondary);
@@ -520,6 +597,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         }
     }
 
+overlays:
     /* 8. Subtle toast overlay if active */
     if (st->toast_text[0] && now_ms < st->toast_until_ms) {
         double tw = 0.0, th = 0.0;

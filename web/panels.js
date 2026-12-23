@@ -32,6 +32,7 @@ function rowIconSvg(d) {
 }
 
 export function installPanels({
+  canControl,
   panel,
   toolbar,
   zoom,
@@ -136,7 +137,7 @@ export function installPanels({
   }
 
   updateButton.onclick = () => {
-    if (update && openPanel(t('update.panelTitle'), updateButton)) renderUpdate();
+    if (canControl() && update && openPanel(t('update.panelTitle'), updateButton)) renderUpdate();
   };
 
   function closePanel() {
@@ -235,7 +236,7 @@ export function installPanels({
         };
 
         const actions = el('div', null, 'displayRowActions');
-        if (d.isVirtual) {
+        if (d.isVirtual && canControl()) {
           const remove = el('button', null, 'rowIconBtn danger');
           remove.type = 'button';
           remove.title = t('panel.removeVirtual');
@@ -311,7 +312,7 @@ export function installPanels({
         nodes.push(row);
       }
 
-      if (hostData.virtualDisplays !== false && !(hostData.displays || []).some((d) => d.isVirtual)) {
+      if (canControl() && hostData.virtualDisplays !== false && !(hostData.displays || []).some((d) => d.isVirtual)) {
         const add = el('button', t('panel.addVirtualRow'), 'addVirtualRow');
         add.type = 'button';
         add.title = t('panel.addVirtualTitle');
@@ -353,7 +354,7 @@ export function installPanels({
     renderDisplayList(hostSnapshot);
 
     const showModes =
-      hostSnapshot.displayModes !== false &&
+      canControl() && hostSnapshot.displayModes !== false &&
       (hostSnapshot.platform !== 'linux' || Boolean(getDisplay()?.isVirtual));
     let modeHost = null;
     const geometryChanged = (a, b) =>
@@ -526,6 +527,7 @@ export function installPanels({
   $('qualityButton').onclick = () => {
     if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
     const streamPanel = renderStreamPanel({
+      canControl: canControl(),
       panel,
       content,
       touchViewer,

@@ -61,6 +61,10 @@ void tr_host_handle_wake(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t 
     (void)h; (void)r; (void)d; (void)l;
     tailhttp_send_json(c, 200, "{}", 2, NULL);
 }
+void tr_host_handle_access(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r) {
+    (void)h; (void)r;
+    tailhttp_send_json(c, 200, "{}", 2, NULL);
+}
 void tr_host_handle_offer(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d, uint64_t g) {
     (void)h; (void)r; (void)d; (void)g;
     tailhttp_send_error(c, 400, "stub", NULL, false);
@@ -85,8 +89,8 @@ void tr_host_handle_clipboard(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_r
     (void)h; (void)r;
     tailhttp_send_error(c, 404, "stub", NULL, false);
 }
-void tr_host_handle_upload(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r) {
-    (void)h; (void)r;
+void tr_host_handle_upload(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, uint64_t viewer_id) {
+    (void)h; (void)r; (void)viewer_id;
     tailhttp_send_error(c, 404, "stub", NULL, false);
 }
 

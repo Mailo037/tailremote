@@ -42,6 +42,17 @@ extension AppLanguage {
     ]
 
     private static let rawKeys = """
+    access.title
+    access.new
+    access.control
+    access.view
+    access.ask
+    access.pending
+    access.deny
+    access.kick
+    access.block
+    access.blocked
+    access.unblock
     menu.local
     menu.connected
     menu.looking
@@ -116,6 +127,17 @@ extension AppLanguage {
 
     private static let rawTables: [(String, String)] = [
         ("en", """
+        Access
+        New connections
+        Full control
+        View only
+        Ask first
+        Pending
+        Deny
+        Disconnect
+        Block
+        Blocked
+        Unblock
         TailRemote · Local
         TailRemote · {count} connected
         Looking for desktops…
@@ -188,6 +210,17 @@ extension AppLanguage {
         {n}d ago
         """),
         ("zh-Hans", """
+        访问权限
+        新连接
+        完全控制
+        仅查看
+        需批准
+        待批准
+        拒绝
+        断开连接
+        屏蔽
+        已屏蔽
+        取消屏蔽
         TailRemote · 仅本地
         TailRemote · {count} 个连接
         正在查找设备…
@@ -260,6 +293,17 @@ extension AppLanguage {
         {n} 天前
         """),
         ("zh-Hant", """
+        存取權限
+        新連線
+        完全控制
+        僅檢視
+        需核准
+        待核准
+        拒絕
+        中斷連線
+        封鎖
+        已封鎖
+        解除封鎖
         TailRemote · 僅本機
         TailRemote · {count} 個已連線
         正在搜尋裝置…
@@ -332,6 +376,17 @@ extension AppLanguage {
         {n} 天前
         """),
         ("ja", """
+        アクセス
+        新しい接続
+        フル操作
+        表示のみ
+        承認制
+        承認待ち
+        拒否
+        切断
+        ブロック
+        ブロック済み
+        ブロック解除
         TailRemote · ローカル
         TailRemote · {count} 件接続中
         デバイスを検索中…
@@ -404,6 +459,17 @@ extension AppLanguage {
         {n}日前
         """),
         ("ko", """
+        접근 권한
+        새 연결
+        전체 제어
+        보기 전용
+        승인 필요
+        승인 대기
+        거부
+        연결 끊기
+        차단
+        차단됨
+        차단 해제
         TailRemote · 로컬
         TailRemote · {count}개 연결됨
         기기 검색 중…
@@ -476,6 +542,17 @@ extension AppLanguage {
         {n}일 전
         """),
         ("de", """
+        Zugriff
+        Neue Verbindungen
+        Vollzugriff
+        Nur zuschauen
+        Erst fragen
+        Wartet
+        Ablehnen
+        Trennen
+        Sperren
+        Gesperrt
+        Entsperren
         TailRemote · Lokal
         TailRemote · {count} verbunden
         Suche nach Desktops…
@@ -548,6 +625,17 @@ extension AppLanguage {
         vor {n} T.
         """),
         ("fr", """
+        Accès
+        Nouvelles connexions
+        Contrôle total
+        Lecture seule
+        Sur demande
+        En attente
+        Refuser
+        Déconnecter
+        Bloquer
+        Bloqués
+        Débloquer
         TailRemote · Local
         TailRemote · {count} connecté(s)
         Recherche d’appareils…
@@ -620,6 +708,17 @@ extension AppLanguage {
         il y a {n} j
         """),
         ("es", """
+        Acceso
+        Conexiones nuevas
+        Control total
+        Solo ver
+        Preguntar
+        Pendiente
+        Rechazar
+        Desconectar
+        Bloquear
+        Bloqueados
+        Desbloquear
         TailRemote · Local
         TailRemote · {count} conectado(s)
         Buscando equipos…
@@ -692,6 +791,17 @@ extension AppLanguage {
         hace {n} d
         """),
         ("pt", """
+        Acesso
+        Novas conexões
+        Controle total
+        Só visualizar
+        Perguntar
+        Pendente
+        Recusar
+        Desconectar
+        Bloquear
+        Bloqueados
+        Desbloquear
         TailRemote · Local
         TailRemote · {count} conectado(s)
         Procurando computadores…

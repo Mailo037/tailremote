@@ -3,9 +3,14 @@ package com.tailremote.viewer;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
@@ -34,11 +39,18 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -48,6 +60,8 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "tailremote_viewer";
     private static final String KEY_HOSTS = "hosts";
     private static final String KEY_SETTINGS = "settings";
+    private static final String KEY_VIEWER_KEY = "viewer_key";
+    private static final String TAILSCALE_PKG = "com.tailscale.ipn";
     private static final String LAUNCHER_HOST = "appassets.tailremote.local";
     private static final String LAUNCHER_URL = "https://" + LAUNCHER_HOST + "/launcher.html";
     private static final int REQ_FILE_CHOOSER = 1001;
@@ -92,6 +106,17 @@ public class MainActivity extends Activity {
             } else {
                 loadLauncher(true, null);
             }
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (onLauncher && webView != null) {
+            String tsJson = probeTailscaleStatusJson();
+            webView.evaluateJavascript(
+                    "window.__onTailscaleStatus && window.__onTailscaleStatus(" + JSONObject.quote(tsJson) + ");",
+                    null);
         }
     }
 
@@ -424,6 +449,163 @@ public class MainActivity extends Activity {
         return port > 0 ? scheme + "://" + host + ":" + port : scheme + "://" + host;
     }
 
+    private String getOrCreateViewerKey() {
+        String existing = prefs.getString(KEY_VIEWER_KEY, "");
+        if (existing != null && existing.length() == 32 && existing.matches("[0-9a-f]{32}")) {
+            return existing;
+        }
+        byte[] raw = new byte[16];
+        new SecureRandom().nextBytes(raw);
+        StringBuilder sb = new StringBuilder(32);
+        for (byte b : raw) {
+            sb.append(String.format(Locale.US, "%02x", b & 0xff));
+        }
+        String key = sb.toString();
+        prefs.edit().putString(KEY_VIEWER_KEY, key).apply();
+        return key;
+    }
+
+    private boolean isTailscaleInstalled() {
+        try {
+            PackageManager pm = getPackageManager();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(TAILSCALE_PKG, PackageManager.PackageInfoFlags.of(0));
+            } else {
+                @SuppressWarnings("deprecation")
+                Object ignored = pm.getPackageInfo(TAILSCALE_PKG, 0);
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String findTailscaleIp() {
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            if (ifaces == null) return "";
+            String v6Fallback = "";
+            while (ifaces.hasMoreElements()) {
+                NetworkInterface nif = ifaces.nextElement();
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                Enumeration<InetAddress> addrs = nif.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (addr instanceof Inet4Address) {
+                        byte[] b = addr.getAddress();
+                        int b0 = b[0] & 0xff;
+                        int b1 = b[1] & 0xff;
+                        // Tailscale CGNAT range: 100.64.0.0/10
+                        if (b0 == 100 && (b1 & 0xC0) == 64) {
+                            return addr.getHostAddress();
+                        }
+                    } else if (addr instanceof Inet6Address && v6Fallback.isEmpty()) {
+                        byte[] b = addr.getAddress();
+                        // Tailscale ULA range: fd7a:115c:a1e0::/48
+                        if ((b[0] & 0xff) == 0xfd && (b[1] & 0xff) == 0x7a
+                                && (b[2] & 0xff) == 0x11 && (b[3] & 0xff) == 0x5c
+                                && (b[4] & 0xff) == 0xa1 && (b[5] & 0xff) == 0xe0) {
+                            String host = addr.getHostAddress();
+                            int pct = host.indexOf('%');
+                            v6Fallback = pct > 0 ? host.substring(0, pct) : host;
+                        }
+                    }
+                }
+            }
+            return v6Fallback;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private boolean isAnyVpnActive() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            Network active = cm.getActiveNetwork();
+            if (active != null) {
+                NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    return true;
+                }
+            }
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private String probeTailscaleStatusJson() {
+        JSONObject out = new JSONObject();
+        try {
+            boolean installed = isTailscaleInstalled();
+            String tsIp = findTailscaleIp();
+            boolean vpnActive = isAnyVpnActive();
+            String state;
+            if (!tsIp.isEmpty() || (installed && vpnActive)) {
+                state = "on";
+            } else if (installed) {
+                state = "off";
+            } else {
+                state = "missing";
+            }
+            out.put("state", state);
+            out.put("installed", installed);
+            out.put("ip", tsIp);
+        } catch (Exception ignored) {}
+        return out.toString();
+    }
+
+    private static String readResponseStream(HttpURLConnection conn) {
+        try {
+            InputStream stream = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            if (stream == null) return "";
+            StringBuilder body = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null && body.length() < 32768) {
+                    body.append(line);
+                }
+            }
+            return body.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String ensureViewerControlAccess(String origin, String viewerKey) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(origin + "/api/access/request").openConnection();
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("X-TailRemote-Viewer", viewerKey);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write("{}".getBytes(StandardCharsets.UTF_8));
+            }
+            int code = conn.getResponseCode();
+            String body = readResponseStream(conn);
+            conn.disconnect();
+            if (code == 404) return "ok"; // Older host without Viewer Access
+            if (code == 200 && !body.isEmpty()) {
+                JSONObject doc = new JSONObject(body);
+                String role = doc.optString("role", "");
+                if ("control".equals(role)) return "ok";
+                if ("ask".equals(role)) return "approval_required";
+                return "access_denied";
+            }
+            if (code == 401) return "auth_required";
+        } catch (Exception ignored) {}
+        return "ok";
+    }
+
     private void openExternal(Uri uri) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
@@ -462,6 +644,32 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getTailscaleStatus() {
+            if (!onLauncher) return "{\"state\":\"unknown\"}";
+            return probeTailscaleStatusJson();
+        }
+
+        @JavascriptInterface
+        public void openTailscale() {
+            if (!onLauncher) return;
+            runOnUiThread(() -> {
+                try {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(TAILSCALE_PKG);
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(launch);
+                        return;
+                    }
+                } catch (Exception ignored) {}
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + TAILSCALE_PKG)));
+                } catch (Exception e) {
+                    openExternal(Uri.parse("https://play.google.com/store/apps/details?id=" + TAILSCALE_PKG));
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void pingHost(String id, String rawUrl) {
             if (!onLauncher || id == null || rawUrl == null) return;
             pingPool.execute(() -> {
@@ -476,18 +684,20 @@ public class MainActivity extends Activity {
                     conn.setRequestMethod("GET");
                     int code = conn.getResponseCode();
                     if (code == 200) {
-                        StringBuilder body = new StringBuilder();
-                        try (BufferedReader br = new BufferedReader(
-                                new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                            String line;
-                            while ((line = br.readLine()) != null && body.length() < 16384) {
-                                body.append(line);
-                            }
-                        }
-                        JSONObject doc = new JSONObject(body.toString());
+                        String body = readResponseStream(conn);
+                        JSONObject doc = new JSONObject(body);
                         out.put("online", true);
                         out.put("name", doc.optString("name", ""));
                         out.put("platform", doc.optString("platform", ""));
+                        JSONObject upd = doc.optJSONObject("update");
+                        if (upd != null) {
+                            out.put("version", upd.optString("current", ""));
+                            out.put("updateState", upd.optString("state", "idle"));
+                            out.put("updateAvailable", upd.optString("available", ""));
+                            out.put("updateProgress", upd.optDouble("progress", 0.0));
+                            out.put("updateNotes", upd.optString("notes", ""));
+                            out.put("updateError", upd.optString("error", ""));
+                        }
                     } else if (code == 401) {
                         out.put("online", true);
                         out.put("authRequired", true);
@@ -504,6 +714,69 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (!onLauncher || webView == null) return;
                     String js = "window.__onHostPingResult && window.__onHostPingResult("
+                            + JSONObject.quote(id) + "," + JSONObject.quote(payload) + ");";
+                    webView.evaluateJavascript(js, null);
+                });
+            });
+        }
+
+        @JavascriptInterface
+        public void hostUpdateAction(String id, String rawUrl, String action) {
+            if (!onLauncher || id == null || rawUrl == null || action == null) return;
+            if (!"check".equals(action) && !"install".equals(action)) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("action", action);
+                    Uri parsed = Uri.parse(rawUrl.trim());
+                    String origin = originOf(parsed);
+                    String viewerKey = getOrCreateViewerKey();
+                    String access = ensureViewerControlAccess(origin, viewerKey);
+                    if (!"ok".equals(access)) {
+                        out.put("ok", false);
+                        out.put("code", access);
+                    } else {
+                        String path = "install".equals(action) ? "/api/update/install" : "/api/update/check";
+                        HttpURLConnection conn = (HttpURLConnection) new URL(origin + path).openConnection();
+                        conn.setConnectTimeout(4000);
+                        conn.setReadTimeout(20000);
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setRequestMethod("POST");
+                        conn.setRequestProperty("Content-Type", "application/json");
+                        conn.setRequestProperty("X-TailRemote-Viewer", viewerKey);
+                        conn.setDoOutput(true);
+                        try (OutputStream os = conn.getOutputStream()) {
+                            os.write("{\"manual\":true}".getBytes(StandardCharsets.UTF_8));
+                        }
+                        int code = conn.getResponseCode();
+                        String body = readResponseStream(conn);
+                        conn.disconnect();
+                        out.put("status", code);
+                        JSONObject doc = body.isEmpty() ? new JSONObject() : new JSONObject(body);
+                        out.put("ok", code >= 200 && code < 300);
+                        if (doc.has("error")) out.put("error", doc.optString("error", ""));
+                        if (doc.has("code")) out.put("code", doc.optString("code", ""));
+                        if (doc.has("updateAvailable")) out.put("updateAvailableFlag", doc.optBoolean("updateAvailable", false));
+                        JSONObject upd = doc.optJSONObject("update");
+                        if (upd != null) {
+                            out.put("version", upd.optString("current", ""));
+                            out.put("updateState", upd.optString("state", "idle"));
+                            out.put("updateAvailable", upd.optString("available", ""));
+                            out.put("updateProgress", upd.optDouble("progress", 0.0));
+                            out.put("updateNotes", upd.optString("notes", ""));
+                            out.put("updateError", upd.optString("error", ""));
+                        }
+                    }
+                } catch (Exception e) {
+                    try {
+                        out.put("ok", false);
+                        out.put("error", e.getMessage() != null ? e.getMessage() : "Request failed");
+                    } catch (Exception ignored) {}
+                }
+                String payload = out.toString();
+                runOnUiThread(() -> {
+                    if (!onLauncher || webView == null) return;
+                    String js = "window.__onHostUpdateResult && window.__onHostUpdateResult("
                             + JSONObject.quote(id) + "," + JSONObject.quote(payload) + ");";
                     webView.evaluateJavascript(js, null);
                 });

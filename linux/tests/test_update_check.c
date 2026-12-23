@@ -1,3 +1,4 @@
+#include "tr_settings.h"
 #include "host/tr_update.h"
 #include "tr_json.h"
 
@@ -384,6 +385,8 @@ static uint16_t bind_ephemeral_port(int *out_fd) {
     return port;
 }
 
+static const char *panel_key;
+
 static int http_req(uint16_t port, const char *method, const char *path,
                     const char *origin, const char *cookie, const char *body,
                     char *resp_buf, size_t resp_cap, const char **json_out) {
@@ -400,12 +403,15 @@ static int http_req(uint16_t port, const char *method, const char *path,
     char req[1024];
     int n = snprintf(req, sizeof(req),
                      "%s %s HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n%s%s%s%s%s%s%s%zu\r\n"
+                     "%s%s%sX-TailRemote-Viewer: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n"
                      "Connection: close\r\n\r\n%s",
                      method, path, (unsigned)port,
                      origin ? "Origin: " : "", origin ? origin : "", origin ? "\r\n" : "",
                      cookie ? "Cookie: tr_auth=" : "", cookie ? cookie : "", cookie ? "\r\n" : "",
                      body ? "Content-Type: application/json\r\nContent-Length: " : "Content-Length: ",
-                     body ? strlen(body) : (size_t)0, body ? body : "");
+                     body ? strlen(body) : (size_t)0,
+                     panel_key ? "X-TailRemote-Local: " : "", panel_key ? panel_key : "", panel_key ? "\r\n" : "",
+                     body ? body : "");
     CHECK(n > 0 && (size_t)n < sizeof(req));
     CHECK(send(fd, req, (size_t)n, 0) == (ssize_t)n);
     size_t total = 0;
@@ -552,11 +558,60 @@ static void test_http_update_contract(const char *host_bin) {
     CHECK(http_req(host_port, "POST", "/api/auth", origin, NULL, "{\"token\":\"TEST12\"}",
                    resp, sizeof(resp), &body) == 200);
 
+    CHECK(http_req(host_port, "POST", "/api/update/install", origin, "TEST12", NULL,
+                   resp, sizeof(resp), &body) == 403);
+    CHECK(http_req(host_port, "POST", "/api/access/request", origin, "TEST12", NULL,
+                   resp, sizeof(resp), &body) == 200);
+    CHECK(strstr(body, "\"role\":\"control\"") != NULL);
+
+    CHECK(http_req(host_port, "POST", "/api/access", origin, "TEST12", "{\"mode\":\"ask\"}",
+                   resp, sizeof(resp), &body) == 403);
+    char key_path[300], key[66];
+    snprintf(key_path, sizeof(key_path), "%s/local.key", tmpdir);
+    FILE *key_file = fopen(key_path, "r");
+    CHECK(key_file && fgets(key, sizeof(key), key_file));
+    fclose(key_file);
+    key[strcspn(key, "\r\n")] = 0;
+    panel_key = key;
+    CHECK(http_req(host_port, "POST", "/api/access", origin, NULL, "{\"mode\":\"ask\"}",
+                   resp, sizeof(resp), &body) == 200);
+    CHECK(http_req(host_port, "GET", "/api/status", NULL, NULL, NULL, resp, sizeof(resp), &body) == 200);
+    CHECK(strstr(body, "\"accessMode\":\"ask\"") && strstr(body, "\"viewers\":[{"));
+    CHECK(strstr(body, "\"blocked\":[]") != NULL);
+    unsigned long long viewer = 0;
+    const char *viewers = strstr(body, "\"viewers\":[{\"id\":");
+    CHECK(viewers && sscanf(viewers, "\"viewers\":[{\"id\":%llu", &viewer) == 1);
+    char block[80];
+    snprintf(block, sizeof(block), "{\"id\":%llu,\"role\":\"blocked\"}", viewer);
+    CHECK(http_req(host_port, "POST", "/api/access", origin, NULL, block, resp, sizeof(resp), &body) == 200);
+    CHECK(http_req(host_port, "GET", "/api/status", NULL, NULL, NULL, resp, sizeof(resp), &body) == 200);
+    CHECK(strstr(body, "\"blocked\":[\"127.0.0.1\"]") && strstr(body, "\"viewers\":[]"));
+    /* The block must survive a restart and unrelated settings changes. */
+    tr_access stored = {0};
+    CHECK(setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1) == 0);
+    bool saved = tr_settings_save_share_tab_is_direct(true);
+    tr_settings_load_blocked(&stored);
+    unsetenv("TAILREMOTE_SETTINGS_PATH");
+    CHECK(saved);
+    CHECK(tr_access_blocked(&stored, "127.0.0.1"));
+    panel_key = NULL;
+    CHECK(http_req(host_port, "POST", "/api/access/request", origin, "TEST12", NULL, resp, sizeof(resp), &body) == 200);
+    CHECK(strstr(body, "\"role\":\"denied\"") != NULL);
+    panel_key = key;
+    CHECK(http_req(host_port, "POST", "/api/access", origin, NULL, "{\"unblock\":\"127.0.0.1\"}",
+                   resp, sizeof(resp), &body) == 200);
+    CHECK(http_req(host_port, "POST", "/api/access", origin, NULL, "{\"mode\":\"control\"}",
+                   resp, sizeof(resp), &body) == 200);
+    panel_key = NULL;
+    CHECK(http_req(host_port, "POST", "/api/access/request", origin, "TEST12", NULL, resp, sizeof(resp), &body) == 200);
+    panel_key = NULL;
+
     /* Idle /api/status omits "available" and /api/update/install returns 409 */
     CHECK(http_req(host_port, "GET", "/api/status", NULL, "TEST12", NULL,
                    resp, sizeof(resp), &body) == 200);
     tr_jv_t *root = tr_json_parse(body, strlen(body));
     CHECK(root != NULL);
+    CHECK(tr_jv_get(root, "viewers") == NULL);
     const tr_jv_t *upd = tr_jv_get(root, "update");
     CHECK(upd != NULL);
     CHECK(strcmp(tr_jv_str(tr_jv_get(upd, "state"), ""), "idle") == 0);

@@ -95,7 +95,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
     auto& lastSessionErrorAtMs = state.lastSessionErrorAtMs;
     auto& idleSince = state.idleSince;
     auto ownerOf = [isDirect](const Req& r) { return isDirect ? directPeerIP(r) : peerIP(r); };
-    auto control = [&, ownerOf](const Req& r, Res& res){
+    auto control = [&, ownerOf, isDirect](const Req& r, Res& res){
         std::vector<std::shared_ptr<Session>> kicked;
         bool active = false;
         auto owner = ownerOf(r);
@@ -103,7 +103,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             std::lock_guard lock(mutex);
             if (r.method == "POST") {
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
-                    if (it->second.owner == owner) {
+                    if (it->second.direct == isDirect && it->second.owner == owner) {
                         kicked.push_back(std::move(it->second.session));
                         it = sessions.erase(it);
                     } else {
@@ -143,30 +143,16 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         if (!offer["displayID"].isString()) return replyError(res, "Missing displayID", 400);
         const auto displayID = offer.str("displayID");
         const bool showCursor = offer.boolean("showCursor", false);
-        std::string clientId;
-        if (offer["clientId"].isString()) {
-            clientId = offer.str("clientId");
-            const auto first = clientId.find_first_not_of(" \t\r\n");
-            if (first == std::string::npos) {
-                clientId.clear();
-            } else {
-                const auto last = clientId.find_last_not_of(" \t\r\n");
-                clientId = clientId.substr(first, last - first + 1);
-                if (clientId.size() > 64) clientId.resize(64);
-            }
-        }
-        auto survivingSessions = [&]() -> size_t {
-            if (clientId.empty()) return sessions.size();
-            size_t count = 0;
-            for (const auto& [sid, active] : sessions) {
-                if (active.clientId == clientId) ++count;
-            }
-            return count;
-        };
+        uint64_t viewerId = 0;
         Display targetDisplay{};
         {
             std::lock_guard lock(mutex);
-            if (survivingSessions() >= 8) return replyError(res, "Host session limit reached", 429);
+            if (!test || isDirect) {
+                auto* v = viewerLocked(state, r, isDirect);
+                if (!v || !tr_admitted(v->role)) return replyError(res, "Access required", 403);
+                viewerId = v->id;
+            }
+            if (sessions.size() >= 8) return replyError(res, "Host session limit reached", 429);
             if (isDirect) {
                 if (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token)) {
                     return replyError(res, "Authentication required.", 401);
@@ -198,14 +184,19 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         const char* rejectMsg = nullptr;
         {
             std::lock_guard lock(mutex);
-            if (survivingSessions() >= 8) {
+            auto* v = tr_viewer_by_id(&state.access, viewerId);
+            if (viewerId && (!v || !tr_admitted(v->role))) {
+                rejectStatus = 403;
+                rejectMsg = "Access required";
+            } else if (sessions.size() >= 8) {
                 rejectStatus = 429;
                 rejectMsg = "Host session limit reached";
             } else if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
                 rejectStatus = 401;
                 rejectMsg = "Authentication required.";
             } else {
-                sessions.emplace(key, Active{owner, ip, clientId, hostIPs, isDirect, session});
+                session->setViewOnly(v && v->role == TR_VIEW);
+                sessions.emplace(key, Active{owner, ip, viewerId, hostIPs, isDirect, session});
                 idleSince.reset();
             }
         }
@@ -223,7 +214,13 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
             return replyError(res, msg, 400);
         };
-        if (!isDirect && !test && reverseActive(dns, offer.boolean("switchDirection",false))) {
+        bool maySwitch = false;
+        {
+            std::lock_guard lock(mutex);
+            auto* v = tr_viewer_by_id(&state.access, viewerId);
+            maySwitch = v && v->role == TR_CONTROL;
+        }
+        if (!isDirect && !test && reverseActive(dns, maySwitch && offer.boolean("switchDirection",false))) {
             std::lock_guard lock(mutex);
             sessions.erase(key);
             auto doc = MutJsonDoc::object();
@@ -258,7 +255,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                              codec, preferred, isDirect, hevcLevel, maxWidth, maxHeight, hdr)) {
             return failOffer(ansErr.empty() ? "Session offer failed" : ansErr);
         }
-        std::vector<std::shared_ptr<Session>> displaced;
+        bool viewOnly = false;
         {
             std::lock_guard lock(mutex);
             if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
@@ -268,28 +265,15 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (sessions.find(key) == sessions.end()) {
                 return replyError(res, isDirect ? "Authentication required." : "Session closed", isDirect ? 401 : 404);
             }
-            if (!clientId.empty()) {
-                for (auto it = sessions.begin(); it != sessions.end(); ) {
-                    if (it->first != key && it->second.clientId != clientId) {
-                        displaced.push_back(std::move(it->second.session));
-                        it = sessions.erase(it);
-                    } else {
-                        ++it;
-                    }
-                }
-            }
-        }
-        if (!displaced.empty()) {
-            const std::string msg = "session-replaced";
-            for (const auto& s : displaced) s->sendMessage(msg);
-            displaced.clear();
+            auto* v = tr_viewer_by_id(&state.access, viewerId);
+            viewOnly = v && v->role == TR_VIEW;
         }
         auto doc = MutJsonDoc::object();
-        doc.root().set("sessionID", key)
+        doc.root().set("sessionID", key).set("viewOnly", viewOnly)
                   .set("sdp", sdp);
         reply(res, doc);
     });
-    auto sessionRoute = [&, ownerOf](const Req& r, Res& res) {
+    auto sessionRoute = [&, ownerOf, isDirect](const Req& r, Res& res) {
         std::shared_ptr<Session> session;
         std::string ip;
         std::vector<std::string> hostIPs;
@@ -298,7 +282,9 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         {
             std::lock_guard lock(mutex);
             auto i = sessions.find(r.segment);
-            if (i == sessions.end() || i->second.owner != ownerOf(r)) return replyError(res, "Session closed", 404);
+            auto* v = viewerLocked(state, r, isDirect);
+            if (i == sessions.end() || i->second.owner != ownerOf(r) || i->second.direct != isDirect ||
+                (i->second.viewerId && (!v || i->second.viewerId != v->id))) return replyError(res, "Session closed", 404);
             session = i->second.session;
             ip = i->second.hostIP.empty() ? net.ip : i->second.hostIP;
             hostIPs = i->second.hostIPs;
@@ -474,7 +460,8 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         std::string uploadErr;
         int uploadStatus = 500;
         if (entryType == "directory") {
-            reader([](const char*, size_t) { return true; });
+            if (!reader([](const char*, size_t) { return true; })) return replyError(res, "Invalid upload", 400);
+            if (res.transferAllowed && !res.transferAllowed()) return replyError(res, "Access revoked", 403);
             if (!transfer.createUploadDirectory(filename, destination, upload, &uploadErr, relativePath, transferId, &uploadStatus, destinationPath)) {
                 replyError(res, uploadErr.empty() ? "Could not create destination directory" : uploadErr, uploadStatus);
                 return;
@@ -499,8 +486,13 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         } folderLeaseGuard{&transfer, upload.folderLeaseKey};
         uint64_t bytes = 0;
         bool writeOk = true;
+        bool revoked = false;
         bool ok = reader([&](const char* data, size_t len) {
             http::globalTransferPacer().pace(len, res.stopFlag);
+            if (res.transferAllowed && !res.transferAllowed()) {
+                revoked = true;
+                return false;
+            }
             if (res.stopFlag && res.stopFlag->load(std::memory_order_relaxed)) {
                 writeOk = false;
                 return false;
@@ -523,6 +515,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             FILE_DISPOSITION_INFO disp{TRUE};
             SetFileInformationByHandle(upload.handle, FileDispositionInfo, &disp, sizeof(disp));
             CloseHandle(upload.handle);
+            if (revoked) return replyError(res, "Access revoked", 403);
             replyError(res, "File upload failed", 500);
             return;
         }

@@ -1,4 +1,5 @@
 #pragma once
+#include "../../shared/viewer_access.h"
 #include "DirectNetwork.h"
 #include "rtc/Session.h"
 #include "Tailnet.h"
@@ -21,7 +22,8 @@ namespace tv::host_detail {
 using Req = http::Request;
 using Res = http::Response;
 struct Active {
-    std::string owner, hostIP, clientId;
+    std::string owner, hostIP;
+    uint64_t viewerId;
     std::vector<std::string> hostIPs;
     bool direct = false;
     std::shared_ptr<Session> session;
@@ -54,6 +56,7 @@ struct HostState {
     Transfer transfer;
     updater::RemoteManager updaterMgr;
     SessionMap sessions;
+    tr_access access{};
     bool restorePending = false;
     std::optional<std::chrono::steady_clock::time_point> idleSince;
     std::function<bool(const Req&)> local;
@@ -109,6 +112,10 @@ bool isDirectCookieValid(const Req& req, const std::string& token);
 void registerTailnetAuth(http::Server& server, HostState& state);
 void registerDirectAuth(http::Server& srv, HostState& state);
 void expireAuthFailures(HostState& state);
+void registerAccessRoutes(http::Server& srv, bool direct, HostState& state);
+void loadAccessSettings(HostState& state);
+void writeAccessStatusLocked(HostState& state, MutJsonVal payload);
+tr_viewer* viewerLocked(HostState& state, const Req& req, bool direct);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);
 void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state);
 void registerPeersRoute(http::Server& server, HostState& state, ProgressiveDiscovery& progDisc,

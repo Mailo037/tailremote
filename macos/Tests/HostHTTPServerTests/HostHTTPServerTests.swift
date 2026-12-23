@@ -61,7 +61,7 @@ final class HostHTTPServerTests: XCTestCase {
             }
         }, downloadLookup: { token in
             token == "known" ? (download, "文件 café.png") : nil
-        }, tailscaleProxyVerifier: { _, _, _ in true })
+        }, authorizeTransfer: { _ in true }, tailscaleProxyVerifier: { _, _, _ in true })
         let instance = server!
         task = Task { try await instance.run() }
         try await instance.waitUntilListening()
@@ -151,6 +151,7 @@ final class HostHTTPServerTests: XCTestCase {
                 }
             },
             downloadLookup: downloadLookup,
+            authorizeTransfer: { _ in true },
             appleTouchIconProvider: appleTouchIconProvider,
             pacer: pacer,
             localKey: server.localKey

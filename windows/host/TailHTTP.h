@@ -50,6 +50,7 @@ struct Response {
     std::string body;
     uint64_t fileSize{};
     std::function<bool(const Sink&)> provider;
+    std::function<bool()> transferAllowed;
     const std::atomic<bool>* stopFlag = nullptr;
     void set_header(std::string key, std::string value) { headers[std::move(key)] = std::move(value); }
     void set_content(std::string data, std::string type);
@@ -71,6 +72,7 @@ public:
     void Post(std::string path, Handler h) { routes.push_back({"POST", std::move(path), std::move(h), {}}); }
     void Post(std::string path, StreamHandler h) { routes.push_back({"POST", std::move(path), {}, std::move(h)}); }
     void set_pre_routing_handler(PreRoute h) { pre = std::move(h); }
+    void set_request_guard(PreRoute h) { guard = std::move(h); }
     void mount(const std::wstring& path);
     int bind_to_any_port(const char* address) { return bind(address, 0); }
     bool bind_to_port(const char* address, int port) { return bind(address, port) > 0; }
@@ -83,7 +85,7 @@ private:
     bool staticFile(const std::string&, Response&) const;
     std::wstring root;
     std::vector<Route> routes;
-    PreRoute pre;
+    PreRoute pre, guard;
     bool wsaOk_ = false;
     SOCKET listener = INVALID_SOCKET;
     std::atomic<bool> stopping_{false};

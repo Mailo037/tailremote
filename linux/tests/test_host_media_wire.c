@@ -210,6 +210,10 @@ int main(void) {
     text_frame[0] = 0x07u;
     write_le16(text_frame + 1, ulen);
     memcpy(text_frame + 3, utf8, ulen);
+    s.view_only = true;
+    tr_host_media_on_datachannel_message(&s, text_frame, 3u + ulen);
+    CHECK(g_rec.text_calls == 0);
+    s.view_only = false;
     tr_host_media_on_datachannel_message(&s, text_frame, 3u + ulen);
     CHECK(g_rec.text_calls == 1);
     CHECK(strcmp(g_rec.text_buf, utf8) == 0);

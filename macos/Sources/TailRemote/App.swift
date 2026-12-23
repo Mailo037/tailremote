@@ -134,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return (entry.url, entry.name)
                 }
             },
+            authorizeTransfer: { [host] request in await host.permitsViewer(request) },
             localKeyURL: uiTestMode ? nil : LocalKeyStore.defaultURL
         )
         host.onDirectConfigChanged = { [server] config, done in

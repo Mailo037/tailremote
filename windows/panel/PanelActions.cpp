@@ -494,7 +494,12 @@ void activate(int id) {
         }
         return;
     }
+    if (isAccessPageControl(id)) {
+        activateAccess(id);
+        return;
+    }
     switch (id) {
+    case ViewerAccess: setAccessOpen(true); return;
     case RemoteUnlock: {
         bool enable = !model.remoteUnlock;
         serviceBusy = true;

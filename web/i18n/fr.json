@@ -1,4 +1,7 @@
 {
+  "toolbar.viewOnly": "Lecture seule",
+  "conn.waitApproval": "En attente de l’accord de l’hôte · n° {id}",
+  "conn.accessDenied": "L’hôte a refusé la connexion ou mis fin à la session.",
   "stage.aria": "Bureau à distance",
   "hud.connecting": "Connexion…",
   "hud.waiting": "En attente…",

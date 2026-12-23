@@ -150,6 +150,15 @@ final class MediaEngine {
 
     var supportedCodecs: [String] { backend.supportedCodecs }
     var sessionCount: Int { sessions.count }
+    var viewerIDs: [UInt64] { sessions.values.map(\.viewerID) }
+
+    func changeAccess(viewerID: UInt64, role: String) {
+        for (id, session) in Array(sessions) where session.viewerID == viewerID {
+            session.viewOnly = role != "control"
+            session.sendMessage("access-" + role)
+            if role == "denied" { close(sessionID: id) }
+        }
+    }
     var lastSessionError: String?
 
     func sessionSummaries() async -> [[String: Any]] {
@@ -206,9 +215,9 @@ final class MediaEngine {
         case forbidden
     }
 
-    func sessionAccess(sessionID: String, callerIP: String?, direct: Bool) -> SessionAccess {
+    func sessionAccess(sessionID: String, callerIP: String?, direct: Bool, viewerID: UInt64) -> SessionAccess {
         guard let session = sessions[sessionID] else { return .notFound }
-        guard session.direct == direct, let callerIP else { return .forbidden }
+        guard session.viewerID == viewerID, session.direct == direct, let callerIP else { return .forbidden }
         if session.ownerClientIP == callerIP { return .allowed }
         if session.viewer?.TailscaleIPs?.contains(where: { $0.lowercased() == callerIP }) == true {
             return .allowed
@@ -217,7 +226,7 @@ final class MediaEngine {
     }
 
     func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
-                preferredCodec: String? = nil, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
+                preferredCodec: String? = nil, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, viewerID: UInt64, viewOnly: Bool, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
         let id = UUID().uuidString
         let transport = try backend.makeSession()
         let capture = MediaCapture(transport: transport)
@@ -233,7 +242,7 @@ final class MediaEngine {
             viewer: viewer,
             direct: direct,
             ownerClientIP: ownerClientIP,
-            clientID: clientID
+            viewerID: viewerID, viewOnly: viewOnly
         )
         session.didFinish = { [weak self] in Task { @MainActor in self?.close(sessionID: id) } }
         session.didCaptureStop = { [weak self] in self?.scheduleCaptureRestart() }
@@ -276,9 +285,6 @@ final class MediaEngine {
                 session.startPreparing(displayID: displayID, fps: fps, limits: limits, maxSize: maxCaptureSize, showCursor: showCursor)
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
-            if let clientID, !clientID.isEmpty {
-                closeOtherClients(keeping: clientID, excluding: id)
-            }
             return (id, result.sdp)
         } catch {
             close(sessionID: id)
@@ -341,8 +347,8 @@ final class MediaEngine {
         }
     }
 
-    func broadcastBinary(_ data: Data) {
-        for session in sessions.values {
+    func broadcastBinary(_ data: Data, controllersOnly: Bool = false) {
+        for session in sessions.values where !controllersOnly || !session.viewOnly {
             session.sendBinary(data)
         }
     }
@@ -376,17 +382,6 @@ final class MediaEngine {
         return result
     }
 
-    private func closeOtherClients(keeping clientID: String, excluding currentID: String) {
-        let displaced = sessions.compactMap { (sessionID, session) -> (String, ActiveSession)? in
-            guard sessionID != currentID, session.clientID != clientID else { return nil }
-            return (sessionID, session)
-        }
-        for (sessionID, session) in displaced {
-            session.sendMessage("session-replaced")
-            close(sessionID: sessionID)
-        }
-    }
-
     func close(sessionID: String) {
         let removed = sessions.removeValue(forKey: sessionID)
         removed?.shutdown()
@@ -408,7 +403,10 @@ private final class ActiveSession {
     let viewer: TSAccess.Node?
     let direct: Bool
     let ownerClientIP: String?
-    let clientID: String?
+    let viewerID: UInt64
+    var viewOnly: Bool {
+        didSet { if viewOnly { controls.releaseHeld() } }
+    }
     private let controls: PlatformInputSession
 
     var didFinish: (() -> Void)?
@@ -424,14 +422,15 @@ private final class ActiveSession {
     private var cursorTask: Task<Void, Never>?
     private var lastCursorShape: String = "default"
 
-    init(transport: TailRTCSession, capture: MediaCapture, displayID: CGDirectDisplayID, viewer: TSAccess.Node?, direct: Bool, ownerClientIP: String? = nil, clientID: String? = nil) {
+    init(transport: TailRTCSession, capture: MediaCapture, displayID: CGDirectDisplayID, viewer: TSAccess.Node?, direct: Bool, ownerClientIP: String? = nil, viewerID: UInt64, viewOnly: Bool) {
         self.transport = transport
         self.capture = capture
         self.displayID = displayID
         self.viewer = viewer
         self.direct = direct
         self.ownerClientIP = ownerClientIP
-        self.clientID = clientID
+        self.viewerID = viewerID
+        self.viewOnly = viewOnly
         self.controls = PlatformInputSession(display: displayID)
     }
 
@@ -595,7 +594,7 @@ private final class ActiveSession {
         transport.onDataChannelMessage = { [weak self] data in
             guard let self, !self.closed else { return }
             if let first = data.first, first >= 0x01 && first <= 0x08 {
-                self.controls.handle(data)
+                if !self.viewOnly { self.controls.handle(data) }
             } else if data == Self.pictureReady {
                 self.capture.viewerHasPicture()
             } else if data == Self.requestKeyframe {

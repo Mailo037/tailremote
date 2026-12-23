@@ -1,6 +1,6 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
-import { api, getClientId } from './api.js';
+import { api, getClientId, viewerHeaders } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -102,6 +102,7 @@ export function initSession({
   refreshSound,
   scheduleHide,
   onFirstFrame,
+  onAccessChange,
   onDisplayChange,
   getInput,
   getTransfer,
@@ -238,7 +239,7 @@ export function initSession({
     session.pc.close();
     if (deleteRemote && session.id) {
       const path = '/api/sessions/' + encodeURIComponent(session.id);
-      fetch(path, { method: 'DELETE', keepalive: pageExit }).catch(() => {});
+      fetch(path, { method: 'DELETE', headers: viewerHeaders(), keepalive: pageExit }).catch(() => {});
     }
   }
 
@@ -336,6 +337,19 @@ export function initSession({
         stopSession({ deleteRemote: false });
         ov()?.showConnection(reason, true);
       };
+      const accessRevoked = () => {
+        getTransfer?.()?.revokeAccess();
+        directionSwitched(t('conn.accessDenied'));
+      };
+      if (host.viewerAccess) {
+        channel.addEventListener('open', async () => {
+          // A decision may have changed between the SDP answer and channel open.
+          const access = await api('/api/access/request').catch(() => null);
+          if (!access || current !== session || session.accessUpdated) return;
+          if (access.role === 'denied') accessRevoked();
+          else onAccessChange(access.role === 'view');
+        }, { once: true });
+      }
       channel.onmessage = async ({ data }) => {
         if (session !== current) return;
         if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
@@ -361,6 +375,12 @@ export function initSession({
             return;
           }
           await getTransfer().handleRemoteMessage(msg);
+          return;
+        }
+        if (data === 'access-denied') return accessRevoked();
+        if (data === 'access-view' || data === 'access-control') {
+          session.accessUpdated = true;
+          onAccessChange(data === 'access-view');
           return;
         }
         if (data === 'display-configuration-changed') {
@@ -629,6 +649,7 @@ export function initSession({
         retire(session);
         return;
       }
+      if (typeof answer.viewOnly === 'boolean') onAccessChange(answer.viewOnly);
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
       if (generation !== version) return;
       $('sound').disabled = false;
@@ -642,6 +663,11 @@ export function initSession({
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
         ov()?.showAuth();
+      } else if (host.viewerAccess && error.status === 403) {
+        getTransfer?.()?.revokeAccess();
+        suppressAutoReconnect = true;
+        stopSession({ deleteRemote: false });
+        ov()?.showConnection(t('conn.accessDenied'), true);
       } else if (error.code === 'reverse-control') {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
@@ -694,7 +720,8 @@ export function initSession({
       }, 2000);
     }
     if (ov()?.hostUpdating) return;
-    current?.onFirstFrame?.();
+    if (!current) return;
+    current.onFirstFrame?.();
     current?.onPresentationPlaying?.();
     clearAutoReconnect(true);
     const updatedVersion = ov()?.completedUpdateVersion ?? null;

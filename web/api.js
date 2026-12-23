@@ -40,6 +40,31 @@ export function getClientId(storage) {
   return id;
 }
 
+// One random key per page. Never persist it with the device preferences.
+let viewerKey = '';
+export function viewerHeaders() {
+  return viewerKey ? { 'X-TailRemote-Viewer': viewerKey } : {};
+}
+
+export function prepareDownload() {
+  if (!viewerKey) return;
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = 'tr_download=' + viewerKey + '; Path=/api/files/download; SameSite=Strict; Max-Age=15' + secure;
+}
+
+export async function requestAccess(onWaiting, stillCurrent) {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  viewerKey = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  let result = await api('/api/access/request', 'POST');
+  while (stillCurrent() && result.role === 'ask') {
+    onWaiting(result.id % 10000);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (!stillCurrent()) return null;
+    result = await api('/api/access/request');
+  }
+  return result.role;
+}
+
 export async function api(path, method = 'GET', body, { signal } = {}) {
   if (method === 'GET' && path === '/api/status' && body === undefined && window.__trInitialStatus) {
     const initial = window.__trInitialStatus;
@@ -57,7 +82,7 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
       response = await fetch(path, {
         method,
         cache: 'no-store',
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        headers: body === undefined ? viewerHeaders() : { ...viewerHeaders(), 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
       });

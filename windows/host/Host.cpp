@@ -131,6 +131,9 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     }
     HostState state(options ? options->transferDirectory : std::wstring{});
     state.test = test;
+    if (!test) {
+        loadAccessSettings(state);
+    }
     state.physicalModes = !test || testOutput;
     state.port = options ? options->port : (test ? 17582 : 17581);
     state.localHost = "127.0.0.1:" + std::to_string(state.port);
@@ -516,6 +519,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             const bool ok = applyDirectConfigLocked(next, !test, &applyErr, &applied);
             if (applied && revokeDirect) {
                 std::lock_guard lock(mutex);
+                tr_access_revoke_direct(&state.access);
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
                     if (it->second.direct) {
                         revoked.push_back(std::move(it->second.session));
@@ -546,7 +550,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             directBindPending.store(true, std::memory_order_release);
         }
     }
-    rtc.startHevcProbe();
+    if (!test) rtc.startHevcProbe();
     if (test) refresh();
     std::jthread maintenance([&](std::stop_token stop){
         if (!test && !stop.stop_requested() && !quitting) refresh();
@@ -638,7 +642,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                         targets.reserve(sessions.size());
                         for (const auto& [k, active] : sessions) targets.push_back(active.session);
                     }
-                    for (const auto& s : targets) s->sendBinary(*event);
+                    for (const auto& s : targets) s->sendClipboard(*event);
                 }
             }
             if (ticks % 100 == 0) expireAuthFailures(state);

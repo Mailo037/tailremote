@@ -165,6 +165,7 @@ void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s) {
 }
 
 void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
+    registerAccessRoutes(srv, isDirect, state);
     auto& test = state.test;
     auto& physicalModes = state.physicalModes;
     auto& web = state.web;
@@ -245,6 +246,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         std::vector<SessionRow> sessionRows;
         {
             std::lock_guard lock(mutex);
+            payload.set("viewerAccess", true);
+            if (hostLocal) writeAccessStatusLocked(state, payload);
             netAuthority = net.authority;
             netError = net.error;
             sessionRows.reserve(sessions.size());
@@ -311,6 +314,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         auto sessArr = payload.addArr("sessions");
         for (const auto& row : sessionRows) {
             const auto& d = row.diag;
+            if (!hostLocal) continue;
             auto item = sessArr.pushObj();
             item.set("id", row.id)
                 .set("direct", row.direct)
@@ -460,7 +464,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         reply(res, out);
     });
     srv.Post("/api/update/check", [&, isDirect](const Req& r, Res& res) {
-        if (isDirect || !local(r)) return replyError(res, "Local access required.", 403);
+        if (isDirect) return replyError(res, "Tailnet access required.", 403);
         bool manual = true;
         if (!r.body.empty()) {
             auto bodyDoc = JsonDoc::parse(r.body);

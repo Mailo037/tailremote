@@ -1,4 +1,5 @@
 import AppKit
+import CTailRTC
 import IOKit
 
 @MainActor
@@ -10,6 +11,15 @@ final class HostController {
             return "laptop"
         }
         return "desktop"
+    }()
+    var viewerAccess: tr_access = {
+        var access = tr_access()
+        let mode = tr_parse_role(UserDefaults.standard.string(forKey: "ViewerAccess") ?? "control")
+        access.mode = tr_admitted(mode) ? mode : TR_ASK
+        for pair in UserDefaults.standard.array(forKey: "BlockedDevices") as? [[String]] ?? [] where pair.count == 2 {
+            _ = tr_access_block(&access, pair[0], pair[1], 0)
+        }
+        return access
     }()
     let displays: PlatformDisplays
     let transfer = PlatformTransfer()
@@ -47,7 +57,7 @@ final class HostController {
             self?.transfer.setWatching(count > 0)
         }
         transfer.onClipboardEvent = { [weak engine] frame in
-            engine?.broadcastBinary(frame)
+            engine?.broadcastBinary(frame, controllersOnly: true)
         }
         AppUpdater.shared.onStateChanged = { [weak engine] update in
             if let frame = BinaryControlFrame.encodeHostUpdate(from: update) {
@@ -159,6 +169,7 @@ final class HostController {
             do {
                 try SettingsStore.saveDirectNetwork(next)
                 if !next.enabled || next.token != self.directConfig.token {
+                    tr_access_revoke_direct(&self.viewerAccess)
                     self.media.endDirectViewers()
                 }
                 self.directListening = next.enabled
@@ -224,6 +235,21 @@ final class HostController {
 
     func handle(_ req: HostRequest) async -> HostResponse {
         do {
+            if req.path == "/api/access/request" && !req.local {
+                guard !req.direct || (directConfig.enabled && req.directToken == directConfig.token) else {
+                    return .error("Authentication required", status: 401)
+                }
+                let v = viewer(for: req, create: req.method == "POST")
+                if v == nil && req.method == "POST" {
+                    return .error("Invalid request or viewer limit reached", status: 429)
+                }
+                let payload: [String: Any] = ["role": String(cString: tr_role_name(v?.role ?? TR_DENIED)), "id": v?.id ?? 0]
+                return try .json(payload)
+            }
+            if !req.local && req.path != "/api/offer" && !tr_access_public(req.method, req.path)
+                && !tr_peer_switch(req.direct, req.method, req.path, req.viewerKey) && !permitsViewer(req) {
+                return .error("Viewer access required", status: 403, code: "access-denied")
+            }
             if let syncPayload = try handleSyncRoute(req) {
                 return try .json(syncPayload)
             }
@@ -231,7 +257,7 @@ final class HostController {
             switch (req.method, req.path) {
             case ("GET", "/api/status"):
                 let system = await PlatformStatusCache.shared.snapshot()
-                let sessions = await media.sessionSummaries()
+                let sessions = req.local ? await media.sessionSummaries() : []
                 response = buildStatusPayload(req, sessions: sessions, system: system)
             case ("GET", "/api/peers"):
                 guard !req.direct else { throw PlatformError("Tailnet access required.", status: 403) }
@@ -247,7 +273,7 @@ final class HostController {
             case ("POST", "/api/wake"):
                 response = try await handleWake(req)
             case ("POST", "/api/update/check"):
-                guard req.local else { throw PlatformError("Local access required.", status: 403) }
+                guard !req.direct else { throw PlatformError("Tailnet access required.", status: 403) }
                 let checkError: String? = await withCheckedContinuation { cont in
                     AppUpdater.shared.checkForUpdates(manual: true, showAlerts: false) { cont.resume(returning: $0) }
                 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tr_json.h"
+#include "../../shared/viewer_access.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -40,6 +41,10 @@ void tr_settings_load_direct(tr_direct_settings_t *out);
 bool tr_settings_resolve_direct_enabled(const tr_direct_settings_t *cfg, bool tailscale_installed);
 bool tr_settings_save_direct(const tr_direct_settings_t *cfg);
 
+tr_access_role tr_settings_load_access(void);
+bool tr_settings_save_access(tr_access_role mode);
+void tr_settings_load_blocked(tr_access *access);
+bool tr_settings_save_blocked(const tr_access *access);
 bool tr_settings_load_share_tab_is_direct(void);
 bool tr_settings_save_share_tab_is_direct(bool is_direct);
 

@@ -3,7 +3,7 @@
 
 namespace panel_ui {
 
-static void drawControl(int id) {
+void drawControl(int id) {
     const auto &control = controls[id];
     if (!control.visible) return;
     const RECT r = control.rect;
@@ -132,6 +132,23 @@ static void drawControl(int id) {
         fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line, highContrast ? 1.0f : 0.0f,
                       highContrast ? 1.0f : 0.0f);
         drawRotateIcon(float(bw) * 0.5f, float(bh) * 0.5f, !enabled ? muted : (hot || pressed) ? dangerRed : ink);
+    } else if (id == ViewerAccess) {
+        const bool waiting = std::any_of(model.viewers.begin(), model.viewers.end(),
+            [](const Viewer &v) { return v.role == "ask"; });
+        const auto fill = pressed ? segSelected : hot ? btnHover : tint;
+        fillRoundRect(0, 0, float(bw), float(bh), pxf(6), fill, line, highContrast ? 1.0f : 0.0f,
+                      highContrast ? 1.0f : 0.0f);
+        const float dotR = pxf(3.0f), dotSpace = waiting ? dotR * 2.0f + pxf(6.0f) : 0.0f;
+        const float textW = measureTextWidth(control.text, fmtSmall.Get());
+        const float x = std::max(pxf(6.0f), (float(bw) - textW - dotSpace) * 0.5f);
+        if (waiting) {
+            auto dot = makeBrush(accent);
+            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + dotR, float(bh) * 0.5f), dotR, dotR), dot.Get());
+        }
+        drawText(control.text, fmtSmall.Get(), x + dotSpace, 0, float(bw) - x - dotSpace, float(bh),
+                 enabled ? ink : muted);
+    } else if (isAccessPageControl(id)) {
+        drawAccessControl(id, float(bw), float(bh), hot, pressed);
     } else if (id == StatusLabel) {
         auto text = controls[StatusLabel].text;
         bool ok = (!model.url.empty() || model.directEnabled) && model.displays > 0;
@@ -468,12 +485,6 @@ static void drawControl(int id) {
             }
         }
     }
-
-    if (keyboardFocus && id == focused && GetFocus() == window) {
-        auto brush = makeBrush(accent);
-        rt->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(1, 1, float(bw)-1, float(bh)-1), px(5), px(5)),
-                                 brush.Get(), pxf(2));
-    }
 }
 
 void discardPanelTarget() {
@@ -542,49 +553,57 @@ void paint() {
         rt->SetTransform(D2D1::Matrix3x2F::Translation(0, float(-scrollY)));
         ensureShadows();
 
-        // Share section segmented tab track (right-aligned on "Share this PC" header row)
-        {
-            float segX = float(width - 20 - kShareSegW);
-            fillRoundRect(pxf(segX), pxf(float(kShareSegY)), pxf(float(kShareSegW)), pxf(float(kShareSegH)),
-                          pxf(10.0f), segTrack, line, highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
-            fillRoundRect(pxf(segX + 3.0f + 86.0f * tabAnim), pxf(float(kShareSegY + 3)), pxf(86.0f),
-                          pxf(float(kShareSegH - 6)), pxf(6.0f), segSelected, line, highContrast ? 1.0f : 0.0f,
-                          highContrast ? 1.0f : 0.0f);
-        }
-
-        // Share This PC card (flat Variant C surface, 16px radius, no shadow or outline)
-        float cardTopF = float(kShareCardTop);
-        float cardH = currentCardH;
-        float borderAlpha = highContrast ? 1.0f : 0.0f;
-        fillRoundRect(pxf(20.0f), pxf(cardTopF), pxf(float(width - 40)), pxf(cardH), pxf(16.0f), card, line,
-                      borderAlpha, highContrast ? 1.0f : 0.0f);
-        if (shareTab == ShareTab::Tailscale) {
-            drawLaptopTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), tailscaleNeedsAction(),
-                           model.deviceType == "desktop");
+        if (accessOpen) {
+            drawAccessPage();
         } else {
-            drawNetworkTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), model.directEnabled);
+            // Share section segmented tab track (right-aligned on "Share this PC" header row)
+            {
+                float segX = float(width - 20 - kShareSegW);
+                fillRoundRect(pxf(segX), pxf(float(kShareSegY)), pxf(float(kShareSegW)), pxf(float(kShareSegH)),
+                              pxf(10.0f), segTrack, line, highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
+                fillRoundRect(pxf(segX + 3.0f + 86.0f * tabAnim), pxf(float(kShareSegY + 3)), pxf(86.0f),
+                              pxf(float(kShareSegH - 6)), pxf(6.0f), segSelected, line, highContrast ? 1.0f : 0.0f,
+                              highContrast ? 1.0f : 0.0f);
+            }
+
+            // Share This PC card (flat Variant C surface, 16px radius, no shadow or outline)
+            float cardTopF = float(kShareCardTop);
+            float cardH = currentCardH;
+            float borderAlpha = highContrast ? 1.0f : 0.0f;
+            fillRoundRect(pxf(20.0f), pxf(cardTopF), pxf(float(width - 40)), pxf(cardH), pxf(16.0f), card, line,
+                          borderAlpha, highContrast ? 1.0f : 0.0f);
+            if (shareTab == ShareTab::Tailscale) {
+                drawLaptopTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), tailscaleNeedsAction(),
+                               model.deviceType == "desktop");
+            } else {
+                drawNetworkTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), model.directEnabled);
+            }
+
+            // My Devices grouped card (flat Variant C surface, 16px radius, no shadow or outline)
+            fillRoundRect(pxf(20.0f), pxf(float(deviceTop())), pxf(float(width - 40)),
+                          pxf(float(devicesCardHeight())), pxf(16.0f), card, line, borderAlpha,
+                          highContrast ? 1.0f : 0.0f);
+
+            drawControl(SectionLabel);
+            drawControl(TabTailscale);
+            drawControl(TabDirect);
+            rt->SetTransform(D2D1::Matrix3x2F::Identity());
+            rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(kShareCardTop) - scrollY), float(client.right),
+                                                pxf(float(kShareCardTop) + cardH) - scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
+            for (int id : {HostLabel, HintLabel, Copy, QR, TsPower, TsOpenConsole, TsCopyAiBtn, DirectTitle, DirToggle,
+                           DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo, NoInterface, DirCopyBtn, DirResetBtn,
+                           DirQrBtn})
+                drawControl(id);
+            rt->PopAxisAlignedClip();
+            drawControl(PeersTitle);
+            drawControl(EmptyLabel);
+            for (int id = FirstPeer; id < int(controls.size()); ++id) drawControl(id);
         }
-
-        // My Devices grouped card (flat Variant C surface, 16px radius, no shadow or outline)
-        fillRoundRect(pxf(20.0f), pxf(float(deviceTop())), pxf(float(width - 40)),
-                      pxf(float(devicesCardHeight())), pxf(16.0f), card, line, borderAlpha,
-                      highContrast ? 1.0f : 0.0f);
-
-        drawControl(SectionLabel);
-        drawControl(TabTailscale);
-        drawControl(TabDirect);
         rt->SetTransform(D2D1::Matrix3x2F::Identity());
-        rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(kShareCardTop) - scrollY), float(client.right),
-                                            pxf(float(kShareCardTop) + cardH) - scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
-        for (int id : {HostLabel, HintLabel, Copy, QR, TsPower, TsOpenConsole, TsCopyAiBtn, DirectTitle, DirToggle,
-                       DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo, NoInterface, DirCopyBtn, DirResetBtn,
-                       DirQrBtn})
-            drawControl(id);
-        rt->PopAxisAlignedClip();
-        drawControl(PeersTitle);
-        drawControl(EmptyLabel);
-        for (int id = FirstPeer; id < int(controls.size()); ++id) drawControl(id);
-        rt->SetTransform(D2D1::Matrix3x2F::Identity());
+        if (pageAnim < 1.0f) {
+            auto veil = makeBrush(bg, 1.0f - pageAnim);
+            rt->FillRectangle(D2D1::RectF(0, topY, float(client.right), botY), veil.Get());
+        }
         // Thin Direct2D overlay pill scrollbar on right edge when middle content overflows
         int maxSc = maxContentScroll();
         if (maxSc > 0) {
@@ -606,7 +625,7 @@ void paint() {
         // Fixed custom titlebar: brand mark + TailRemote + quiet status on left, min/close on right
         drawBrandIcon(pxf(20.0f), pxf(13.0f), pxf(22.0f), pxf(22.0f));
         drawText(L"TailRemote", fmtPeer.Get(), pxf(50.0f), pxf(12.0f), pxf(120.0f), pxf(24.0f), ink);
-        for (int id : {StatusLabel, WinMinBtn, WinCloseBtn, FooterVersion, RemoteUnlock, Login})
+        for (int id : {StatusLabel, ViewerAccess, WinMinBtn, WinCloseBtn, FooterVersion, RemoteUnlock, Login})
             drawControl(id);
         const HRESULT endHr = rt->EndDraw();
         if (SUCCEEDED(endHr)) {

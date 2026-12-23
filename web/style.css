@@ -119,22 +119,9 @@ select:hover {
   background: var(--s3);
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-@media (hover: none), (pointer: coarse) {
-  button:focus,
-  button:focus-visible,
-  a:focus,
-  a:focus-visible,
-  [role='button']:focus,
-  [role='button']:focus-visible,
-  [role='slider']:focus,
-  [role='slider']:focus-visible {
-    outline: none;
-  }
+*:focus,
+*:focus-visible {
+  outline: none;
 }
 
 button:active:not(:disabled) {
@@ -441,6 +428,17 @@ body.view-mode {
 }
 
 /* Movable & dockable toolbar (Variant C spacious + corner docking) */
+#viewOnly {
+  color: var(--accent);
+  font-size: 12.5px;
+  white-space: nowrap;
+  padding-inline: 6px;
+}
+
+.view-only :is(#updateButton, #mouseButton, #mouseDock, #dockKeyboard, #keyBar, #touchCursor) {
+  display: none !important;
+}
+
 #toolbar {
   position: absolute;
   z-index: 3;

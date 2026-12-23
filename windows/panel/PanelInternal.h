@@ -51,7 +51,10 @@ constexpr UINT fetched = WM_APP + 1, discovered = WM_APP + 2, serviceDone = WM_A
                directToggleStepDone = WM_APP + 8, vddStageMsg = WM_APP + 9, vddInstallDone = WM_APP + 10,
                triggerManualUpdateCheck = WM_APP + 20,
                triggerSilentUpdateCheck = WM_APP + 21, uiaActivateMsg = WM_APP + 22,
-               wakeDone = WM_APP + 23, tailscaleProbed = WM_APP + 25, tailscaleTurnOnDone = WM_APP + 26;
+               wakeDone = WM_APP + 23, accessDone = WM_APP + 24, tailscaleProbed = WM_APP + 25,
+               tailscaleTurnOnDone = WM_APP + 26;
+
+constexpr int kMaxViewers = 32, kMaxBlocked = 64; // capacities in shared/viewer_access.h
 
 enum ID {
     QR = 10,
@@ -73,7 +76,11 @@ enum ID {
     TsOpenConsole = 31,
     TsCopyAiBtn = 32,
     DirCopyAiBtn = 33,
-    StatusLabel, SectionLabel, HostLabel, HintLabel, DirectTitle, DirectSubtitle, NoInterface,
+    ViewerAccess,
+    AccessBack, AccessModeControl, AccessModeView, AccessModeAsk,
+    FirstViewer, // three controls per viewer: full control, view only, remove
+    FirstBlocked = FirstViewer + 3 * kMaxViewers, // unblock buttons
+    StatusLabel = FirstBlocked + kMaxBlocked, SectionLabel, HostLabel, HintLabel, DirectTitle, DirectSubtitle, NoInterface,
     PeersTitle, EmptyLabel, FirstPeer
 };
 enum PortPopID { PortEdit = 151, PortApply = 152 };

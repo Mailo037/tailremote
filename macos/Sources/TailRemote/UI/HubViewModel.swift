@@ -16,6 +16,9 @@ struct HubState: Equatable {
     let launchAtLogin: Bool
     let lockScreenAccess: Bool
     let connections: Int
+    var viewers: [ViewerRow] = []
+    var viewerMode = "control"
+    var blockedDevices: [String] = []
     let peers: [DesktopPeer]
     let incomingPeerIDs: Set<String>
     let connectingPeerIDs: [String]
@@ -120,6 +123,27 @@ final class HubViewModel {
     var lockScreenAccess = false {
         didSet { if lockScreenAccess != oldValue { notifyChange() } }
     }
+    private var viewers: [ViewerRow] = [] {
+        didSet { if viewers != oldValue { notifyChange() } }
+    }
+
+    func changeViewerAccess(id: UInt64?, role: String) {
+        host.changeViewerAccess(id: id, role: role)
+        viewers = host.viewerRows
+        notifyChange()
+    }
+
+    func blockViewer(id: UInt64) {
+        host.blockViewer(id: id)
+        viewers = host.viewerRows
+        notifyChange()
+    }
+
+    func unblockDevice(_ address: String) {
+        host.unblockDevice(address)
+        notifyChange()
+    }
+
     var connections = 0 {
         didSet { if connections != oldValue { notifyChange() } }
     }
@@ -254,6 +278,7 @@ final class HubViewModel {
             launchAtLogin: launchAtLogin,
             lockScreenAccess: lockScreenAccess,
             connections: connections,
+            viewers: viewers, viewerMode: host.viewerMode, blockedDevices: host.blockedDevices,
             peers: peers,
             incomingPeerIDs: incoming,
             connectingPeerIDs: connectingPeerIDs,
@@ -308,6 +333,7 @@ final class HubViewModel {
             lockScreenAccess = serviceHooks.lockScreenStatus() == .enabled
             let prevConnections = connections
             connections = host.media.sessionCount
+            viewers = host.viewerRows
             if prevConnections == 0 && connections > 0 {
                 updater.checkIfStale()
             }

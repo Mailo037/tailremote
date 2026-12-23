@@ -1,4 +1,7 @@
 {
+  "toolbar.viewOnly": "僅檢視",
+  "conn.waitApproval": "正在等待主機核准 · #{id}",
+  "conn.accessDenied": "主機已拒絕或結束此工作階段。",
   "stage.aria": "遠端桌面",
   "hud.connecting": "連線中…",
   "hud.waiting": "等待中…",

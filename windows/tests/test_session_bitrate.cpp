@@ -123,6 +123,20 @@ int main() {
                 std::lock_guard lock(sink.m);
                 sink.events.clear();
             }
+            s.setViewOnly(true);
+            {
+                std::lock_guard lock(sink.m);
+                CHECK(sink.events.size() >= 2); // release both held inputs
+                sink.events.clear();
+            }
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, keyDown, sizeof(keyDown));
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, btnDown, sizeof(btnDown));
+            CHECK(sink.events.empty());
+            s.setViewOnly(false);
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, keyDown, sizeof(keyDown));
+            tv::SessionBitrateTestAccess::onDataChannelMessage(s, btnDown, sizeof(btnDown));
+            CHECK(!sink.events.empty());
+            sink.events.clear();
             tv::SessionBitrateTestAccess::onDisconnected(s);
             bool sawKeyUp = false, sawBtnUp = false;
             {

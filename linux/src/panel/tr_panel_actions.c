@@ -562,6 +562,33 @@ static void action_peer_copy_url(tr_wl_panel_t *p, int idx) {
     }
 }
 
+static void action_set_access(tr_wl_panel_t *p, tr_hit_t hit) {
+    if (p->cfg.fuzz_steps || !p->state.host_running || hit.peer_index < 0) return;
+    char payload[96], buf[2048];
+    const char *body;
+    size_t len;
+    int status;
+    static const char *const roles[] = {"control", "view", "denied", "blocked"};
+    if (hit.kind == TR_HIT_ACCESS_MODE) {
+        const char *role = hit.peer_index == 2 ? "ask" : roles[hit.peer_index % 2];
+        snprintf(payload, sizeof(payload), "{\"mode\":\"%s\"}", role);
+    } else {
+        int idx = hit.peer_index / 4, blocked = idx - p->state.viewer_count;
+        if (blocked >= p->state.blocked_count) return;
+        if (blocked >= 0)
+            snprintf(payload, sizeof(payload), "{\"unblock\":\"%s\"}", p->state.blocked[blocked]);
+        else
+            snprintf(payload, sizeof(payload), "{\"id\":%llu,\"role\":\"%s\"}",
+                     (unsigned long long)p->state.viewers[idx].id, roles[hit.peer_index % 4]);
+    }
+    if (!tr_panel_local_http_request(p->state.host_port, "POST", "/api/access", payload,
+                                     1000, buf, sizeof(buf), &body, &len, &status) ||
+        status < 200 || status >= 300)
+        tr_panel_show_toast(p, "Could not change viewer access", 2000);
+    tr_panel_invalidate_refresh(p);
+    tr_panel_start_refresh_async(p);
+}
+
 void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     if (p->state.port_editing && hit.kind != TR_HIT_DIRECT_PORT) {
         p->state.port_editing = false;
@@ -572,7 +599,22 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_CLOSE_BTN:
         p->running = false;
         break;
+    case TR_HIT_ACCESS:
+        p->state.access_open = !p->state.access_open;
+        p->state.access_page = 0;
+        tr_panel_relayout(p);
+        break;
+    case TR_HIT_ACCESS_PREV:
+    case TR_HIT_ACCESS_NEXT:
+        p->state.access_page += hit.kind == TR_HIT_ACCESS_NEXT ? 1 : -1;
+        tr_panel_relayout(p);
+        break;
+    case TR_HIT_ACCESS_MODE:
+    case TR_HIT_ACCESS_VIEWER:
+        action_set_access(p, hit);
+        break;
     case TR_HIT_TAB_TAILSCALE:
+        p->state.access_open = false;
         if (p->state.share_tab != TR_TAB_TAILSCALE) {
             p->state.share_tab = TR_TAB_TAILSCALE;
             if (p->cfg.fuzz_steps == 0) (void)tr_settings_save_share_tab_is_direct(false);
@@ -580,6 +622,7 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         }
         break;
     case TR_HIT_TAB_DIRECT:
+        p->state.access_open = false;
         if (p->state.share_tab != TR_TAB_DIRECT) {
             p->state.share_tab = TR_TAB_DIRECT;
             if (p->cfg.fuzz_steps == 0) (void)tr_settings_save_share_tab_is_direct(true);

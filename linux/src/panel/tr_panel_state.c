@@ -391,6 +391,24 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
 
     st->active_sessions = (int)tr_jv_i64(tr_jv_get(root, "connections"), 0);
     st->incoming_ip_count = 0;
+    st->access_mode = tr_parse_role(tr_jv_str(tr_jv_get(root, "accessMode"), NULL));
+    st->viewer_count = 0;
+    const tr_jv_t *viewers = tr_jv_get(root, "viewers");
+    for (size_t i = 0; i < tr_jv_len(viewers) && i < TR_ACCESS_CAPACITY; i++) {
+        const tr_jv_t *item = tr_jv_at(viewers, i);
+        tr_viewer v = {0};
+        v.id = (uint64_t)tr_jv_i64(tr_jv_get(item, "id"), 0);
+        v.role = tr_parse_role(tr_jv_str(tr_jv_get(item, "role"), NULL));
+        if (!v.id || (!tr_admitted(v.role) && v.role != TR_ASK)) continue;
+        v.direct = tr_jv_bool(tr_jv_get(item, "direct"), false);
+        snprintf(v.address, sizeof(v.address), "%s", tr_jv_str(tr_jv_get(item, "address"), ""));
+        st->viewers[st->viewer_count++] = v;
+    }
+    st->blocked_count = 0;
+    const tr_jv_t *blocked = tr_jv_get(root, "blocked");
+    for (size_t i = 0; i < tr_jv_len(blocked) && i < TR_BLOCKED_CAPACITY; i++)
+        snprintf(st->blocked[st->blocked_count++], sizeof(st->blocked[0]), "%s", tr_jv_str(tr_jv_at(blocked, i), ""));
+
     const tr_jv_t *sessions = tr_jv_get(root, "sessions");
     if (tr_jv_is_arr(sessions)) {
         size_t sn = tr_jv_len(sessions);
@@ -598,6 +616,15 @@ void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
     snprintf(dst->network_error, sizeof(dst->network_error), "%s", src->network_error);
 
     dst->host_running = src->host_running;
+    dst->access_mode = src->access_mode;
+    dst->viewer_count = src->host_running ? src->viewer_count : 0;
+    memcpy(dst->viewers, src->viewers, sizeof(dst->viewers));
+    dst->blocked_count = src->host_running ? src->blocked_count : 0;
+    memcpy(dst->blocked, src->blocked, sizeof(dst->blocked));
+    int rows = dst->viewer_count + dst->blocked_count;
+    if (dst->access_page * TR_VIEWERS_PER_PAGE >= rows)
+        dst->access_page = rows ? (rows - 1) / TR_VIEWERS_PER_PAGE : 0;
+    if (!src->host_running || src->access_mode == TR_INVALID) dst->access_open = false;
     dst->display_count = src->display_count;
     dst->launch_at_login = src->launch_at_login;
 

@@ -369,7 +369,7 @@ bool Response::file(HANDLE raw, std::string type) {
     fileSize = static_cast<uint64_t>(sz.QuadPart);
     set_header("Content-Type", std::move(type));
     const std::atomic<bool>* abort = stopFlag;
-    provider = [handle, size=fileSize, abort](const Sink& sink) {
+    provider = [handle, size=fileSize, abort, allowed=transferAllowed](const Sink& sink) {
         char buf[65536];
         const bool paceTransfer = size >= (256ull * 1024);
         for (auto left = size; left;) {
@@ -381,7 +381,7 @@ bool Response::file(HANDLE raw, std::string type) {
                 globalTransferPacer().pace(got, abort);
                 if (abort && abort->load(std::memory_order_relaxed)) return false;
             }
-            if (!sink(buf, got)) return false;
+            if ((allowed && !allowed()) || !sink(buf, got)) return false;
             left -= got;
         }
         return true;
@@ -458,6 +458,8 @@ void Server::serve(SOCKET s, std::string peer, int port) {
             });
             if (route == routes.end()) {
                 if (method != "GET" || !staticFile(req.path, res)) res.status = 404;
+            } else if (guard && guard(req, res) == HandlerResponse::Handled) {
+                // Refuse streaming bodies before 100 Continue.
             } else if (route->stream) route->stream(req, res, read);
             else {
                 bool ok = (method == "GET");
@@ -469,8 +471,9 @@ void Server::serve(SOCKET s, std::string peer, int port) {
                     } bodyReset{input};
                     ok = read([&](const char* p, size_t n){ req.body.append(p, n); return true; });
                 }
-                if (ok) route->handler(req, res);
-                else res.status = 400;
+                if (!ok) res.status = 400;
+                else if (method == "GET" || !guard || guard(req, res) == HandlerResponse::Unhandled)
+                    route->handler(req, res);
             }
         }
         close |= !consumed;

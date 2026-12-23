@@ -10,3 +10,5 @@ tailrtc/.deps/
 android/build/
 android/dist/
 android/.keystore/
+hub/src-tauri/target/
+hub/src-tauri/gen/

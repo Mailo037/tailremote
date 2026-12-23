@@ -59,11 +59,6 @@ void drawPrimaryPopoverButton(const DRAWITEMSTRUCT &d) {
     theme.d2dRT->EndDraw();
 
     BitBlt(d.hDC, r.left, r.top, bw, bh, mem, 0, 0, SRCCOPY);
-    if ((d.itemState & ODS_FOCUS) && !(d.itemState & ODS_NOFOCUSRECT)) {
-        RECT focus = r;
-        InflateRect(&focus, -px(4), -px(4));
-        DrawFocusRect(d.hDC, &focus);
-    }
     SelectObject(mem, oldBmp);
     DeleteObject(bmp);
     DeleteDC(mem);

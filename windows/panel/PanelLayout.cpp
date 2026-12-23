@@ -124,6 +124,8 @@ void fitWindowHeight() {
 
     int desiredClientDip =
         kShareCardTop + int(std::round(desiredCardHeight())) + 44 + devicesCardHeight() + 16 + kFooterH;
+    if (accessOpen) // never smaller than the main page, so the window keeps its size when switching
+        desiredClientDip = std::max(desiredClientDip, accessPageBottom() + 16 + kFooterH);
     int targetClientPx = std::clamp(px(desiredClientDip), minClientPx, maxAutoPx);
     if (userResized && targetClientPx < curClientH)
         return;
@@ -145,7 +147,8 @@ void startCardAnimation() {
         layout();
     }
     float targetT = model.directEnabled ? 1.0f : 0.0f;
-    bool needAnim = std::fabs(tabAnim - (shareTab == ShareTab::Direct ? 1.f : 0.f)) >= 0.01f || std::fabs(targetCardH - currentCardH) >= 0.5f || std::fabs(targetT - toggleAnim) >= 0.01f;
+    bool needAnim = std::fabs(tabAnim - (shareTab == ShareTab::Direct ? 1.f : 0.f)) >= 0.01f || std::fabs(targetCardH - currentCardH) >= 0.5f || std::fabs(targetT - toggleAnim) >= 0.01f ||
+                    pageAnim < 1.0f || std::fabs(modeAnimTarget() - modeAnim) >= 0.01f;
     if (window && needAnim) {
         if (animQpcFreq.QuadPart == 0)
             QueryPerformanceFrequency(&animQpcFreq);
@@ -167,6 +170,7 @@ int devicesCardHeight() {
     return int(peers.size()) * kRowH + kRowInset * 2;
 }
 int totalContentHeight() {
+    if (accessOpen) return accessPageBottom() + 16 - kHeaderH;
     // Content spans from y = kHeaderH to bottom of My Devices card + 16dip bottom padding.
     return (deviceTop() + devicesCardHeight() + 16) - kHeaderH;
 }
@@ -182,6 +186,10 @@ void layoutDevices() {
     putScrollable(EmptyLabel, 36, deviceTop() + 12, width - 72, 32);
 }
 
+static bool accessWaiting() {
+    return std::any_of(model.viewers.begin(), model.viewers.end(), [](const Viewer &v) { return v.role == "ask"; });
+}
+
 void layout() {
     RECT r{};
     GetClientRect(window, &r);
@@ -194,8 +202,11 @@ void layout() {
     float brandW = measureTextWidth(L"TailRemote", fmtPeer.Get()) / scaleF;
     int statusX = 50 + int(std::ceil(brandW)) + 14;
     float stateTw = measureTextWidth(controls[StatusLabel].text, fmtSmall.Get()) / scaleF;
-    int maxStateW = std::max(64, (width - 96) - statusX);
-    int stateW = std::clamp(int(std::ceil(stateTw)) + 20, 64, maxStateW);
+    int accessW = std::clamp(int(std::ceil(measureTextWidth(controls[ViewerAccess].text, fmtSmall.Get()) / scaleF)) + 26 + (accessWaiting() ? 12 : 0),
+                             64, std::max(64, width - statusX - 160));
+    put(ViewerAccess, width - 90 - accessW, 11, accessW, 26);
+    int maxStateW = std::max(50, (width - 96 - (accessOpen ? 0 : accessW)) - statusX);
+    int stateW = std::clamp(int(std::ceil(stateTw)) + 20, 50, maxStateW);
     put(StatusLabel, statusX, 13, stateW, 22);
     put(WinMinBtn, width - 82, 8, 36, 32);
     put(WinCloseBtn, width - 44, 8, 36, 32);
@@ -253,6 +264,7 @@ void layout() {
     putScrollable(DirQrBtn, width - 36 - 88, cardTop + 72 + dirErrShift, 88, 88);
 
     layoutDevices();
+    layoutAccessPage();
 
     // Fixed footer: measure checkbox widths dynamically for right alignment.
     int loginW = std::clamp(int(std::ceil(measureTextWidth(controls[Login].text, fmtRegular.Get()) / scaleF)) + 23, 68, 150);
@@ -407,7 +419,10 @@ void render(bool forceLayout) {
         needLayout = true;
     }
 
-    const bool showTs = (shareTab == ShareTab::Tailscale);
+    for (int id : {SectionLabel, TabTailscale, TabDirect, PeersTitle}) showIfChanged(id, !accessOpen);
+    showIfChanged(ViewerAccess, !accessOpen);
+    if (syncAccessPage()) needLayout = true;
+    const bool showTs = !accessOpen && shareTab == ShareTab::Tailscale;
     const bool tsAction = tailscaleNeedsAction();
     const bool httpsReq = !tsAction && isTailscaleHttpsRequired();
     const bool tsUnexpected = !tsAction && !tailscaleSettling() && isTailscaleUnexpectedError();
@@ -430,7 +445,7 @@ void render(bool forceLayout) {
     showIfChanged(TsCopyAiBtn, showTs && tsUnexpected);
     enableIfChanged(TsCopyAiBtn, showTs && tsUnexpected);
 
-    const bool showDirect = (shareTab == ShareTab::Direct);
+    const bool showDirect = !accessOpen && shareTab == ShareTab::Direct;
     const bool showExpanded = showDirect && model.directEnabled;
     const bool hasDirectErr = !model.directError.empty();
     set(DirectTitle, T(tv::i18n::Key::DirectCardTitle));
@@ -503,6 +518,16 @@ void render(bool forceLayout) {
     c.tsActive = tsActive;
     c.dirActive = dirActive;
 
+    auto pendingCount = std::count_if(model.viewers.begin(), model.viewers.end(),
+        [](const Viewer &v) { return v.role == "ask"; });
+    auto accessLabel = T(tv::i18n::Key::AccessTitle);
+    if (pendingCount) accessLabel += L" (" + std::to_wstring(pendingCount) + L")";
+    if (accessLabel != controls[ViewerAccess].text) {
+        set(ViewerAccess, accessLabel);
+        needLayout = needHeaderRedraw = true;
+        if (pendingCount) FlashWindow(window, TRUE);
+    }
+    enableIfChanged(ViewerAccess, model.reachable && !model.accessMode.empty());
     const bool online = tsActive || dirActive;
     const std::wstring nextState = !hasFetched         ? T(tv::i18n::Key::StatusStarting)
                                    : !online           ? T(tv::i18n::Key::StatusOffline)
@@ -519,7 +544,8 @@ void render(bool forceLayout) {
 
     if (controls.size() != FirstPeer + peers.size())
         controls.resize(FirstPeer + peers.size());
-    const bool emptyVisible = peers.empty();
+    for (int id = FirstPeer; id < int(controls.size()); ++id) controls[id].visible = !accessOpen;
+    const bool emptyVisible = !accessOpen && peers.empty();
     const std::wstring emptyText = (!hasFetched && discovering)
         ? T(tv::i18n::Key::DevicesLooking)
         : T(stalePeers ? tv::i18n::Key::DevicesLoadFailed : tv::i18n::Key::DevicesEmpty);

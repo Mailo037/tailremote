@@ -80,6 +80,16 @@ Or, if you prefer the traditional way:
 
 <br />
 
+### Manage viewer access
+
+Open **Access** in the host window on Windows or macOS, or **Viewer access** on Linux. Choose a default for new connections over Tailscale and LAN / VPN.
+
+- **Full control** keeps unattended access enabled. This is the initial default.
+- **View only** lets viewers watch existing displays and listen to shared audio. The host blocks remote input, clipboard access, file transfers and changes to display settings.
+- **Ask first** requires approval for each new viewer. Keep the host panel open, match the request number and source address, then choose full control, view only or deny. Requests expire after 90 seconds.
+
+You can also change an individual viewer's permissions during a session or choose **Disconnect**. To require approval for future visits, select **Ask first** before disconnecting. The host remembers the default across restarts.
+
 ## How It Compares
 
 <div align="center">

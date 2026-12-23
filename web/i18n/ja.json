@@ -1,4 +1,7 @@
 {
+  "toolbar.viewOnly": "表示のみ",
+  "conn.waitApproval": "ホストの承認待ち · #{id}",
+  "conn.accessDenied": "ホストが接続を拒否または終了しました。",
   "stage.aria": "リモートデスクトップ",
   "hud.connecting": "接続中…",
   "hud.waiting": "待機中…",

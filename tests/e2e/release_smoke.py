@@ -182,7 +182,17 @@ PRELOAD_SCRIPT = r"""
   };
 
   const origFetch = window.fetch.bind(window);
+  let viewerKey;
   window.fetch = async (...args) => {
+    // Direct API probes in this test share the page's viewer grant.
+    if (typeof args[0] === 'string' && args[0].startsWith('/api/')) {
+      const headers = new Headers(args[1]?.headers);
+      if (args[0] === '/api/access/request') viewerKey = headers.get('X-TailRemote-Viewer');
+      if (viewerKey && !headers.has('X-TailRemote-Viewer')) {
+        headers.set('X-TailRemote-Viewer', viewerKey);
+        args[1] = { ...args[1], headers };
+      }
+    }
     const resp = await origFetch(...args);
     try {
       const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');

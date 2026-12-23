@@ -107,6 +107,23 @@ void Session::closeSession() {
     input_.close();
 }
 
+void Session::setViewOnly(bool value) {
+    std::lock_guard lock(accessMutex_);
+    viewOnly_ = value;
+    if (value) input_.release();
+}
+
+void Session::disconnect() {
+    setViewOnly(true);
+    closeSession();
+    sendMessage("access-denied");
+}
+
+void Session::sendClipboard(const std::vector<uint8_t>& data) {
+    std::lock_guard lock(accessMutex_);
+    if (!viewOnly_ && !closed_) sendBinary(data);
+}
+
 void Session::onConnectedCb(void* ud) {
     auto* self = static_cast<Session*>(ud);
     self->connected_.store(true, std::memory_order_release);
@@ -155,6 +172,8 @@ void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) 
     auto* self = static_cast<Session*>(ud);
     if (!data || len == 0 || self->closed_.load(std::memory_order_acquire)) return;
     self->peerEventCount_.fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard lock(self->accessMutex_);
+    if (self->viewOnly_ && std::string_view(reinterpret_cast<const char*>(data), len) != "request-keyframe") return;
     if (data[0] >= 0x01 && data[0] <= 0x08) {
         self->input_.receiveBinary(data, len);
         return;
@@ -204,7 +223,7 @@ void Session::startVideoLocked(VideoCodec codec, H264Profile h264Profile, Captur
     auto pipeline = std::make_unique<VideoPipeline>(
         display_, stats, codec, h264Profile, fitPolicy, initialRate,
         [this](const EncodedPacket& p, uint32_t rtpTs90k) {
-            if (!transport_ || !p.data || p.size == 0) return;
+            if (closed_ || !transport_ || !p.data || p.size == 0) return;
             tailrtc_video_frame_t vf{};
             vf.codec = negotiatedCodec_;
             vf.data = p.data;
@@ -242,7 +261,7 @@ void Session::syncAudioLocked(bool wantAudio) {
     if (wantAudio) {
         if (!loopback_.running()) {
             loopback_.start([this](const uint8_t* opusData, size_t len, uint32_t rtpTs48k) {
-                if (!transport_ || !opusData || len == 0) return;
+                if (closed_ || !transport_ || !opusData || len == 0) return;
                 tailrtc_send_audio_packet(transport_, opusData, len, rtpTs48k);
             });
         }

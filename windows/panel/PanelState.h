@@ -16,7 +16,7 @@ extern int hovered, pressedControl, focused;
 extern int pressedPeerRelay;
 extern int pressedPeerName;
 extern std::wstring copiedPeerDns;
-constexpr UINT_PTR kPeerNameTooltipId = 9001;
+constexpr UINT_PTR kPeerNameTooltipId = 9001, kAccessTooltipId = 9002;
 extern bool keyboardFocus;
 extern float tabAnim;
 extern HWND tooltipHwnd;
@@ -138,6 +138,23 @@ void fonts();
 void updateTooltipText(int target, const std::wstring &tipText);
 void apply(Snapshot next);
 
+// Viewer access page (PanelAccess.cpp)
+extern bool accessOpen;
+extern float pageAnim, modeAnim;
+void setAccessOpen(bool open);
+bool isAccessPageControl(int id);
+bool isAccessChoice(int id);
+bool accessChoiceSelected(int id);
+std::wstring accessControlName(int id);
+float modeAnimTarget();
+int accessPageBottom();
+bool syncAccessPage();
+void layoutAccessPage();
+void activateAccess(int id);
+void syncAccessTooltip(int id);
+void drawAccessControl(int id, float w, float h, bool hot, bool pressed);
+void drawAccessPage();
+
 // PanelActions.cpp
 std::wstring currentDirectShareUrl();
 std::wstring currentDirectQrUrl();
@@ -153,6 +170,7 @@ bool openUrl(const std::wstring &url, bool appMode = false);
 
 // PanelDraw.cpp
 void paint();
+void drawControl(int id);
 std::wstring formatOfflineSubtitle(const Peer &peer);
 bool peerIsControlling(const Peer &peer);
 std::wstring peerActionLabel(const Peer &peer);

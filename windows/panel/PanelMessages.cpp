@@ -108,13 +108,17 @@ LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
         float tabTarget = shareTab == ShareTab::Direct ? 1.f : 0.f;
         bool doneTab = std::fabs(tabTarget - tabAnim) < .01f;
         tabAnim = doneTab ? tabTarget : tabAnim + (tabTarget - tabAnim) * alphaT;
+        pageAnim = pageAnim > 0.99f ? 1.0f : pageAnim + (1.0f - pageAnim) * alphaH;
+        const float modeTarget = modeAnimTarget();
+        const bool doneMode = std::fabs(modeTarget - modeAnim) < 0.01f;
+        modeAnim = doneMode ? modeTarget : modeAnim + (modeTarget - modeAnim) * alphaT;
         if (scrollY > maxContentScroll())
             layout();
         else {
             layoutDevices();
             InvalidateRect(w, nullptr, FALSE);
         }
-        if (doneH && doneT && doneTab) KillTimer(w, 7);
+        if (doneH && doneT && doneTab && doneMode && pageAnim >= 1.0f) KillTimer(w, 7);
     }
     if (timer == 5) {
         KillTimer(w, 5);
@@ -337,6 +341,10 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         }
         return 0;
     }
+    case accessDone:
+        if (!a) MessageBoxW(window, T(tv::i18n::Key::AccessError).c_str(), T(tv::i18n::Key::AppTitle).c_str(), MB_ICONWARNING);
+        refresh();
+        return 0;
     case directDone: {
         std::unique_ptr<std::wstring> err((std::wstring *)b);
         portApplying = false;
