@@ -279,18 +279,28 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     const char *host_ips[8];
     size_t ip_count = 0;
     char ts_ipv4[64] = {0};
+    char ts_ipv6[64] = {0};
     if (!is_direct_req) {
         pthread_mutex_lock(&host->mu);
         snprintf(ts_ipv4, sizeof(ts_ipv4), "%s", host->ts.ipv4);
+        snprintf(ts_ipv6, sizeof(ts_ipv6), "%s", host->ts.ipv6);
         pthread_mutex_unlock(&host->mu);
     }
-    if (!is_direct_req && ts_ipv4[0]) {
-        snprintf(ip_storage[ip_count], 64, "%s", ts_ipv4);
-        host_ips[ip_count] = ip_storage[ip_count];
-        ip_count++;
-    } else {
-        size_t n = tr_tailscale_local_ipv4s(ip_storage, 7);
-        for (size_t i = 0; i < n; ++i) {
+    if (!is_direct_req) {
+        if (ts_ipv4[0]) {
+            snprintf(ip_storage[ip_count], 64, "%s", ts_ipv4);
+            host_ips[ip_count] = ip_storage[ip_count];
+            ip_count++;
+        }
+        if (ts_ipv6[0] && ip_count < 8) {
+            snprintf(ip_storage[ip_count], 64, "%s", ts_ipv6);
+            host_ips[ip_count] = ip_storage[ip_count];
+            ip_count++;
+        }
+    }
+    if (ip_count == 0) {
+        size_t n = tr_tailscale_local_ipv4s(ip_storage, 8);
+        for (size_t i = 0; i < n && ip_count < 8; ++i) {
             host_ips[ip_count] = ip_storage[i];
             ip_count++;
         }
@@ -320,6 +330,10 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     snprintf(s->client_id, sizeof(s->client_id), "%s", client_id);
     snprintf(s->display_id, sizeof(s->display_id), "%s", display_id);
     snprintf(s->host_ip, sizeof(s->host_ip), "%s", host_ips[0]);
+    s->host_ip_count = ip_count;
+    for (size_t i = 0; i < ip_count; ++i) {
+        snprintf(s->host_ips[i], sizeof(s->host_ips[i]), "%s", host_ips[i]);
+    }
     s->direct = is_direct_req;
     s->fps = fps;
     s->max_bitrate_bps = max_bps;
