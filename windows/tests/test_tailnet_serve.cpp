@@ -314,7 +314,18 @@ static void testConfigureServeBoundary() {
     }
 }
 
+void testBackendStates() {
+    CHECK(tailscaleStateFromBackend("Running") == TailscaleState::On);
+    CHECK(tailscaleStateFromBackend("Starting") == TailscaleState::Starting);
+    CHECK(tailscaleStateFromBackend("Stopped") == TailscaleState::Off);
+    CHECK(tailscaleStateFromBackend("NoState") == TailscaleState::Off);
+    CHECK(tailscaleStateFromBackend("NeedsLogin") == TailscaleState::SignIn);
+    CHECK(tailscaleStateFromBackend("NeedsMachineAuth") == TailscaleState::Unknown);
+    CHECK(tailscaleStateFromBackend("") == TailscaleState::Unknown);
+}
+
 int main() {
+    testBackendStates();
     testCurrentAndStaleOwnMappings();
     testConflictsAndPublicFunnel();
     testTailscaleCliFromServiceBinaryPath();

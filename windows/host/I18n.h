@@ -130,6 +130,20 @@ enum class Key {
     DeviceEditReset,
     DeviceIconNames, // "|"-separated, same order as kIcons in PanelPeerEdit.cpp
 
+    // Tailscale state on this PC
+    TsStateOn,
+    TsStateOff,
+    TsStateMissing,
+    TsStateSignIn,
+    TsStateStarting,
+    TsOffHint,
+    TsTurnOn,
+    TsInstall,
+    TsSignIn,
+    TsTurningOn,
+    TsTurnOnFailed,
+    StatusLanOnly,
+
     // English-only technical errors (non-English tables omit these and fall back to kEn)
     DirectStatusNoInterface,
     DevicesLoadFailed,

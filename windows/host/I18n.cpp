@@ -143,6 +143,18 @@ constexpr char kEnBlob[] =
     "Save\0"
     "Reset\0"
     "Desktop|Laptop|Gaming|Server|Terminal|Home|Work|TV|Cloud|Mobile|Media|Custom image\0"
+    "Tailscale on\0"
+    "Tailscale off\0"
+    "Tailscale not installed\0"
+    "Signed out of Tailscale\0"
+    "Tailscale is connecting…\0"
+    "Not reachable over Tailscale right now\0"
+    "Turn on Tailscale\0"
+    "Install Tailscale\0"
+    "Sign in to Tailscale\0"
+    "Turning on…\0"
+    "Couldn’t turn on Tailscale. Try the Tailscale app.\0"
+    "LAN only\0"
     "Enabled, but no active network connection was found.\0"
     "Could not load devices. Press F5 to try again.\0"
     "The clipboard is busy. Please try again.\0"
@@ -247,7 +259,19 @@ constexpr char kZhHansBlob[] =
     "编辑设备\0"
     "保存\0"
     "重置\0"
-    "台式机|笔记本|游戏|服务器|终端|家庭|工作|电视|云|手机|媒体|自定义图片\0";
+    "台式机|笔记本|游戏|服务器|终端|家庭|工作|电视|云|手机|媒体|自定义图片\0"
+    "Tailscale 已开启\0"
+    "Tailscale 已关闭\0"
+    "未安装 Tailscale\0"
+    "未登录 Tailscale\0"
+    "Tailscale 正在连接…\0"
+    "目前无法通过 Tailscale 访问\0"
+    "开启 Tailscale\0"
+    "安装 Tailscale\0"
+    "登录 Tailscale\0"
+    "正在开启…\0"
+    "无法开启 Tailscale，请尝试使用 Tailscale 应用。\0"
+    "仅限局域网\0";
 
 constexpr char kZhHantBlob[] =
     "TailRemote\0"
@@ -339,7 +363,19 @@ constexpr char kZhHantBlob[] =
     "編輯裝置\0"
     "儲存\0"
     "重設\0"
-    "桌上型電腦|筆記型電腦|遊戲|伺服器|終端機|家庭|工作|電視|雲端|手機|媒體|自訂圖片\0";
+    "桌上型電腦|筆記型電腦|遊戲|伺服器|終端機|家庭|工作|電視|雲端|手機|媒體|自訂圖片\0"
+    "Tailscale 已開啟\0"
+    "Tailscale 已關閉\0"
+    "未安裝 Tailscale\0"
+    "未登入 Tailscale\0"
+    "Tailscale 正在連線…\0"
+    "目前無法透過 Tailscale 連線\0"
+    "開啟 Tailscale\0"
+    "安裝 Tailscale\0"
+    "登入 Tailscale\0"
+    "正在開啟…\0"
+    "無法開啟 Tailscale，請改用 Tailscale 應用程式。\0"
+    "僅限區域網路\0";
 
 constexpr char kJaBlob[] =
     "TailRemote\0"
@@ -431,7 +467,19 @@ constexpr char kJaBlob[] =
     "デバイスを編集\0"
     "保存\0"
     "リセット\0"
-    "デスクトップ|ノートPC|ゲーム|サーバー|ターミナル|自宅|仕事|テレビ|クラウド|モバイル|メディア|カスタム画像\0";
+    "デスクトップ|ノートPC|ゲーム|サーバー|ターミナル|自宅|仕事|テレビ|クラウド|モバイル|メディア|カスタム画像\0"
+    "Tailscale オン\0"
+    "Tailscale オフ\0"
+    "Tailscale 未インストール\0"
+    "Tailscale 未サインイン\0"
+    "Tailscale に接続中…\0"
+    "現在 Tailscale 経由で接続できません\0"
+    "Tailscale をオンにする\0"
+    "Tailscale をインストール\0"
+    "Tailscale にサインイン\0"
+    "オンにしています…\0"
+    "オンにできませんでした。Tailscale アプリをお試しください。\0"
+    "LAN のみ\0";
 
 constexpr char kKoBlob[] =
     "TailRemote\0"
@@ -523,7 +571,19 @@ constexpr char kKoBlob[] =
     "기기 편집\0"
     "저장\0"
     "초기화\0"
-    "데스크톱|노트북|게임|서버|터미널|집|업무|TV|클라우드|모바일|미디어|사용자 이미지\0";
+    "데스크톱|노트북|게임|서버|터미널|집|업무|TV|클라우드|모바일|미디어|사용자 이미지\0"
+    "Tailscale 켜짐\0"
+    "Tailscale 꺼짐\0"
+    "Tailscale 설치 안 됨\0"
+    "Tailscale 로그아웃됨\0"
+    "Tailscale 연결 중…\0"
+    "지금은 Tailscale로 접속할 수 없음\0"
+    "Tailscale 켜기\0"
+    "Tailscale 설치\0"
+    "Tailscale 로그인\0"
+    "켜는 중…\0"
+    "Tailscale을 켜지 못했습니다. Tailscale 앱을 사용해 보세요.\0"
+    "LAN 전용\0";
 
 constexpr char kDeBlob[] =
     "TailRemote\0"
@@ -615,7 +675,19 @@ constexpr char kDeBlob[] =
     "Gerät bearbeiten\0"
     "Speichern\0"
     "Zurücksetzen\0"
-    "Desktop|Laptop|Gaming|Server|Terminal|Zuhause|Arbeit|Fernseher|Cloud|Mobil|Medien|Eigenes Bild\0";
+    "Desktop|Laptop|Gaming|Server|Terminal|Zuhause|Arbeit|Fernseher|Cloud|Mobil|Medien|Eigenes Bild\0"
+    "Tailscale an\0"
+    "Tailscale aus\0"
+    "Tailscale nicht installiert\0"
+    "Bei Tailscale abgemeldet\0"
+    "Tailscale verbindet…\0"
+    "Gerade nicht über Tailscale erreichbar\0"
+    "Tailscale einschalten\0"
+    "Tailscale installieren\0"
+    "Bei Tailscale anmelden\0"
+    "Wird eingeschaltet…\0"
+    "Einschalten fehlgeschlagen. Versuch es in der Tailscale-App.\0"
+    "Nur LAN\0";
 
 constexpr char kFrBlob[] =
     "TailRemote\0"
@@ -707,7 +779,19 @@ constexpr char kFrBlob[] =
     "Modifier l’appareil\0"
     "Enregistrer\0"
     "Réinitialiser\0"
-    "Ordinateur|Portable|Jeux|Serveur|Terminal|Maison|Travail|Télévision|Cloud|Mobile|Multimédia|Image personnalisée\0";
+    "Ordinateur|Portable|Jeux|Serveur|Terminal|Maison|Travail|Télévision|Cloud|Mobile|Multimédia|Image personnalisée\0"
+    "Tailscale activé\0"
+    "Tailscale désactivé\0"
+    "Tailscale non installé\0"
+    "Déconnecté de Tailscale\0"
+    "Connexion de Tailscale…\0"
+    "Injoignable via Tailscale pour le moment\0"
+    "Activer Tailscale\0"
+    "Installer Tailscale\0"
+    "Se connecter à Tailscale\0"
+    "Activation…\0"
+    "Échec de l’activation. Essayez l’app Tailscale.\0"
+    "LAN uniquement\0";
 
 constexpr char kEsBlob[] =
     "TailRemote\0"
@@ -799,7 +883,19 @@ constexpr char kEsBlob[] =
     "Editar dispositivo\0"
     "Guardar\0"
     "Restablecer\0"
-    "Escritorio|Portátil|Juegos|Servidor|Terminal|Casa|Trabajo|Televisor|Nube|Móvil|Multimedia|Imagen propia\0";
+    "Escritorio|Portátil|Juegos|Servidor|Terminal|Casa|Trabajo|Televisor|Nube|Móvil|Multimedia|Imagen propia\0"
+    "Tailscale activado\0"
+    "Tailscale desactivado\0"
+    "Tailscale no instalado\0"
+    "Sin sesión en Tailscale\0"
+    "Tailscale conectando…\0"
+    "No accesible por Tailscale ahora\0"
+    "Activar Tailscale\0"
+    "Instalar Tailscale\0"
+    "Iniciar sesión en Tailscale\0"
+    "Activando…\0"
+    "No se pudo activar. Prueba la app de Tailscale.\0"
+    "Solo LAN\0";
 
 constexpr char kPtBlob[] =
     "TailRemote\0"
@@ -891,7 +987,19 @@ constexpr char kPtBlob[] =
     "Editar dispositivo\0"
     "Salvar\0"
     "Redefinir\0"
-    "Desktop|Notebook|Jogos|Servidor|Terminal|Casa|Trabalho|TV|Nuvem|Celular|Mídia|Imagem personalizada\0";
+    "Desktop|Notebook|Jogos|Servidor|Terminal|Casa|Trabalho|TV|Nuvem|Celular|Mídia|Imagem personalizada\0"
+    "Tailscale ativado\0"
+    "Tailscale desativado\0"
+    "Tailscale não instalado\0"
+    "Sem sessão no Tailscale\0"
+    "Tailscale conectando…\0"
+    "Inacessível pelo Tailscale agora\0"
+    "Ativar Tailscale\0"
+    "Instalar Tailscale\0"
+    "Entrar no Tailscale\0"
+    "Ativando…\0"
+    "Não foi possível ativar. Tente o app do Tailscale.\0"
+    "Somente LAN\0";
 
 struct LocaleBlob {
     const char* data;

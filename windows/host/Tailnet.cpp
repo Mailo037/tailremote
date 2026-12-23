@@ -1,6 +1,7 @@
 #include "Tailnet.h"
 #include "WinFs.h"
 #include <windows.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <algorithm>
 #include <thread>
@@ -52,6 +53,65 @@ std::wstring resolveTailscaleExe() {
 
 bool isTailscaleInstalled() {
     return !resolveTailscaleExe().empty();
+}
+
+namespace {
+// 0 when the service cannot be queried.
+DWORD tailscaleServiceState() {
+    ScHandle scm{OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)};
+    if (!scm.h) return 0;
+    ScHandle svc{OpenServiceW(scm.h, L"Tailscale", SERVICE_QUERY_STATUS)};
+    SERVICE_STATUS st{};
+    return svc.h && QueryServiceStatus(svc.h, &st) ? st.dwCurrentState : 0;
+}
+} // namespace
+
+TailscaleStatus tailscaleStatus() {
+    if (!isTailscaleInstalled()) return {TailscaleState::Missing, {}};
+    const DWORD service = tailscaleServiceState();
+    if (service == SERVICE_STOPPED || service == SERVICE_STOP_PENDING) return {TailscaleState::Off, {}};
+    if (service == SERVICE_START_PENDING) return {TailscaleState::Starting, {}};
+    std::string raw, err;
+    if (!tailscale(L"status --json --peers=false", raw, err)) return {};
+    auto doc = JsonDoc::parse(raw);
+    if (!doc.isObject()) return {};
+    return {tailscaleStateFromBackend(doc.root().str("BackendState")), doc.root().str("AuthURL")};
+}
+
+bool startTailscaleService() {
+    if (tailscaleServiceState() == SERVICE_RUNNING) return true;
+    DWORD err = 0;
+    {
+        ScHandle scm{OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)};
+        ScHandle svc{scm.h ? OpenServiceW(scm.h, L"Tailscale", SERVICE_START) : nullptr};
+        if (!svc.h || !StartServiceW(svc.h, 0, nullptr)) err = GetLastError();
+    }
+    if (err == ERROR_ACCESS_DENIED) {
+        wchar_t sys[MAX_PATH]{};
+        GetSystemDirectoryW(sys, MAX_PATH);
+        const auto sc = fs::join(sys, L"sc.exe");
+        SHELLEXECUTEINFOW sei{sizeof sei};
+        sei.lpVerb = L"runas";
+        sei.lpFile = sc.c_str();
+        sei.lpParameters = L"start Tailscale";
+        sei.nShow = SW_HIDE;
+        if (!ShellExecuteExW(&sei)) return false;
+    } else if (err && err != ERROR_SERVICE_ALREADY_RUNNING) {
+        return false;
+    }
+    for (int i = 0; i < 60; ++i) {
+        if (tailscaleServiceState() == SERVICE_RUNNING) return true;
+        Sleep(200);
+    }
+    return false;
+}
+
+bool startTailscaleTray() {
+    const auto exe = resolveTailscaleExe();
+    if (exe.empty()) return false;
+    const auto tray = fs::join(fs::parentPath(exe), L"tailscale-ipn.exe");
+    if (!fs::isRegularFile(tray)) return false;
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", tray.c_str(), nullptr, nullptr, SW_SHOWNOACTIVATE)) > 32;
 }
 
 std::wstring executableDirectory() {

@@ -59,6 +59,8 @@
 - Uses the same surfaces, radii, and text levels as the web viewer.
 - The Tailscale and LAN / VPN cards share one grid: `40px` icon tile, title and subtitle column, `34px` controls, `88px` QR code with `16px` insets.
 - Device rows are `60px` high. The hover surface keeps an even `6px` gap to the card edge and to the next row, with `10px` around the icon tile and the action button inside it.
+- The Tailscale card always shows the Tailscale state next to the PC name. When it is off, signed out, or missing, the link and QR code give way to one accent-filled button that fixes it. An accent fill means the user has to act before things work; at most one such button is visible, and it turns neutral while the action runs.
+- Menu items carry a `16px` icon from the shared set in `PanelPeerEdit.cpp`.
 - Every device has a menu (three dots, right-click, or menu key) with the row action, copy link, and edit. Names and icons are stored per user on this PC; the icon set matches `android/assets/launcher.js`.
 - Buttons, device icons, the logo tile, and signal bars stay neutral (`--s2` / `--s3` fills with `--t1` glyphs and text).
 - The accent marks only what is selected or connected right now: the device controlling this PC, the connected status dot, and check marks. Switched-on toggles use a `--t1` track with a dark knob. It is also used for the available-update badge and the keyboard focus ring.

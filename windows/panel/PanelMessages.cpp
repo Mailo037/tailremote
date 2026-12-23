@@ -6,8 +6,10 @@ namespace panel_ui {
 LRESULT handlePanelTimer(HWND w, UINT_PTR timer) {
     if (timer == 1)
         refresh();
-    if (timer == 3)
+    if (timer == 3) {
         beginDiscovery(true);
+        probeTailscale();
+    }
     if (timer == 2) {
         tsCopied = false;
         KillTimer(w, 2);
@@ -202,6 +204,12 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
         }
         return 0;
     }
+    case tailscaleProbed:
+        if (window && IsWindow(w)) onTailscaleProbed(a);
+        return 0;
+    case tailscaleTurnOnDone:
+        if (window && IsWindow(w)) onTailscaleTurnOnDone(a, b != 0);
+        return 0;
     case wakeDone: {
         std::unique_ptr<WakeDonePayload> payload(reinterpret_cast<WakeDonePayload *>(b));
         if (!window || !IsWindow(w) || !payload)

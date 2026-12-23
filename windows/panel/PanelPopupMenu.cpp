@@ -16,6 +16,10 @@ bool hasCheckedItem(const std::vector<PopupMenuItem> &items) {
     return std::any_of(items.begin(), items.end(), [](const PopupMenuItem &it) { return it.checked; });
 }
 
+bool hasIconItem(const std::vector<PopupMenuItem> &items) {
+    return std::any_of(items.begin(), items.end(), [](const PopupMenuItem &it) { return it.icon != MenuIcon::None; });
+}
+
 int popupHitTest(const PopupMenuState &st, int y) {
     if (!st.items)
         return -1;
@@ -59,7 +63,7 @@ LRESULT CALLBACK popupMenuProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             const float padX = pxf(6.0f);
             const float checkCx = pxf(21.0f);
             const bool anyChecked = hasCheckedItem(*st->items);
-            const float textX = pxf(anyChecked ? 34.0f : 16.0f);
+            const float textX = pxf(hasIconItem(*st->items) ? 42.0f : anyChecked ? 34.0f : 16.0f);
             const float textW = std::max(1.0f, float(bw) - textX - pxf(16.0f));
             for (size_t i = 0; i < st->items->size(); ++i) {
                 const auto &it = (*st->items)[i];
@@ -76,6 +80,7 @@ LRESULT CALLBACK popupMenuProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
                     drawCheckIcon(checkCx, y + h * 0.5f, it.disabled ? theme.muted : theme.accent);
                 }
                 COLORREF fg = it.disabled ? theme.muted : theme.ink;
+                drawMenuIcon(it.icon, pxf(24.0f), y + h * 0.5f, pxf(16.0f), fg);
                 drawText(it.label, theme.fmtRegular.Get(), textX, y, textW, h, fg);
             }
 
@@ -202,7 +207,7 @@ UINT showPopupMenu(HWND owner, int screenX, int screenY, const std::vector<Popup
         if (it.id != 0)
             maxLabelW = std::max(maxLabelW, measureTextWidth(it.label, theme.fmtRegular.Get()));
     }
-    int menuW = std::max<int>(px(164), int(std::ceil(maxLabelW)) + px(hasCheckedItem(items) ? 50 : 32));
+    int menuW = std::max<int>(px(164), int(std::ceil(maxLabelW)) + px(hasIconItem(items) ? 58 : hasCheckedItem(items) ? 50 : 32));
     int menuH = y + padY;
 
     POINT pt{screenX, screenY};

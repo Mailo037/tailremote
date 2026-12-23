@@ -57,6 +57,19 @@ constexpr IconShape kPictureIcon[] = {
     {false, 0, 0, 0, 0, 0, "M2.75 11.25L6 8l2.5 2.5l1.75-1.75l3 3M6 5.75h.01"},
 };
 
+constexpr IconShape kPowerIcon[] = {{false, 0, 0, 0, 0, 0, "M8 2v5.25M4.9 4.1a5 5 0 1 0 6.2 0"}};
+constexpr IconShape kDownloadIcon[] = {
+    {false, 0, 0, 0, 0, 0, "M8 2.5v7.5M4.75 7L8 10.25L11.25 7M3 13.25h10"}};
+constexpr IconShape kSignInIcon[] = {
+    {false, 0, 0, 0, 0, 0,
+     "M9.75 2.5h2.25a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9.75M2.5 8h7M6.75 5.25L9.5 8l-2.75 2.75"}};
+constexpr IconShape kLinkIcon[] = {
+    {false, 0, 0, 0, 0, 0,
+     "M6.5 9.5l3-3M7.5 4.75l1-1a2.65 2.65 0 0 1 3.75 3.75l-1 1M8.5 11.25l-1 1a2.65 2.65 0 0 1-3.75-3.75l1-1"}};
+constexpr IconShape kEditIcon[] = {
+    {true, 0, 0, 0, 0, 0, "M10.1 3.15l2.75 2.75L6.25 12.5H3.5V9.75Z"},
+    {false, 0, 0, 0, 0, 0, "M8.6 4.65l2.75 2.75"}};
+
 int iconIndex(std::string_view key) {
     for (int i = 0; i < kIconCount; ++i)
         if (key == kIcons[i].key) return i;
@@ -585,6 +598,18 @@ void openPeerEditor(const Peer &peer) {
 int hoveredMore = -1;
 } // namespace
 
+void drawMenuIcon(MenuIcon icon, float cx, float cy, float size, COLORREF color) {
+    switch (icon) {
+    case MenuIcon::Connect: drawIconShapes(kIcons[0].shapes, 2, cx, cy, size, color); break;
+    case MenuIcon::Wake:    drawIconShapes(kPowerIcon, std::size(kPowerIcon), cx, cy, size, color); break;
+    case MenuIcon::Link:    drawIconShapes(kLinkIcon, std::size(kLinkIcon), cx, cy, size, color); break;
+    case MenuIcon::Edit:    drawIconShapes(kEditIcon, std::size(kEditIcon), cx, cy, size, color); break;
+    case MenuIcon::Download: drawIconShapes(kDownloadIcon, 1, cx, cy, size, color); break;
+    case MenuIcon::SignIn:   drawIconShapes(kSignInIcon, 1, cx, cy, size, color); break;
+    case MenuIcon::None:    break;
+    }
+}
+
 const std::wstring &peerDisplayName(const Peer &peer) {
     const auto &c = customFor(peer);
     return c.name.empty() ? peer.name : c.name;
@@ -657,9 +682,17 @@ void openPeerMenu(size_t index, int screenX, int screenY) {
     const Peer peer = peers[index]; // the list can refresh while the menu is open
     enum { Action = 1, CopyLink, Edit };
     std::vector<PopupMenuItem> items;
-    if (peer.available || peer.canWake) items.push_back({Action, peerActionLabel(peer)});
-    if (!peer.url.empty()) items.push_back({CopyLink, T(tv::i18n::Key::BtnCopyLink)});
-    items.push_back({Edit, T(tv::i18n::Key::DeviceEdit)});
+    auto add = [&](UINT id, std::wstring label, MenuIcon icon) {
+        PopupMenuItem item;
+        item.id = id;
+        item.label = std::move(label);
+        item.icon = icon;
+        items.push_back(std::move(item));
+    };
+    if (peer.available || peer.canWake)
+        add(Action, peerActionLabel(peer), peer.available ? MenuIcon::Connect : MenuIcon::Wake);
+    if (!peer.url.empty()) add(CopyLink, T(tv::i18n::Key::BtnCopyLink), MenuIcon::Link);
+    add(Edit, T(tv::i18n::Key::DeviceEdit), MenuIcon::Edit);
     const UINT choice = showPopupMenu(mainWindow, screenX, screenY, items);
     if (!mainWindow || !IsWindow(mainWindow)) return;
     syncPeerMoreHover(-1);

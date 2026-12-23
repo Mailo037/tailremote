@@ -51,12 +51,13 @@ constexpr UINT fetched = WM_APP + 1, discovered = WM_APP + 2, serviceDone = WM_A
                directToggleStepDone = WM_APP + 8, vddStageMsg = WM_APP + 9, vddInstallDone = WM_APP + 10,
                triggerManualUpdateCheck = WM_APP + 20,
                triggerSilentUpdateCheck = WM_APP + 21, uiaActivateMsg = WM_APP + 22,
-               wakeDone = WM_APP + 23;
+               wakeDone = WM_APP + 23, tailscaleProbed = WM_APP + 25, tailscaleTurnOnDone = WM_APP + 26;
 
 enum ID {
     QR = 10,
     Copy = 11,
     Login = 13,
+    TsPower = 14,
     RemoteUnlock = 15,
     TabTailscale = 20,
     TabDirect = 21,
@@ -184,11 +185,15 @@ void initThemeFonts();
 void readTextScale();
 void releaseRenderResources();
 
+enum class MenuIcon { None, Connect, Wake, Link, Edit, Download, SignIn };
+void drawMenuIcon(MenuIcon icon, float cx, float cy, float size, COLORREF color);
+
 struct PopupMenuItem {
     UINT id = 0; // 0 = separator
     std::wstring label;
     bool checked = false;
     bool disabled = false;
+    MenuIcon icon = MenuIcon::None;
 };
 
 // Dialog window procs & launchers implemented in PanelDialogs.cpp

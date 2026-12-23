@@ -94,7 +94,7 @@ bool isTailscaleUnexpectedError() {
 
 float desiredCardHeight() {
     if (shareTab == ShareTab::Tailscale) {
-        if (!model.url.empty())
+        if (!model.url.empty() || tailscaleNeedsAction())
             return 120.0f;
         return (isTailscaleHttpsRequired() || isTailscaleUnexpectedError()) ? 114.0f : 72.0f;
     }
@@ -208,7 +208,7 @@ void layout() {
 
     // Tailscale card controls (card x = 20..width-20, h = 120; QR = 88x88 with exact 16dip top/bottom/right)
     int cardTop = kShareCardTop;
-    int textWidth = width - ((!model.url.empty() && !compact()) ? 226 : 124);
+    int textWidth = width - ((!model.url.empty() && !tailscaleNeedsAction() && !compact()) ? 226 : 124);
     putScrollable(HostLabel, 88, cardTop + 14, textWidth, 21);
     putScrollable(HintLabel, 88, cardTop + 36, textWidth, 18);
     putScrollable(Copy, 36, cardTop + 69, 116, 34);
@@ -218,6 +218,10 @@ void layout() {
         int consoleW = std::clamp(
             int(std::ceil(measureTextWidth(controls[TsOpenConsole].text, fmtSemiBold.Get()) / scaleF)) + 36, 116,
             std::max(116, width - 72));
+        int powerW = std::clamp(
+            int(std::ceil(measureTextWidth(controls[TsPower].text, fmtSemiBold.Get()) / scaleF)) + 46, 116,
+            std::max(116, width - 72));
+        putScrollable(TsPower, 36, cardTop + 69, powerW, 34);
         putScrollable(TsOpenConsole, 36, cardTop + 68, consoleW, 32);
         int tsAiW = std::clamp(
             int(std::ceil(measureTextWidth(controls[TsCopyAiBtn].text, fmtSemiBold.Get()) / scaleF)) + 36, 116,
@@ -370,8 +374,12 @@ void render(bool forceLayout) {
     std::wstring hintText;
     if (!hasFetched)
         hintText = T(tv::i18n::Key::HintStartingHost);
+    else if (tailscaleNeedsAction())
+        hintText = tailscaleHint();
     else if (!model.reachable)
         hintText = T(tv::i18n::Key::HintWaitingHost);
+    else if (model.url.empty() && tailscaleSettling() && !isTailscaleHttpsRequired())
+        hintText = T(tv::i18n::Key::HintConnectingTailscale);
     else if (!model.url.empty() && !model.displays)
         hintText = T(tv::i18n::Key::HintConnectDisplay);
     else if (!model.url.empty())
@@ -400,8 +408,12 @@ void render(bool forceLayout) {
     }
 
     const bool showTs = (shareTab == ShareTab::Tailscale);
-    const bool httpsReq = isTailscaleHttpsRequired();
-    const bool tsUnexpected = isTailscaleUnexpectedError();
+    const bool tsAction = tailscaleNeedsAction();
+    const bool httpsReq = !tsAction && isTailscaleHttpsRequired();
+    const bool tsUnexpected = !tsAction && !tailscaleSettling() && isTailscaleUnexpectedError();
+    set(TsPower, tailscaleButtonLabel());
+    showIfChanged(TsPower, showTs && tsAction);
+    enableIfChanged(TsPower, !tailscaleTurningOn());
     if (httpsReq != c.httpsReq || tsUnexpected != c.tsUnexpected) {
         c.httpsReq = httpsReq;
         c.tsUnexpected = tsUnexpected;
@@ -409,8 +421,8 @@ void render(bool forceLayout) {
     }
     showIfChanged(HostLabel, showTs);
     showIfChanged(HintLabel, showTs);
-    showIfChanged(Copy, showTs && !model.url.empty());
-    showIfChanged(QR, showTs && !model.url.empty() && !compact() && qr.has_value());
+    showIfChanged(Copy, showTs && !tsAction && !model.url.empty());
+    showIfChanged(QR, showTs && !tsAction && !model.url.empty() && !compact() && qr.has_value());
     enableIfChanged(Copy, !model.url.empty());
     enableIfChanged(QR, !model.url.empty());
     showIfChanged(TsOpenConsole, showTs && httpsReq);
@@ -479,7 +491,7 @@ void render(bool forceLayout) {
         invalidateControl(DirToggle);
     }
 
-    const bool tsActive = !model.url.empty() && model.networkError.empty();
+    const bool tsActive = !tsAction && !model.url.empty() && model.networkError.empty();
     const bool dirActive = model.directEnabled && model.directError.empty();
     if (!c.initialized || shareTab != c.shareTab || tsActive != c.tsActive)
         invalidateControl(TabTailscale);
@@ -497,6 +509,7 @@ void render(bool forceLayout) {
                                    : !model.displays   ? T(tv::i18n::Key::StatusNoDisplay)
                                    : model.connections ? tv::i18n::format(T(tv::i18n::Key::StatusConnectedFmt), L"{n}",
                                                                           std::to_wstring(model.connections))
+                                                       : !tsActive         ? T(tv::i18n::Key::StatusLanOnly)
                                                        : T(tv::i18n::Key::StatusReady);
     if (controls[StatusLabel].text != nextState) {
         set(StatusLabel, nextState);

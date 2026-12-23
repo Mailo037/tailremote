@@ -59,6 +59,21 @@ extern tv::FlatMap<std::wstring, PeerWakeFeedback> peerWakeFeedback;
 inline std::wstring peerFeedbackKey(const Peer &p) {
     return !p.dns.empty() ? p.dns : tv::i18n::toWide(p.id);
 }
+// Tailscale state and turn-on button (PanelTailscale.cpp)
+bool tailscaleTurningOn();
+bool tailscaleTurnOnFailed();
+bool tailscaleNeedsAction();
+bool tailscaleSettling();
+bool tailscaleIsOn();
+std::wstring tailscaleStateLabel();
+std::wstring tailscaleHint();
+std::wstring tailscaleButtonLabel();
+MenuIcon tailscaleButtonIcon();
+void probeTailscale();
+void onTailscaleProbed(WPARAM state);
+void activateTailscaleButton();
+void onTailscaleTurnOnDone(WPARAM state, bool signInOpened);
+
 // Device names and icons (PanelPeerEdit.cpp)
 extern HWND peerEditWindow;
 const std::wstring &peerDisplayName(const Peer &peer);

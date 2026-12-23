@@ -239,6 +239,23 @@ inline std::string resolvePeerDisplayName(
 }
 
 bool isTailscaleInstalled();
+enum class TailscaleState { Unknown, Missing, Off, SignIn, Starting, On };
+struct TailscaleStatus {
+    TailscaleState state = TailscaleState::Unknown;
+    std::string authUrl; // set while a sign-in is waiting for the browser
+};
+inline TailscaleState tailscaleStateFromBackend(std::string_view backend) {
+    if (backend == "Running") return TailscaleState::On;
+    if (backend == "Starting") return TailscaleState::Starting;
+    if (backend == "Stopped" || backend == "NoState") return TailscaleState::Off;
+    if (backend == "NeedsLogin") return TailscaleState::SignIn;
+    return TailscaleState::Unknown;
+}
+TailscaleStatus tailscaleStatus();
+// Starts the Tailscale service, asking for elevation only if this user may not start it. True once it runs.
+bool startTailscaleService();
+// Starts the Tailscale tray app next to tailscale.exe.
+bool startTailscaleTray();
 bool tailscale(std::wstring args, std::string& out, std::string& err, TailnetErrKind* kindOut = nullptr);
 struct TailnetPeer {
     std::string id, name, hostName, dns, os, curAddr, relay, url, deviceType, lastSeen;

@@ -533,6 +533,7 @@ void activate(int id) {
         PostMessageW(window, WM_CLOSE, 0, 0);
         return;
     }
+    case TsPower: activateTailscaleButton(); return;
     case TsOpenConsole: {
         if (!openUrl(L"https://login.tailscale.com/admin/dns")) {
             MessageBoxW(window, T(tv::i18n::Key::ErrOpenBrowser).c_str(), T(tv::i18n::Key::AppTitle).c_str(),

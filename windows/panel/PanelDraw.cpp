@@ -22,12 +22,29 @@ static void drawControl(int id) {
                                  : id == SectionLabel || id == PeersTitle    ? fmtMedium.Get()
                                  : id == DirectSubtitle || id == NoInterface ? fmtSmall.Get()
                                                                                         : fmtRegular.Get();
-        bool isErrHint = (id == HintLabel && model.url.empty() && !model.networkError.empty()) ||
+        bool isErrHint = (id == HintLabel && (tailscaleNeedsAction() ? tailscaleTurnOnFailed()
+                                              : model.url.empty() && !model.networkError.empty() &&
+                                                    !tailscaleSettling())) ||
                          (id == DirectSubtitle && !model.directError.empty());
         COLORREF col = id == HostLabel || id == DirectTitle ? ink
                        : isErrHint                                                         ? warnOrange
                                                                                            : muted;
-        drawText(controls[id].text, fmt, 0.0f, 0.0f, float(bw), float(bh), col);
+        const std::wstring state = id == HostLabel ? tailscaleStateLabel() : std::wstring();
+        if (state.empty()) {
+            drawText(controls[id].text, fmt, 0.0f, 0.0f, float(bw), float(bh), col);
+        } else {
+            // Name followed by a quiet "Tailscale on/off" status; a long name is shortened first.
+            const float dotR = pxf(3.0f), gap = pxf(12.0f);
+            const float stateW = dotR * 2.0f + pxf(5.0f) + measureTextWidth(state, fmtSmall.Get()) + pxf(2.0f);
+            const float nameW = std::min(measureTextWidth(controls[id].text, fmt) + pxf(1.0f),
+                                         std::max(pxf(40.0f), float(bw) - stateW - gap));
+            drawText(controls[id].text, fmt, 0.0f, 0.0f, nameW, float(bh), col);
+            const float x = nameW + gap;
+            auto dot = makeBrush(tailscaleIsOn() ? ink : muted);
+            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + dotR, float(bh) * 0.5f + pxf(1.0f)), dotR, dotR), dot.Get());
+            const float textX = x + dotR * 2.0f + pxf(5.0f);
+            drawText(state, fmtSmall.Get(), textX, pxf(1.0f), std::max(1.0f, float(bw) - textX), float(bh), muted);
+        }
     } else if (id == TabTailscale || id == TabDirect) {
         bool isTs = (id == TabTailscale);
         bool selected = (isTs && shareTab == ShareTab::Tailscale) || (!isTs && shareTab == ShareTab::Direct);
@@ -66,8 +83,18 @@ static void drawControl(int id) {
                         sw, st.Get());
         rt->DrawLine(D2D1::Point2F(cx, cy + pxf(2.0f)), D2D1::Point2F(cx + pxf(3.4f), cy - pxf(1.6f)), br.Get(),
                         sw, st.Get());
+    } else if (id == TsPower) {
+        // Accent fill: nothing works over Tailscale until the user presses this.
+        const COLORREF fg = enabled ? accentText : muted;
+        fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f),
+                      !enabled ? tint : (hot && !pressed) ? theme.accentHover : accent, line, highContrast ? 1.0f : 0.0f, highContrast ? 1.0f : 0.0f);
+        const float tw = measureTextWidth(control.text, fmtSemiBold.Get());
+        const float iconW = pxf(16.0f), gap = pxf(6.0f);
+        const float x = std::max(pxf(8.0f), (float(bw) - iconW - gap - tw) * 0.5f);
+        drawMenuIcon(tailscaleButtonIcon(), x + iconW * 0.5f, float(bh) * 0.5f, iconW, fg);
+        drawText(control.text, fmtSemiBold.Get(), x + iconW + gap, 0.0f, tw + pxf(2.0f), float(bh), fg);
     } else if (id == TsOpenConsole) {
-        COLORREF fill = pressed ? segSelected : hot ? btnHover : tint;
+        COLORREF fill = (hot && !pressed) ? theme.accentHover : accent;
         fillRoundRect(0.0f, 0.0f, float(bw), float(bh), pxf(10.0f), fill, line, highContrast ? 1.0f : 0.0f,
                       highContrast ? 1.0f : 0.0f);
         auto name = controls[TsOpenConsole].text;
@@ -75,7 +102,7 @@ static void drawControl(int id) {
         float gap = pxf(6.0f), arrowW = pxf(10.0f);
         float totalW = tw + gap + arrowW;
         float startX = std::max(pxf(10.0f), (float(bw) - totalW) * 0.5f);
-        COLORREF fg = ink;
+        COLORREF fg = accentText;
         drawText(name, fmtSemiBold.Get(), startX, 0.0f, tw + pxf(2.0f), float(bh), fg);
         drawArrowUpRight(startX + tw + gap + arrowW * 0.5f, float(bh) * 0.5f, fg);
     } else if (id == TsCopyAiBtn || id == DirCopyAiBtn) {
@@ -109,7 +136,8 @@ static void drawControl(int id) {
         auto text = controls[StatusLabel].text;
         bool ok = (!model.url.empty() || model.directEnabled) && model.displays > 0;
         bool hasConn = ok && model.connections > 0;
-        COLORREF dotCol = hasConn ? accent : ok ? ink : muted;
+        const bool ready = ok && !model.url.empty() && !tailscaleNeedsAction();
+        COLORREF dotCol = hasConn ? accent : ready ? ink : muted;
         COLORREF textCol = hasConn ? ink : muted;
         float dotR = pxf(3.2f);
         auto dotBr = makeBrush(dotCol);
@@ -531,7 +559,7 @@ void paint() {
         fillRoundRect(pxf(20.0f), pxf(cardTopF), pxf(float(width - 40)), pxf(cardH), pxf(16.0f), card, line,
                       borderAlpha, highContrast ? 1.0f : 0.0f);
         if (shareTab == ShareTab::Tailscale) {
-            drawLaptopTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), false,
+            drawLaptopTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), pxf(10.0f), tailscaleNeedsAction(),
                            model.deviceType == "desktop");
         } else {
             drawNetworkTile(pxf(36.0f), pxf(cardTopF + 15.0f), pxf(40.0f), pxf(40.0f), model.directEnabled);
@@ -548,7 +576,7 @@ void paint() {
         rt->SetTransform(D2D1::Matrix3x2F::Identity());
         rt->PushAxisAlignedClip(D2D1::RectF(0, float(px(kShareCardTop) - scrollY), float(client.right),
                                             pxf(float(kShareCardTop) + cardH) - scrollY), D2D1_ANTIALIAS_MODE_ALIASED);
-        for (int id : {HostLabel, HintLabel, Copy, QR, TsOpenConsole, TsCopyAiBtn, DirectTitle, DirToggle,
+        for (int id : {HostLabel, HintLabel, Copy, QR, TsPower, TsOpenConsole, TsCopyAiBtn, DirectTitle, DirToggle,
                        DirectSubtitle, DirCopyAiBtn, DirPortPill, DirAddrCombo, NoInterface, DirCopyBtn, DirResetBtn,
                        DirQrBtn})
             drawControl(id);
