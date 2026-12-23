@@ -508,15 +508,20 @@ bool setVirtualDisplay(int width, int height, bool hiDPI, std::string& error) {
         }
     }
 
-    // Fallback: custom resolution not yet in driver mode list, or driver has no monitor yet -> update XML & reload.
+    // Fallback: custom resolution not yet in the driver mode list, or the
+    // driver has no monitor yet. Update the XML and use the driver's safe
+    // display-count command. RELOAD_DRIVER calls into a broken upstream
+    // handler on current MttVDD releases and can crash WUDFHost.
     if (!writeSettingsXml(1, pxW, pxH, error, static_cast<int>(preferredHz)))
         return false;
 
-    const bool hadAttachedBeforeReload = !findVirtualDisplayDeviceName(true).empty();
-    const bool reloaded = sendPipeCommand(L"RELOAD_DRIVER");
+    const bool hadAttachedBeforeCountUpdate = !findVirtualDisplayDeviceName(true).empty();
+    const bool countUpdated = sendPipeCommand(L"SETDISPLAYCOUNT 1");
 
     bool sawDevice = false;
-    if (!waitAndApplyVirtualDisplayMode(pxW, pxH, 10000, reloaded, hadAttachedBeforeReload && reloaded, sawDevice, preferredHz)) {
+    if (!waitAndApplyVirtualDisplayMode(pxW, pxH, 10000, countUpdated,
+                                        hadAttachedBeforeCountUpdate && countUpdated,
+                                        sawDevice, preferredHz)) {
         restorePhysicalModes(savedPhysical);
         error = "Could not update the virtual display.";
         return false;
@@ -576,11 +581,20 @@ bool removeVirtualDisplay(std::string& error) {
         }
     }
 
-    if (virtualDevices.empty()) return true;
+    // Persist zero before detaching the GDI output. This also repairs stale
+    // driver state when Windows no longer reports the virtual monitor.
+    if (virtualDevices.empty()) {
+        if (!writeSettingsXml(0, 0, 0, error)) return false;
+        sendPipeCommand(L"SETDISPLAYCOUNT 0");
+        return true;
+    }
     if (totalAttached <= static_cast<int>(virtualDevices.size())) {
         error = "Cannot remove the only active display.";
         return false;
     }
+
+    if (!writeSettingsXml(0, 0, 0, error)) return false;
+    const bool countUpdated = sendPipeCommand(L"SETDISPLAYCOUNT 0");
 
     if (!detachViaDisplayConfig(virtualDevices)) {
         for (const auto& devName : virtualDevices) {
@@ -600,7 +614,9 @@ bool removeVirtualDisplay(std::string& error) {
         if (findVirtualDisplayDeviceName(true).empty()) return true;
         Sleep(200);
     }
-    error = "Virtual display could not be detached from desktop.";
+    error = countUpdated
+        ? "Virtual display could not be detached from desktop."
+        : "Virtual display could not be detached from desktop because the driver did not accept SETDISPLAYCOUNT 0.";
     return false;
 }
 
@@ -691,13 +707,15 @@ int runInstallVddDetailed(const std::vector<std::wstring>& args, std::string* de
     // 5. If initialCount > 0, wait for the virtual display to attach and apply the requested mode.
     if (initialCount > 0) {
         const bool hadAttached = !findVirtualDisplayDeviceName(true).empty();
-        bool reloaded = wasInstalled && sendPipeCommand(L"RELOAD_DRIVER");
+        bool countUpdated = wasInstalled && sendPipeCommand(L"SETDISPLAYCOUNT 1");
         bool sawDevice = false;
-        bool ok = waitAndApplyVirtualDisplayMode(width, height, 10000, reloaded, hadAttached && reloaded, sawDevice);
+        bool ok = waitAndApplyVirtualDisplayMode(width, height, 10000, countUpdated,
+                                                 hadAttached && countUpdated, sawDevice);
         if (!ok && !wasInstalled) {
             const bool hadAttachedNow = !findVirtualDisplayDeviceName(true).empty();
-            if (sendPipeCommand(L"RELOAD_DRIVER")) {
-                ok = waitAndApplyVirtualDisplayMode(width, height, 8000, true, hadAttachedNow, sawDevice);
+            if (sendPipeCommand(L"SETDISPLAYCOUNT 1")) {
+                ok = waitAndApplyVirtualDisplayMode(width, height, 8000, true,
+                                                    hadAttachedNow, sawDevice);
             }
         }
         restorePhysicalModes(savedPhysical);

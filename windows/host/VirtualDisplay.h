@@ -55,7 +55,7 @@ bool writeSettingsXml(int monitorCount, int customWidth, int customHeight, std::
 // Requires driver to be installed first.
 bool setVirtualDisplay(int width, int height, bool hiDPI, std::string& error);
 
-// Removes active virtual display (sets count=0 and reloads driver).
+// Removes active virtual display (sets count=0 and asks the driver to update).
 bool removeVirtualDisplay(std::string& error);
 
 // Returns true if the current process is elevated (Administrator or LocalSystem).
