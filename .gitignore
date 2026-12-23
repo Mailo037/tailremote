@@ -7,3 +7,6 @@ macos/dist/
 __pycache__/
 dist/
 tailrtc/.deps/
+android/build/
+android/dist/
+android/.keystore/

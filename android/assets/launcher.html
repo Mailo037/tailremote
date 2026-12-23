@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0e0e0f" />
+    <title>TailRemote</title>
+    <link rel="stylesheet" href="launcher.css" />
+    <script type="module" src="launcher.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topBar">
+        <div class="brand">
+          <img src="icon.svg" alt="" width="28" height="28" />
+          <h1>TailRemote</h1>
+        </div>
+        <div class="topActions">
+          <button id="refreshBtn" class="iconBtn" type="button" aria-label="Refresh">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 8a5 5 0 1 1-1.4-3.5L13 6" />
+              <path d="M13 3v3h-3" />
+            </svg>
+          </button>
+          <button id="addBtn" class="iconBtn accentBtn" type="button" aria-label="Add host">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3.25v9.5M3.25 8h9.5" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="errorBanner" class="errorBanner" hidden role="alert">
+        <span id="errorBannerText"></span>
+        <button id="errorRetryBtn" class="smallBtn" type="button"></button>
+      </div>
+
+      <section id="hostListWrap" class="listWrap" aria-label="Saved hosts">
+        <div id="hostList" class="hostList"></div>
+        <div id="emptyState" class="emptyState" hidden>
+          <div class="emptyTitle" data-i18n="empty.title"></div>
+          <p class="emptySub" data-i18n="empty.sub"></p>
+          <button id="emptyAddBtn" class="primaryBtn" type="button" data-i18n="action.addHost"></button>
+        </div>
+      </section>
+
+      <section id="autoConnectRow" class="settingCard" hidden>
+        <div class="settingInfo">
+          <span class="settingLabel" data-i18n="setting.autoConnect"></span>
+          <span id="autoConnectTarget" class="settingMeta"></span>
+        </div>
+        <button id="autoConnectToggle" class="toggleBtn" type="button" role="switch" aria-checked="false">
+          <span class="toggleKnob"></span>
+        </button>
+      </section>
+    </main>
+
+    <div id="sheetBackdrop" class="sheetBackdrop" hidden>
+      <form id="hostSheet" class="sheet" novalidate>
+        <h2 id="sheetTitle" class="sheetTitle"></h2>
+        <div class="fieldGroup">
+          <label class="fieldLabel" for="hostUrlInput" data-i18n="field.address"></label>
+          <input
+            id="hostUrlInput"
+            class="textInput"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="my-pc.ts.net:7443"
+            required
+          />
+        </div>
+        <div class="fieldGroup">
+          <label class="fieldLabel" for="hostNameInput" data-i18n="field.name"></label>
+          <input
+            id="hostNameInput"
+            class="textInput"
+            type="text"
+            autocomplete="off"
+            placeholder="Gaming PC"
+          />
+        </div>
+        <p id="sheetError" class="sheetError" hidden></p>
+        <div class="sheetActions">
+          <button id="sheetCancelBtn" class="secondaryBtn" type="button" data-i18n="action.cancel"></button>
+          <button id="sheetSaveBtn" class="primaryBtn" type="submit" data-i18n="action.save"></button>
+        </div>
+      </form>
+    </div>
+
+    <div id="menuBackdrop" class="menuBackdrop" hidden>
+      <div id="contextMenu" class="contextMenu" role="menu"></div>
+    </div>
+
+    <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+  </body>
+</html>

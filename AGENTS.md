@@ -17,6 +17,11 @@ Keep the web viewer zero-dependency (no runtime CDN assets, no npm runtime bundl
 - `web/panels.js`, `web/panel-stream.js`, `web/display-mode.js`, `web/display-switcher.js` — Display, stream, and host update panels built on the shared controls.
 - `web/overlay.js`, `web/i18n.js` — Connection/auth overlay, HUD stats, and localization packs (`web/i18n/*.json`).
 
+## Android Viewer App (`android/`)
+
+- Lightweight native Android WebView shell (`android/src/com/tailremote/viewer/MainActivity.java`) paired with a Variant C host launcher in `android/assets/`.
+- Built directly with Android SDK `aapt2`, `javac`, `d8`, `zipalign`, and `apksigner` via `android/build.ps1` (Windows) or `android/build.sh` (Linux/macOS), outputting `android/dist/TailRemote-android.apk`.
+
 ## UI & Consistency Rules
 
 - **English by default** in code, docs, and `EN_DICT` in `web/i18n.js`. Keep all 8 locale packs in `web/i18n/` in sync and update `I18N_VERSION` whenever a locale pack changes.
