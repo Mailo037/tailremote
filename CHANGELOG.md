@@ -3,6 +3,15 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.6.6 (2026-12-24)
+
+> Fixes Remote Unlock setup on some Windows PCs and the Android app version.
+
+### Fixes
+- **Remote Unlock setup on Windows**: Setup no longer fails with "Remote Unlock could not be set up" on PCs where signed-in users have Modify rights on the system drive root. All other install folder checks stay as strict as before.
+- **Android app version**: The app now reports its real version instead of always showing 1.0.0, so it no longer offers an update that is already installed. The build fails if the APK version is wrong.
+- **Android updates install in place**: Releases are now signed with one permanent key. Earlier releases each used a different key, so uninstall the old Android app once before installing v2.6.6. Later updates install normally.
+
 ## v2.6.5 (2026-12-23)
 
 > Android QR code scanner and native in-app APK self-updater.

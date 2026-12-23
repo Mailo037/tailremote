@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION_NAME="${1:-1.0.0}"
-VERSION_CODE="${2:-1}"
-
 ANDROID_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${ANDROID_DIR}/.." && pwd)"
+
+# aapt2 only applies --version-name/--version-code when the manifest does not set them itself.
+DEFAULT_VERSION="$(sed -nE 's/^set\(TAILREMOTE_VERSION "([0-9.]+)".*/\1/p' "${REPO_ROOT}/windows/CMakeLists.txt")"
+VERSION_NAME="${1:-${DEFAULT_VERSION}}"
+VERSION_CODE="${2:-1}"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 
 if [[ -z "${SDK}" || ! -d "${SDK}" ]]; then
@@ -73,4 +75,10 @@ FINAL_APK="${DIST_DIR}/TailRemote-android.apk"
   "${BUILD_DIR}/aligned.apk"
 
 "${BUILD_TOOLS}/apksigner" verify --verbose "${FINAL_APK}"
+
+BADGING="$("${BUILD_TOOLS}/aapt2" dump badging "${FINAL_APK}")"
+if [[ "${BADGING}" != *"versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"* ]]; then
+  echo "Error: APK does not report version ${VERSION_NAME} (${VERSION_CODE})." >&2
+  exit 1
+fi
 echo "OK: Built ${FINAL_APK}"

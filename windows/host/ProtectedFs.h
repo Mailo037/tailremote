@@ -489,6 +489,15 @@ inline bool isTrustedSecurityObject(const std::wstring& path,
     return true;
 }
 
+// Rights on an ancestor directory that would let a non-admin swap out the protected install folder.
+// DELETE is ignored on a volume root: the root itself can never be deleted or renamed, and removing its
+// children needs FILE_DELETE_CHILD (still forbidden) or DELETE on the child (checked separately). Some
+// Windows installs grant Authenticated Users "Modify" on the system drive root, which includes DELETE.
+constexpr ACCESS_MASK ancestorForbiddenMask(bool isVolumeRoot) noexcept {
+    constexpr ACCESS_MASK kMask = GENERIC_ALL | GENERIC_WRITE | WRITE_DAC | WRITE_OWNER | FILE_DELETE_CHILD;
+    return isVolumeRoot ? kMask : (kMask | DELETE);
+}
+
 inline bool isTrustedServiceDirectory(const std::wstring& dir) {
     if (dir.empty() || !isAbsolute(dir)) return false;
     const std::wstring norm = stripTrailingSeparators(normalize(dir));
@@ -502,8 +511,6 @@ inline bool isTrustedServiceDirectory(const std::wstring& dir) {
     constexpr ACCESS_MASK kLeafWriteMask =
         GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER |
         FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_DELETE_CHILD | FILE_WRITE_ATTRIBUTES;
-    constexpr ACCESS_MASK kAncestorWriteMask =
-        GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER | FILE_DELETE_CHILD;
 
     if (!isTrustedSecurityObject(norm, true, kLeafWriteMask, false)) return false;
 
@@ -511,8 +518,9 @@ inline bool isTrustedServiceDirectory(const std::wstring& dir) {
     for (;;) {
         const std::wstring parent = parentPath(cur);
         if (parent.empty() || _wcsicmp(parent.c_str(), cur.c_str()) == 0) break;
-        if (!isTrustedSecurityObject(parent, true, kAncestorWriteMask, true)) return false;
-        if (_wcsicmp(parent.c_str(), root.c_str()) == 0) break;
+        const bool isVolumeRoot = _wcsicmp(parent.c_str(), root.c_str()) == 0;
+        if (!isTrustedSecurityObject(parent, true, ancestorForbiddenMask(isVolumeRoot), true)) return false;
+        if (isVolumeRoot) break;
         cur = parent;
     }
     return true;

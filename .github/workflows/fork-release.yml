@@ -76,6 +76,8 @@ jobs:
             mkdir -p android/.keystore
             printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > android/.keystore/release.jks
             export ANDROID_KEYSTORE_PATH="$(pwd)/android/.keystore/release.jks"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set. This APK is signed with a throwaway key and cannot update an installed app."
           fi
           chmod +x android/build.sh
           ./android/build.sh "${{ needs.meta.outputs.version }}" "${{ needs.meta.outputs.version_code }}"

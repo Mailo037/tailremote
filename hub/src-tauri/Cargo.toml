@@ -1,6 +1,6 @@
 [package]
 name = "tailremote-hub"
-version = "2.6.5"
+version = "2.6.6"
 description = "Cross-platform Tauri Hub UI for TailRemote"
 authors = ["TailRemote"]
 edition = "2021"

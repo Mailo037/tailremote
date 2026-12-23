@@ -73,6 +73,17 @@ int testServiceDirectoryTrust() {
     CHECK(!fs::isTrustedServiceDirectory(L""));
     CHECK(!fs::isTrustedServiceExecutable(L""));
 
+    // "Modify" for Authenticated Users on C: (0x1301bf) must not block Remote Unlock setup, but the same
+    // rights on any folder below the root, or real control over the root, must.
+    constexpr ACCESS_MASK kModify = 0x1301bf;
+    static_assert((fs::ancestorForbiddenMask(true) & kModify) == 0);
+    static_assert((fs::ancestorForbiddenMask(false) & kModify) == DELETE);
+    for (ACCESS_MASK right : {ACCESS_MASK(FILE_DELETE_CHILD), ACCESS_MASK(WRITE_DAC), ACCESS_MASK(WRITE_OWNER),
+                              ACCESS_MASK(GENERIC_WRITE), ACCESS_MASK(GENERIC_ALL)}) {
+        CHECK((fs::ancestorForbiddenMask(true) & right) != 0);
+        CHECK((fs::ancestorForbiddenMask(false) & right) != 0);
+    }
+
     wchar_t sysDirBuf[MAX_PATH]{};
     const UINT sysLen = GetSystemDirectoryW(sysDirBuf, ARRAYSIZE(sysDirBuf));
     CHECK(sysLen > 0 && sysLen < ARRAYSIZE(sysDirBuf));

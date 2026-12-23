@@ -1,5 +1,5 @@
 param(
-    [string]$VersionName = "1.0.0",
+    [string]$VersionName = "",
     [int]$VersionCode = 1,
     [string]$KeystorePath = $env:ANDROID_KEYSTORE_PATH,
     [string]$KeystorePass = $env:ANDROID_KEYSTORE_PASS,
@@ -11,6 +11,12 @@ $ErrorActionPreference = "Stop"
 
 $AndroidDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $AndroidDir
+# aapt2 only applies --version-name/--version-code when the manifest does not set them itself.
+if (-not $VersionName) {
+    $CMakeText = Get-Content (Join-Path $RepoRoot "windows\CMakeLists.txt") -Raw
+    if ($CMakeText -notmatch 'set\(TAILREMOTE_VERSION "([0-9.]+)"') { throw "TAILREMOTE_VERSION not found" }
+    $VersionName = $Matches[1]
+}
 $Sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA "Android\Sdk" }
 
 if (-not (Test-Path $Sdk)) {
@@ -114,6 +120,11 @@ if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed" }
 
 & $Apksigner verify --verbose $FinalApk
 if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed" }
+
+$Badging = (& $Aapt2 dump badging $FinalApk) -join "`n"
+if (-not $Badging.Contains("versionCode='$VersionCode' versionName='$VersionName'")) {
+    throw "APK does not report version $VersionName ($VersionCode)"
+}
 
 $sizeKb = [Math]::Round((Get-Item $FinalApk).Length / 1KB, 1)
 Write-Host "OK: Built $FinalApk ($sizeKb KB)"

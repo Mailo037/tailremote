@@ -32,7 +32,7 @@ const state = {
     hostPath: null,
     launchAtLogin: false,
     remoteUnlock: false,
-    appVersion: '2.6.5',
+    appVersion: '2.6.6',
   },
   hasFetched: false,
   reachable: false,
@@ -201,7 +201,7 @@ function redactTokens(input) {
 }
 
 function buildAiPrompt(context, rawError, statusText) {
-  const ver = state.status?.update?.current || '2.6.5';
+  const ver = state.status?.update?.current || '2.6.6';
   const plat = state.env.platform === 'macos' ? 'macOS' : state.env.platform === 'linux' ? 'Linux' : 'Windows';
   return [
     'Troubleshoot this issue using https://tailremote.com/SKILL.md:',
@@ -822,7 +822,7 @@ function renderAccessPage() {
   if (!state.accessOpen) return;
 
   const supported = hasViewerAccessApi();
-  const ver = state.status?.update?.current || '2.6.5';
+  const ver = state.status?.update?.current || '2.6.6';
   const notice = $('accessUnsupportedBanner');
   notice.hidden = !state.reachable || supported;
   if (!notice.hidden) {
@@ -1163,7 +1163,7 @@ function renderOnboarding() {
   // Step 3: Access & startup
   if (step === 2) {
     const supported = hasViewerAccessApi();
-    const ver = s?.update?.current || '2.6.5';
+    const ver = s?.update?.current || '2.6.6';
     const notice = $('obAccessUnsupported');
     notice.hidden = !state.reachable || supported;
     if (!notice.hidden) {
@@ -1202,7 +1202,7 @@ function finishOnboarding() {
 function renderUpdateSection() {
   const hostUpd = state.reachable ? state.status?.update : null;
   const offUpd = state.offlineUpdate;
-  const currentVer = hostUpd?.current || offUpd?.currentVersion || state.localSys.appVersion || '2.6.5';
+  const currentVer = hostUpd?.current || offUpd?.currentVersion || state.localSys.appVersion || '2.6.6';
   const phase = hostUpd?.state && hostUpd.state !== 'idle'
     ? hostUpd.state
     : offUpd?.updateAvailable
@@ -1287,7 +1287,7 @@ async function runUpdateCheck() {
       if (res.json.updateAvailable && res.json.update?.available) {
         showToast(t('updateAvailable', { ver: res.json.update.available }));
       } else {
-        showToast(t('updateUpToDate', { ver: `v${res.json.currentVersion || state.status?.update?.current || '2.6.5'}` }));
+        showToast(t('updateUpToDate', { ver: `v${res.json.currentVersion || state.status?.update?.current || '2.6.6'}` }));
       }
       await fetchStatus();
       return;
@@ -1296,7 +1296,7 @@ async function runUpdateCheck() {
 
   // Offline / host-unavailable fallback: query GitHub Releases directly from Rust
   try {
-    const curVer = state.status?.update?.current || state.localSys.appVersion || '2.6.5';
+    const curVer = state.status?.update?.current || state.localSys.appVersion || '2.6.6';
     const gh = await invoke?.('check_github_update', { currentVersion: curVer });
     state.updateChecking = false;
     if (!gh || !gh.ok) {
@@ -1785,7 +1785,7 @@ async function openUpdateModal() {
     $('updateInstallBtn').hidden = false;
   } else {
     $('updateModalBody').textContent = t('updateUpToDate', {
-      ver: `v${info.currentVersion || state.status?.update?.current || '2.6.5'}`,
+      ver: `v${info.currentVersion || state.status?.update?.current || '2.6.6'}`,
     });
   }
   await fetchStatus();
