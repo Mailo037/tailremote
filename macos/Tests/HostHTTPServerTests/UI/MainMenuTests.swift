@@ -105,30 +105,6 @@ final class MainMenuTests: XCTestCase {
         XCTAssertEqual(spy.terminateCallCount, 0)
     }
 
-    func testThemedViewHandlesCommandRAndFallsThroughCommandQ() throws {
-        let view = ThemedView()
-        var refreshCount = 0
-        view.onRefreshShortcut = { refreshCount += 1 }
-
-        let cmdR = try makeKeyEvent(
-            modifiers: .command,
-            characters: "r",
-            charactersIgnoringModifiers: "r",
-            keyCode: 15
-        )
-        XCTAssertTrue(view.performKeyEquivalent(with: cmdR))
-        XCTAssertEqual(refreshCount, 1)
-
-        let cmdQ = try makeKeyEvent(
-            modifiers: .command,
-            characters: "q",
-            charactersIgnoringModifiers: "q",
-            keyCode: 12
-        )
-        XCTAssertFalse(view.performKeyEquivalent(with: cmdQ))
-        XCTAssertEqual(refreshCount, 1)
-    }
-
     func testInstallMainMenuDispatchesCommandQWithFocusedTextFieldAndPolicySwitch() throws {
         let originalMenu = NSApp.mainMenu
         let originalPolicy = NSApp.activationPolicy()

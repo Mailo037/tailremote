@@ -52,22 +52,6 @@ enum PeerDiscovery {
         return URLSession(configuration: config)
     }()
 
-    static func probeViewing(url: URL, completion: @escaping @Sendable (Bool?) -> Void) {
-        let request = URLRequest(url: url.appendingPathComponent("api/device"),
-                                 cachePolicy: .reloadIgnoringLocalCacheData,
-                                 timeoutInterval: 1.5)
-        directSession.dataTask(with: request) { data, response, _ in
-            guard let data,
-                  (response as? HTTPURLResponse)?.statusCode == 200,
-                  let dict = try? JSONObject.decode(data),
-                  dict["service"] as? String == "tailremote" else {
-                completion(nil)
-                return
-            }
-            completion(JSONObject.bool(dict, "viewing") ?? false)
-        }.resume()
-    }
-
     static func checkControlDirection(
         _ viewer: TSAccess.Node,
         switchDirection: Bool,
@@ -340,7 +324,6 @@ enum PeerDiscovery {
         recent: [String: String],
         nodes prefetchedNodes: [TSAccess.Node]? = nil,
         wolCacheURL: URL = SettingsStore.defaultURL,
-        onPartial: (@Sendable ([DesktopPeer]) -> Void)? = nil,
         completion: @escaping @Sendable (Result<[DesktopPeer], Error>) -> Void
     ) {
         DispatchQueue.global(qos: .utility).async {
@@ -366,13 +349,7 @@ enum PeerDiscovery {
 
             let record: @Sendable (DesktopPeer?) -> Void = { peer in
                 guard let peer else { return }
-                let partialSnapshot: [DesktopPeer]? = collector.lock.withLock {
-                    collector.peers.append(peer)
-                    return (peer.available && onPartial != nil) ? sortedPeers(collector.peers) : nil
-                }
-                if let partialSnapshot {
-                    onPartial?(partialSnapshot)
-                }
+                collector.lock.withLock { collector.peers.append(peer) }
             }
 
             for node in desktopNodes {
@@ -387,7 +364,7 @@ enum PeerDiscovery {
                         if let data, let response {
                             let ms = max(1, Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded()))
                             if let peer = parseOnlinePeer(data: data, response: response, node: node, url: url, cached: cached, latencyMs: ms) {
-                                if ms > 100, onPartial == nil {
+                                if ms > 100 {
                                     let warmStart = CFAbsoluteTimeGetCurrent()
                                     directSession.dataTask(with: request) { _, warmResp, _ in
                                         var finalPeer = peer

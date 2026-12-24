@@ -157,7 +157,7 @@ final class DropTargetTests: XCTestCase {
         XCTAssertEqual(okPostResp.status, 200)
     }
 
-    func testParseRFC3339AndRelativeTime() async {
+    func testParseRFC3339() {
         XCTAssertNil(PeerDiscovery.parseRFC3339(nil))
         XCTAssertNil(PeerDiscovery.parseRFC3339(""))
         XCTAssertNil(PeerDiscovery.parseRFC3339("0001-01-01T00:00:00Z"))
@@ -169,25 +169,6 @@ final class DropTargetTests: XCTestCase {
         XCTAssertNotNil(d1)
         XCTAssertEqual(d1, d2)
         XCTAssertEqual(d1, d3)
-
-        await MainActor.run {
-            let lang = AppLanguage.shared
-            let saved = lang.overrideCode
-            defer { lang.overrideCode = saved }
-            let now = Date(timeIntervalSince1970: 1_775_831_025)
-
-            lang.overrideCode = "en"
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-30), now: now), "just now")
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-300), now: now), "5m ago")
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-7200), now: now), "2h ago")
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-172_800), now: now), "2d ago")
-
-            lang.overrideCode = "zh-Hans"
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-7200), now: now), "2 小时前")
-
-            lang.overrideCode = "ja"
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-7200), now: now), "2時間前")
-        }
     }
 
     func testCompatibleDisplayModesFilteringAndDedup() {

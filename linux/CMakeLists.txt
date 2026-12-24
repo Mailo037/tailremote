@@ -67,15 +67,6 @@ tr_add_wayland_protocol("${CMAKE_CURRENT_SOURCE_DIR}/protocols/virtual-keyboard-
 tr_add_wayland_protocol("${WAYLAND_PROTOCOLS_DIR}/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml" "idle-inhibit-unstable-v1")
 tr_add_wayland_protocol("${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-output/xdg-output-unstable-v1.xml" "xdg-output-unstable-v1")
 tr_add_wayland_protocol("${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml" "xdg-shell")
-tr_add_wayland_protocol("${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml" "xdg-decoration-unstable-v1")
-set(TR_WL_FRACTIONAL_XML "${WAYLAND_PROTOCOLS_DIR}/staging/fractional-scale/fractional-scale-v1.xml")
-set(TR_WL_VIEWPORTER_XML "${WAYLAND_PROTOCOLS_DIR}/stable/viewporter/viewporter.xml")
-set(TR_HAS_FRACTIONAL_SCALE 0)
-if(EXISTS "${TR_WL_FRACTIONAL_XML}" AND EXISTS "${TR_WL_VIEWPORTER_XML}")
-  tr_add_wayland_protocol("${TR_WL_FRACTIONAL_XML}" "fractional-scale-v1")
-  tr_add_wayland_protocol("${TR_WL_VIEWPORTER_XML}" "viewporter")
-  set(TR_HAS_FRACTIONAL_SCALE 1)
-endif()
 
 set(TR_SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../shared")
 
@@ -182,20 +173,6 @@ set(TR_LINUX_SOURCES
   src/tr_audio_pipewire.c
   src/tr_omarchy.c
   src/tr_hub.c
-  src/panel/tr_panel_state.c
-  src/panel/tr_panel_peers.c
-  src/panel/tr_panel_theme.c
-  src/panel/tr_panel_runtime.c
-  src/panel/tr_panel_layout.c
-  src/panel/tr_panel_draw.c
-  src/panel/tr_panel_render.c
-  src/panel/tr_panel_update_sheet.c
-  src/panel/tr_panel_actions.c
-  src/panel/tr_panel_browser.c
-  src/panel/tr_panel_peer_actions.c
-  src/panel/tr_panel_events.c
-  src/panel/tr_panel_wayland.c
-  "${TR_SHARED_DIR}/MiniQr.c"
   src/main.c
   ${TR_WL_GENERATED_SRCS}
   ${TR_WL_GENERATED_HDRS}
@@ -248,9 +225,6 @@ endif()
 if(SYSTEMD_FOUND)
   target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_SDBUS=1)
   target_link_libraries(tailremote PRIVATE PkgConfig::SYSTEMD)
-endif()
-if(TR_HAS_FRACTIONAL_SCALE)
-  target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_FRACTIONAL_SCALE=1)
 endif()
 
 include(CTest)

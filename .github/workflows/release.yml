@@ -181,12 +181,6 @@ jobs:
           [[ "$ACTUAL_VER" == "$ESBUILD_VERSION" ]] || { echo "::error::Expected esbuild ${ESBUILD_VERSION}, got ${ACTUAL_VER}"; exit 1; }
           echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
 
-      - name: macOS Release GUI smoke & deterministic UI fuzzer
-        run: |
-          ./tailrtc/scripts/build_mbedtls_min.sh
-          TAILREMOTE_UI_TEST=1 ./macos/build.sh --release
-          python3 tests/macos/ui_smoke_fuzz.py --app macos/.build/TailRemote.app
-
       - name: Build and package macOS app
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -196,13 +190,7 @@ jobs:
         run: |
           BIN="macos/.build/TailRemote.app/Contents/MacOS/TailRemote"
           LOG="${RUNNER_TEMP:-/tmp}/tailremote-smoke.log"
-          OBJC_META=$(otool -ov "$BIN")
-          for sym in HubWindow MainWindowController; do
-            if ! grep -q "$sym" <<<"$OBJC_META"; then
-              echo "::error::Missing ObjC metadata for ${sym} in ${BIN}."
-              exit 1
-            fi
-          done
+          ./tests/macos/check_hub_bundle.sh macos/.build/TailRemote.app
           "$BIN" --headless >"$LOG" 2>&1 &
           PID=$!
           trap 'kill -TERM "$PID" 2>/dev/null || true' EXIT
@@ -217,7 +205,7 @@ jobs:
           kill -TERM "$PID"
           wait "$PID" 2>/dev/null || true
           trap - EXIT
-          echo "macOS Release smoke gate passed (ObjC metadata + headless launch)."
+          echo "macOS Release smoke gate passed (Hub in the app + headless launch)."
 
       - name: macOS size ledger
         run: |
@@ -371,7 +359,8 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed \
             cmake ninja pkgconf wayland wayland-protocols libpipewire libei wl-clipboard \
-            curl openssl bzip2 tar zstd python nodejs npm x264
+            curl openssl bzip2 tar zstd python nodejs npm x264 \
+            webkit2gtk-4.1 gtk3 rust
           npm install --prefix /opt/tailremote-esbuild --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}"
           ESBUILD_BIN="/opt/tailremote-esbuild/node_modules/@esbuild/linux-x64/bin/esbuild"
           [[ -x "$ESBUILD_BIN" ]] || { echo "::error::Pinned esbuild binary not found at $ESBUILD_BIN"; exit 1; }
@@ -427,7 +416,8 @@ jobs:
             cmake ninja-build pkg-config \
             libwayland-dev wayland-protocols libpipewire-0.3-dev \
             libssl-dev libsystemd-dev libei-dev libx264-dev libopenh264-7 \
-            libxkbcommon0 python3 dpkg-dev binutils
+            libxkbcommon0 python3 dpkg-dev binutils \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
           ESBUILD_DIR="$RUNNER_TEMP/esbuild"
           npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}"
           ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/${{ matrix.esbuild_pkg }}/bin/esbuild"
@@ -449,8 +439,10 @@ jobs:
 
       - name: Build Debian package
         run: |
+          cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
           ./linux/packaging/deb/build-deb.sh \
             --binary build-linux/tailremote \
+            --hub hub/src-tauri/target/release/tailremote-hub \
             --version "${{ needs.meta.outputs.version }}" \
             --arch "${{ matrix.arch }}" \
             --out-dir dist

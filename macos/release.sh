@@ -37,7 +37,7 @@ dist="$PWD/dist"
 mkdir -p "$dist"
 
 ../tailrtc/scripts/build_mbedtls_min.sh
-TAILREMOTE_UI_TEST=0 ./build.sh
+./build.sh
 app="$PWD/.build/TailRemote.app"
 base="TailRemote-${version}-${arch}"
 zip_path="$dist/${base}.zip"

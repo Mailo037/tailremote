@@ -208,7 +208,7 @@ jobs:
       - name: Build and package macOS app
         run: |
           ./tailrtc/scripts/build_mbedtls_min.sh
-          TAILREMOTE_UI_TEST=0 ./macos/build.sh --release
+          ./macos/build.sh --release
           APP="macos/.build/TailRemote.app"
           ./tests/macos/check_hub_bundle.sh "$APP"
           V="${{ needs.meta.outputs.version }}"

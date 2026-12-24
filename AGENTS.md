@@ -17,6 +17,12 @@ Keep the web viewer zero-dependency (no runtime CDN assets, no npm runtime bundl
 - `web/panels.js`, `web/panel-stream.js`, `web/display-mode.js`, `web/display-switcher.js` — Display, stream, and host update panels built on the shared controls.
 - `web/overlay.js`, `web/i18n.js` — Connection/auth overlay, HUD stats, and localization packs (`web/i18n/*.json`).
 
+## Desktop Hub (`hub/`)
+
+- The TailRemote window on Windows, macOS, and Linux: one Tauri app with shared pages in `hub/ui/`. See [hub/README.md](hub/README.md).
+- macOS and Linux have no other window. If the Hub is missing or does not start, the host shows an error.
+- Every `.deb`, Arch package, and `TailRemote.app` must contain the Hub.
+
 ## Android Viewer App (`android/`)
 
 - Lightweight native Android WebView shell (`android/src/com/tailremote/viewer/MainActivity.java`) paired with a Variant C host launcher in `android/assets/`.

@@ -3,12 +3,10 @@ set -eu
 cd "$(dirname "$0")"
 
 configuration=${CONFIGURATION:-release}
-ui_test=${TAILREMOTE_UI_TEST:-0}
 for arg in "$@"; do
     case "$arg" in
         --release) configuration=release ;;
         --debug) configuration=debug ;;
-        --ui-test) ui_test=1 ;;
         *)
             echo "Unknown argument: $arg" >&2
             exit 2
@@ -18,24 +16,21 @@ done
 sdk_version=$(xcrun --show-sdk-version)
 arch=${ARCH:-$(uname -m)}
 
-# The Hub is the app's window. TAILREMOTE_SKIP_HUB=1 builds without it and uses the built-in window.
-hub_binary=""
-if [[ "${TAILREMOTE_SKIP_HUB:-0}" != "1" ]]; then
-    if ! command -v cargo >/dev/null 2>&1; then
-        echo "Rust (cargo) is required to build the Hub window. Install it or set TAILREMOTE_SKIP_HUB=1." >&2
-        exit 1
-    fi
-    hub_target_dir="$PWD/../hub/src-tauri/target"
-    hub_flags=(--release --locked --manifest-path ../hub/src-tauri/Cargo.toml --target-dir "$hub_target_dir")
-    if [[ "$arch" == "$(uname -m)" ]]; then
-        hub_binary="$hub_target_dir/release/tailremote-hub"
-    else
-        hub_target="${arch/arm64/aarch64}-apple-darwin"
-        hub_flags+=(--target "$hub_target")
-        hub_binary="$hub_target_dir/$hub_target/release/tailremote-hub"
-    fi
-    cargo build "${hub_flags[@]}"
+# The Hub is the app's window.
+if ! command -v cargo >/dev/null 2>&1; then
+    echo "Rust (cargo) is required to build the Hub window." >&2
+    exit 1
 fi
+hub_target_dir="$PWD/../hub/src-tauri/target"
+hub_flags=(--release --locked --manifest-path ../hub/src-tauri/Cargo.toml --target-dir "$hub_target_dir")
+if [[ "$arch" == "$(uname -m)" ]]; then
+    hub_binary="$hub_target_dir/release/tailremote-hub"
+else
+    hub_target="${arch/arm64/aarch64}-apple-darwin"
+    hub_flags+=(--target "$hub_target")
+    hub_binary="$hub_target_dir/$hub_target/release/tailremote-hub"
+fi
+cargo build "${hub_flags[@]}"
 
 build_flags=(
   -Xlinker -platform_version -Xlinker macos -Xlinker 13.0 -Xlinker "$sdk_version"
@@ -45,9 +40,6 @@ if [[ "$configuration" == "release" ]]; then
     # The shipped binary is stripped, so skip debug info and the dsymutil warnings it causes.
     build_flags+=(-debug-info-format none)
     build_flags+=(-Xswiftc -DTAILREMOTE_RELEASE_APP -Xswiftc -Osize -Xswiftc -whole-module-optimization -Xswiftc -Xfrontend -Xswiftc -enable-single-module-llvm-emission -Xswiftc -Xfrontend -Xswiftc -disable-reflection-metadata -Xswiftc -Xfrontend -Xswiftc -disable-async-frame-push-pop-metadata -Xswiftc -enforce-exclusivity=unchecked -Xcc -Oz -Xcc -flto=thin -Xcc -ffunction-sections -Xcc -fdata-sections -Xcc -fno-unwind-tables -Xcc -fno-asynchronous-unwind-tables -Xlinker -dead_strip -Xlinker -dead_strip_dylibs -Xlinker -no_exported_symbols -Xlinker -no_function_starts -Xlinker -no_compact_unwind -Xlinker -merge_zero_fill_sections)
-    if [[ "$ui_test" == "1" ]]; then
-        build_flags+=(-Xswiftc -DTAILREMOTE_UI_TEST)
-    fi
     swift_frontend_help="$(swiftc -frontend -help-hidden 2>/dev/null || true)"
     for flag in \
         -internalize-at-link \
@@ -103,23 +95,21 @@ cp Packaging/com.reddawn.tailremote.daemon.plist "$app/Contents/Library/LaunchDa
 cp "$products/TailRemote" "$app/Contents/MacOS/"
 rsync -a --delete ../web/ "$app/Contents/Resources/Web/"
 hub_app="$app/Contents/Helpers/TailRemoteHub.app"
-if [[ -n "$hub_binary" ]]; then
-    mkdir -p "$hub_app/Contents/"{MacOS,Resources}
-    cp "$hub_binary" "$hub_app/Contents/MacOS/TailRemoteHub"
-    cp Packaging/TailRemote.icns "$hub_app/Contents/Resources/"
-    cp Packaging/Hub-Info.plist "$hub_app/Contents/Info.plist"
-    for key in CFBundleShortVersionString CFBundleVersion; do
-        value=$(/usr/libexec/PlistBuddy -c "Print :$key" Packaging/Info.plist)
-        /usr/libexec/PlistBuddy -c "Set :$key $value" "$hub_app/Contents/Info.plist"
-    done
-fi
+mkdir -p "$hub_app/Contents/"{MacOS,Resources}
+cp "$hub_binary" "$hub_app/Contents/MacOS/TailRemoteHub"
+cp Packaging/TailRemote.icns "$hub_app/Contents/Resources/"
+cp Packaging/Hub-Info.plist "$hub_app/Contents/Info.plist"
+for key in CFBundleShortVersionString CFBundleVersion; do
+    value=$(/usr/libexec/PlistBuddy -c "Print :$key" Packaging/Info.plist)
+    /usr/libexec/PlistBuddy -c "Set :$key $value" "$hub_app/Contents/Info.plist"
+done
 
 if [[ "$configuration" == "release" ]]; then
     # Served dynamically (180x180 PNG cached from TailRemote.icns) by Server.swift.
     rm -f "$app/Contents/Resources/Web/icon-180.png"
     python3 ../scripts/minify-web.py "$app/Contents/Resources/Web"
     strip -N "$app/Contents/MacOS/TailRemote"
-    if [[ -n "$hub_binary" ]]; then strip -x "$hub_app/Contents/MacOS/TailRemoteHub"; fi
+    strip -x "$hub_app/Contents/MacOS/TailRemoteHub"
 fi
 
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
@@ -153,7 +143,7 @@ else
     sign_flags+=(--timestamp=none)
 fi
 # Sign from the inside out: the app's signature covers the signed Hub.
-if [[ -n "$hub_binary" ]]; then codesign "${sign_flags[@]}" "$hub_app"; fi
+codesign "${sign_flags[@]}" "$hub_app"
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --deep --strict "$app"
 # Finder tracks the bundle's modification time when refreshing its icon.

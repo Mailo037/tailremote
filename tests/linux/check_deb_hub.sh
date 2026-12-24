@@ -23,7 +23,7 @@ for _ in $(seq 50); do
 done
 [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] || { cat "$HOME/weston.log"; exit 1; }
 
-# The command returns once the Hub runs. The built-in window would keep it busy.
+# The command returns once the Hub runs.
 timeout 20 tailremote panel
 sleep 5
 if ! pgrep -x tailremote-hub; then

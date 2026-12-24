@@ -89,6 +89,8 @@ final class StubUpdaterURLProtocol: URLProtocol, @unchecked Sendable {
 final class UpdaterMenuTests: XCTestCase {
     private static var didFinishLaunching = false
     private var delegate: AppDelegate!
+    private var hubOpens = 0
+    private var hubFailure: String?
     private var updater: AppUpdater!
     private var initialWindowIDs: Set<ObjectIdentifier> = []
     var fixtureRoot: URL!
@@ -120,13 +122,18 @@ final class UpdaterMenuTests: XCTestCase {
             },
             executableURLProvider: { execURL }
         )
-        delegate = AppDelegate(updater: updater)
+        hubOpens = 0
+        hubFailure = nil
+        delegate = AppDelegate(updater: updater, hubURL: fixtureRoot, openHub: { [weak self] _, completion in
+            self?.hubOpens += 1
+            completion(self?.hubFailure)
+        })
     }
 
     override func tearDown() async throws {
         StubUpdaterURLProtocol.installHandler(nil)
         NonModalAlert.dismiss(tag: "update-available")
-        delegate?.mainWindow?.window?.close()
+        NonModalAlert.dismiss(tag: "hub-error")
         for window in NSApp.windows where !initialWindowIDs.contains(ObjectIdentifier(window)) {
             if window.level == .floating {
                 dismissAlertWindow(window)
@@ -268,14 +275,9 @@ final class UpdaterMenuTests: XCTestCase {
         return condition()
     }
 
-    private var hubViewController: HubViewController? {
-        delegate.mainWindow?.window?.contentViewController as? HubViewController
-    }
-
     private func floatingAlertWindows() -> [NSWindow] {
         NSApp.windows.filter {
             !initialWindowIDs.contains(ObjectIdentifier($0))
-                && $0 !== delegate.mainWindow?.window
                 && $0.isVisible
                 && $0.level == .floating
         }
@@ -323,14 +325,14 @@ final class UpdaterMenuTests: XCTestCase {
             }
         }
 
-        // Background discovery populates .available while MainWindow is closed.
+        // Background discovery populates .available without opening the Hub.
         await updater.checkForUpdates(manual: false, showAlerts: false)
         XCTAssertEqual(updater.availableRelease?.version, version)
-        XCTAssertNil(delegate.mainWindow)
+        XCTAssertEqual(hubOpens, 0)
 
         try clickMenuItem(titled: AppLanguage.t("menu.updateAvailable", ["version": version]))
 
-        XCTAssertTrue(delegate.mainWindow?.window?.isVisible == true)
+        XCTAssertEqual(hubOpens, 1)
         let alert = try XCTUnwrap(NonModalAlert.activeAlert(tag: "update-available"))
         XCTAssertEqual(alert.messageText, AppLanguage.t("update.availableTitle", ["version": version]))
         XCTAssertEqual(alert.informativeText, "Test release notes")
@@ -341,15 +343,13 @@ final class UpdaterMenuTests: XCTestCase {
         try clickMenuItem(titled: AppLanguage.t("menu.updateAvailable", ["version": version]))
         XCTAssertTrue(NonModalAlert.activeAlert(tag: "update-available") === alert)
 
-        // Clicking Later dismisses the alert and keeps the update icon intact.
+        // Clicking Later dismisses the alert and keeps the update available.
         XCTAssertTrue(NonModalAlert.clickButton(tag: "update-available", index: 1))
         XCTAssertNil(NonModalAlert.activeAlert(tag: "update-available"))
         XCTAssertEqual(updater.availableRelease?.version, version)
-        XCTAssertTrue(hubViewController?.currentFooterUpdateView is HubActionControl)
 
-        // Reopen via footer icon and confirm Update Now to start download.
-        let footerBtn = try XCTUnwrap(hubViewController?.currentFooterUpdateView as? HubActionControl)
-        footerBtn.onClick?()
+        // Reopen from the menu and confirm Update Now to start download.
+        try clickMenuItem(titled: AppLanguage.t("menu.updateAvailable", ["version": version]))
         XCTAssertNotNil(NonModalAlert.activeAlert(tag: "update-available"))
         XCTAssertTrue(NonModalAlert.clickButton(tag: "update-available", index: 0))
 
@@ -362,23 +362,46 @@ final class UpdaterMenuTests: XCTestCase {
         let started = await waitUntil { downloadStarted.value }
         XCTAssertTrue(started, "Expected download request to start")
 
-        let showedProgressRing = await waitUntil {
-            guard let ring = self.hubViewController?.currentFooterUpdateView as? CustomDrawView,
-                  let tip = ring.toolTip else { return false }
-            return tip.contains(version) && tip.contains("%")
+        let showedProgress = await waitUntil {
+            let menu = NSMenu()
+            self.delegate.menuNeedsUpdate(menu)
+            return menu.items.contains { $0.title.contains(version) && $0.title.contains("%") }
         }
-        XCTAssertTrue(showedProgressRing, "Expected footer progress ring with version and percentage tooltip")
+        XCTAssertTrue(showedProgress, "Expected a menu item with version and percentage")
 
         // Release download with intentionally mismatched SHA-256 so real verifySHA256 fails safely.
         releaseDownload.signal()
 
         let reachedErrorState = await waitUntil {
-            if case .error = self.updater.state {
-                return self.hubViewController?.currentFooterUpdateView is HubActionControl
-            }
+            if case .error = self.updater.state { return true }
             return false
         }
-        XCTAssertTrue(reachedErrorState, "Expected SHA-256 verification failure to transition footer to retry button")
+        XCTAssertTrue(reachedErrorState, "Expected SHA-256 verification to fail")
+    }
+
+    func testMenuOpensTheHubAndExplainsFailures() throws {
+        try clickMenuItem(titled: AppLanguage.t("menu.open"))
+        XCTAssertEqual(hubOpens, 1)
+        XCTAssertNil(NonModalAlert.activeAlert(tag: "hub-error"))
+
+        hubFailure = "launch failed"
+        try clickMenuItem(titled: AppLanguage.t("menu.open"))
+        XCTAssertEqual(NonModalAlert.activeAlert(tag: "hub-error")?.messageText, AppLanguage.t("hub.failedTitle"))
+        NonModalAlert.dismiss(tag: "hub-error")
+
+        delegate = AppDelegate(updater: updater, hubURL: nil, openHub: { _, _ in XCTFail("There is no Hub to open") })
+        try clickMenuItem(titled: AppLanguage.t("menu.open"))
+        XCTAssertEqual(NonModalAlert.activeAlert(tag: "hub-error")?.messageText, AppLanguage.t("hub.missingTitle"))
+    }
+
+    func testEveryLanguageHasTheSameStrings() throws {
+        let shared = try XCTUnwrap(AppLanguage.strings["de"]).keys
+        XCTAssertEqual(AppLanguage.strings.count, 9)
+        for (code, table) in AppLanguage.strings {
+            XCTAssertTrue(Set(shared).isSubset(of: table.keys), code)
+            XCTAssertFalse(table.values.contains(""), code)
+            XCTAssertNotNil(table["hub.failed"], code)
+        }
     }
 
     func testMenuHidesUpdateItemWhenIdleCheckingOrError() async throws {
@@ -402,12 +425,10 @@ final class UpdaterMenuTests: XCTestCase {
             return menu.items.map(\.title)
         }
 
-        let checkTitle = AppLanguage.t("menu.checkUpdates")
         let availableTitle = AppLanguage.t("menu.updateAvailable", ["version": version])
 
         // 1. Idle: no update item in menu bar
         XCTAssertEqual(updater.state, .idle)
-        XCTAssertFalse(menuTitles().contains(checkTitle))
         XCTAssertFalse(menuTitles().contains(availableTitle))
 
         // 2. Checking: still hidden
@@ -415,17 +436,15 @@ final class UpdaterMenuTests: XCTestCase {
         let requested = await waitUntil { manifestRequested.value }
         XCTAssertTrue(requested)
         XCTAssertEqual(updater.state, .checking)
-        XCTAssertFalse(menuTitles().contains(checkTitle))
         XCTAssertFalse(menuTitles().contains(availableTitle))
 
         // 3. Available: Update Available item appears dynamically
         releaseManifest.signal()
         _ = await checkTask.value
         XCTAssertTrue(menuTitles().contains(availableTitle))
-        XCTAssertFalse(menuTitles().contains(checkTitle))
     }
 
-    func testMenuClickDuringInFlightDownloadReopensWindowWithoutDuplicateDownload() async throws {
+    func testMenuClickDuringInFlightDownloadReopensHubWithoutDuplicateDownload() async throws {
         let version = "99.2.0"
         let manifestURL = AppUpdater.manifestURL
         let manifestData = manifestJSON(version: version)
@@ -454,13 +473,10 @@ final class UpdaterMenuTests: XCTestCase {
         let started = await waitUntil { downloadStarted.value }
         XCTAssertTrue(started, "Expected download to start")
 
-        // Close MainWindow while download is still in flight.
-        delegate.mainWindow?.window?.close()
-        XCTAssertFalse(delegate.mainWindow?.window?.isVisible ?? true)
-
+        let opensBefore = hubOpens
         try clickMenuItem { $0.title.contains(version) }
 
-        XCTAssertTrue(delegate.mainWindow?.window?.isVisible == true)
+        XCTAssertEqual(hubOpens, opensBefore + 1)
         try? await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(downloadCount.value, 1, "Clicking in-flight update menu item must not start a second download")
 
@@ -472,10 +488,10 @@ final class UpdaterMenuTests: XCTestCase {
         XCTAssertTrue(finished, "Expected in-flight download to finish and reach error state")
         XCTAssertEqual(downloadCount.value, 1, "Clicking in-flight update menu item must not schedule a second download")
 
-        // Error state hides the menu item again (retry lives in main window footer).
+        // Error state hides the menu item again (the Hub offers the retry).
         let menu = NSMenu()
         delegate.menuNeedsUpdate(menu)
-        XCTAssertFalse(menu.items.contains { $0.title == AppLanguage.t("menu.checkUpdates") || $0.title.contains(version) })
+        XCTAssertFalse(menu.items.contains { $0.title.contains(version) })
     }
 
     func testArm64XzOTASelectedOnMacOS14PlusAndFallsBackToZipOnMacOS13() throws {

@@ -5,22 +5,26 @@ import AppKit
 enum HubApp {
     nonisolated static let bundleID = "com.tailremote.hub"
 
-    /// Nil in builds without the Hub. They use the built-in window.
-    static let bundledURL: URL? = {
+    /// Receives why the Hub did not open, or nil if it did.
+    typealias Opener = @MainActor (URL, @escaping @MainActor (String?) -> Void) -> Void
+
+    /// Nil if the app is incomplete.
+    nonisolated static let bundledURL: URL? = {
         let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/TailRemoteHub.app")
         let executable = url.appendingPathComponent("Contents/MacOS/TailRemoteHub")
         return FileManager.default.isExecutableFile(atPath: executable.path) ? url : nil
     }()
 
-    /// Opens the Hub or brings the open one to the front. Reports false if it is not running shortly after.
-    static func open(_ url: URL, completion: @escaping @MainActor (Bool) -> Void) {
+    /// Opens the Hub or brings the open one to the front, and checks that it is still running shortly after.
+    static func open(_ url: URL, completion: @escaping @MainActor (String?) -> Void) {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: config) { app, error in
-            if let error { NSLog("TailRemote Hub: %@", error.localizedDescription) }
-            let started = app != nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + (started ? 1 : 0)) {
-                MainActor.assumeIsolated { completion(started && !running.isEmpty) }
+            let failure = app == nil ? error?.localizedDescription ?? "macOS did not start the Hub" : nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + (failure == nil ? 1 : 0)) {
+                MainActor.assumeIsolated {
+                    completion(failure ?? (running.isEmpty ? "The Hub quit right after it started" : nil))
+                }
             }
         }
     }

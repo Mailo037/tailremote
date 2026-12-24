@@ -2,6 +2,7 @@
 #include "tr_proc.h"
 
 #include <limits.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -28,13 +29,13 @@ static bool find_hub(char *out, size_t cap) {
     return tr_proc_find_in_path(out);
 }
 
-bool tr_hub_open(uint16_t port) {
-    char hub[PATH_MAX + 64];
-    if (!find_hub(hub, sizeof(hub))) return false;
+tr_hub_result_t tr_hub_open(uint16_t port, char *path, size_t cap) {
+    if (!find_hub(path, cap)) return TR_HUB_MISSING;
 
     char port_env[48];
     snprintf(port_env, sizeof(port_env), "TAILREMOTE_PANEL_PORT=%u", (unsigned)port);
-    const char *const argv[] = {hub, NULL};
+    const char *const argv[] = {path, NULL};
     const char *const env[] = {port_env, NULL};
-    return tr_proc_spawn_detached_check(argv, port ? env : NULL, TR_HUB_START_CHECK_MS) == 0;
+    const int rc = tr_proc_spawn_detached_check(argv, port ? env : NULL, TR_HUB_START_CHECK_MS);
+    return rc == 0 ? TR_HUB_OPENED : TR_HUB_FAILED;
 }

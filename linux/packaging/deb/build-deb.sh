@@ -11,10 +11,9 @@ OUT_DIR="."
 
 usage() {
     cat <<'EOF'
-Usage: build-deb.sh --binary <path> [--hub <path>] --version <ver> [--arch <amd64|arm64>] [--out-dir <dir>] [--source-dir <dir>]
+Usage: build-deb.sh --binary <path> --hub <path> --version <ver> [--arch <amd64|arm64>] [--out-dir <dir>] [--source-dir <dir>]
 
---hub adds the TailRemote Hub (hub/src-tauri/target/release/tailremote-hub). Without it the
-package opens the host's built-in window.
+--hub is the TailRemote window (hub/src-tauri/target/release/tailremote-hub).
 EOF
 }
 
@@ -26,10 +25,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --hub)
             HUB="${2:-}"
-            if [[ -z "$HUB" || ! -f "$HUB" ]]; then
-                echo "Error: --hub must point to an existing file." >&2
-                exit 1
-            fi
             shift 2
             ;;
         --version)
@@ -62,6 +57,10 @@ done
 
 if [[ -z "$BINARY" || ! -f "$BINARY" ]]; then
     echo "Error: --binary must point to an existing file." >&2
+    exit 1
+fi
+if [[ -z "$HUB" || ! -f "$HUB" ]]; then
+    echo "Error: --hub must point to an existing file." >&2
     exit 1
 fi
 
@@ -111,12 +110,9 @@ SHLIB_DIR="${WORK_DIR}/shlib"
 trap 'rm -rf "$WORK_DIR"' EXIT
 mkdir -p "$STAGE_DIR" "$SHLIB_DIR"
 
-EXECUTABLES=("${STAGE_DIR}/usr/bin/tailremote")
+EXECUTABLES=("${STAGE_DIR}/usr/bin/tailremote" "${STAGE_DIR}/usr/lib/tailremote/tailremote-hub")
 install -Dm755 "$BINARY" "${EXECUTABLES[0]}"
-if [[ -n "$HUB" ]]; then
-    EXECUTABLES+=("${STAGE_DIR}/usr/lib/tailremote/tailremote-hub")
-    install -Dm755 "$HUB" "${EXECUTABLES[1]}"
-fi
+install -Dm755 "$HUB" "${EXECUTABLES[1]}"
 if command -v strip >/dev/null 2>&1; then
     strip --strip-all -R .comment -R .note.gnu.gold-version -R .note.ABI-tag "${EXECUTABLES[@]}"
 fi
@@ -155,13 +151,8 @@ chmod 0644 "${STAGE_DIR}/usr/share/doc/tailremote/copyright"
 
 INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"
 
-DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
-HUB_DEPENDS=""
-if [[ -n "$HUB" ]]; then
-    HUB_DEPENDS=", libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0"
-    # The Hub loads this one at run time, so dpkg-shlibdeps cannot see it.
-    DLOPEN_DEPENDS+=", libayatana-appindicator3-1"
-fi
+# Loaded at run time, so dpkg-shlibdeps cannot see them. The Hub uses the last one.
+DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libxkbcommon0, libayatana-appindicator3-1"
 SHLIBS_DEPENDS=""
 if command -v dpkg-shlibdeps >/dev/null 2>&1; then
     mkdir -p "${SHLIB_DIR}/debian"
@@ -178,7 +169,7 @@ fi
 if [[ -n "$SHLIBS_DEPENDS" ]]; then
     DEPENDS="${SHLIBS_DEPENDS}, ${DLOPEN_DEPENDS}"
 else
-    DEPENDS="libc6, libssl3t64 | libssl3, libwayland-client0, libpipewire-0.3-0t64 | libpipewire-0.3-0, libsystemd0, libei1, ${DLOPEN_DEPENDS}${HUB_DEPENDS}"
+    DEPENDS="libc6, libssl3t64 | libssl3, libwayland-client0, libpipewire-0.3-0t64 | libpipewire-0.3-0, libsystemd0, libei1, libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, ${DLOPEN_DEPENDS}"
 fi
 
 if [[ "$ARCH" == "amd64" ]]; then

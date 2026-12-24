@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""`tailremote` opens the Hub, falls back to the built-in window, and finds and wakes devices
-without a running host. Uses a stand-in for the Hub, so no display is needed."""
+"""`tailremote` opens the Hub or says why it cannot, and finds and wakes devices without a
+running host. Uses a stand-in for the Hub, so no display is needed."""
 
 import argparse
 import json
@@ -29,7 +29,6 @@ class CliHubTest(unittest.TestCase):
             "HOME": str(self.root),
             "XDG_RUNTIME_DIR": str(self.root),
             "TAILREMOTE_SETTINGS_PATH": str(self.root / "settings.json"),
-            # No compositor listens here, so the built-in window quits with an error.
             "WAYLAND_DISPLAY": "tailremote-test-none",
         }
         self.env.pop("WAYLAND_SOCKET", None)
@@ -66,21 +65,48 @@ class CliHubTest(unittest.TestCase):
         self.assertEqual(self.run_cli("panel").returncode, 0)
         self.assertLess(time.monotonic() - started, 4)
 
-    def test_falls_back_when_the_hub_is_missing_or_fails(self):
-        missing = self.run_cli("panel")
-        self.assertNotEqual(missing.returncode, 0)
-        self.install_hub(exit_code=127)
-        failed = self.run_cli("panel")
-        self.assertEqual(len(self.hub_starts()), 1)
-        # Both reached the built-in window, which cannot connect here.
-        self.assertEqual(failed.returncode, missing.returncode)
-        self.assertEqual(failed.stderr, missing.stderr)
+    def notifications(self):
+        """Stands in for notify-send and returns what it was given."""
+        log = self.root / "notify.log"
+        script = self.root / "bin/notify-send"
+        script.write_text(f'#!/bin/sh\nfor last; do :; done\necho "$last" >> "{log}"\n')
+        script.chmod(0o755)
+        self.env["PATH"] = f"{script.parent}:{self.env['PATH']}"
 
-    def test_built_in_window_on_request_or_without_a_desktop(self):
+        def read():
+            deadline = time.monotonic() + 5
+            while not (log.exists() and log.read_text()) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            return log.read_text() if log.exists() else ""
+
+        return read
+
+    @unittest.skipIf(Path("/usr/lib/tailremote/tailremote-hub").exists(), "TailRemote is installed")
+    def test_explains_a_missing_hub(self):
+        notified = self.notifications()
+        missing = self.run_cli("panel")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("not installed", missing.stderr)
+        # From the app menu there is no terminal to read the message in.
+        self.assertIn("not installed", notified())
+
+    def test_explains_a_hub_that_does_not_start(self):
+        self.install_hub(exit_code=127)
+        notified = self.notifications()
+        failed = self.run_cli()
+        self.assertEqual(failed.returncode, 1)
+        self.assertEqual(len(self.hub_starts()), 1)
+        self.assertIn("did not start", failed.stderr)
+        self.assertIn("tailremote-hub", failed.stderr)
+        self.assertIn("did not start", notified())
+
+    def test_rejects_bad_options_and_a_missing_desktop(self):
         self.install_hub()
-        self.run_cli("panel", "--native")
-        self.run_cli("panel", "--port", "80")
-        self.run_cli("panel", WAYLAND_DISPLAY="")
+        for args in (["--port", "80"], ["--port", "70000"], ["--native"], ["--port"]):
+            self.assertEqual(self.run_cli("panel", *args).returncode, 1, args)
+        no_desktop = self.run_cli("panel", WAYLAND_DISPLAY="")
+        self.assertEqual(no_desktop.returncode, 1)
+        self.assertIn("Wayland", no_desktop.stderr)
         self.assertEqual(self.hub_starts(), [])
 
     def test_peers_and_wake_answer_without_a_host(self):

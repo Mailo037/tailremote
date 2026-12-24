@@ -28,10 +28,18 @@ enum TailRemoteApp {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let host = HostController()
     private let updater: AppUpdater
+    private let hubURL: URL?
+    private let openHub: HubApp.Opener
     var statusItem: NSStatusItem!
 
-    init(updater: AppUpdater? = nil) {
+    init(
+        updater: AppUpdater? = nil,
+        hubURL: URL? = HubApp.bundledURL,
+        openHub: @escaping HubApp.Opener = HubApp.open
+    ) {
         self.updater = updater ?? .shared
+        self.hubURL = hubURL
+        self.openHub = openHub
         super.init()
     }
     private var server: HostHTTPServer!
@@ -40,7 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var discoveryMessage: String = AppLanguage.t("menu.looking")
     private var menuDiscoveryGen: UInt64 = 0
     private weak var openMenu: NSMenu?
-    var mainWindow: MainWindowController?
     private var recent: [String: String] {
         get {
             if let existing = UserDefaults.standard.dictionary(forKey: "RecentDesktopHostNames") as? [String: String] {
@@ -79,13 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.installMainMenu(on: NSApp)
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
-        let localKeyURL: URL? = uiTestMode ? nil : LocalKeyStore.defaultURL
-        #else
-        let uiTestMode = false
-        let localKeyURL: URL? = LocalKeyStore.defaultURL
-        #endif
         let headlessLaunch = CommandLine.arguments.contains("--headless")
         let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
@@ -97,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         let defaults = UserDefaults.standard
-        if !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") {
+        if !defaults.bool(forKey: "ConfiguredLoginItem") {
             let loginItem = SMAppService.mainApp
             do {
                 if loginItem.status != .enabled && loginItem.status != .requiresApproval {
@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let transfer = host.transfer
         server = HostHTTPServer(
             webRoot: resources,
-            port: uiTestMode ? 0 : TSAccess.localPort,
+            port: TSAccess.localPort,
             handler: { [host] request in
                 await host.handle(request)
             },
@@ -137,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             },
             authorizeTransfer: { [host] request in await host.permitsViewer(request) },
-            localKeyURL: localKeyURL
+            localKeyURL: LocalKeyStore.defaultURL
         )
         host.onOpenPeer = { [weak self] id, name in self?.openPeer(id: id, fallbackTitle: name) }
         host.syncTailnet = { [weak self] in await self?.syncTailnetStatus() }
@@ -160,35 +160,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 NSLog("TailRemote HTTP: %@", error.localizedDescription)
             }
         }
-        if !loginLaunch { showMainWindow(refreshPeers: false) }
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        if uiTestMode {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do { try await self.server.waitUntilListening() }
-                catch {
-                    fputs("[ui-test] server failed\n", stderr)
-                    exit(1)
-                }
-                RunLoop.main.perform(inModes: [.default]) {
-                    MainActor.assumeIsolated {
-                        UITestHarness.run(delegate: self, args: CommandLine.arguments)
-                    }
-                }
-            }
-            return
-        }
-        #endif
+        if !loginLaunch { openMainWindow() }
         Task { [weak self] in
             guard let self else { return }
             do {
                 try await self.server.waitUntilListening()
                 if self.host.directConfig.enabled {
-                    self.host.updateDirect(enabled: true) { [weak self] result in
+                    self.host.updateDirect(enabled: true) { result in
                         if case .failure(let error) = result {
                             NSLog("TailRemote Direct Network: %@", error.localizedDescription)
-                        } else {
-                            self?.mainWindow?.model.refreshLocal()
                         }
                     }
                 }
@@ -196,7 +176,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     guard let self else { return }
                     do { try await self.host.displays.restoreVirtual() }
                     catch { self.host.displayError = error.localizedDescription }
-                    self.mainWindow?.model.refreshLocal()
                 }
                 self.updater.startAutomaticChecks()
                 self.startTailnetObservers()
@@ -250,16 +229,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
-        #else
-        let uiTestMode = false
-        #endif
-        if !uiTestMode, let server {
+        if let server {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
         }
         // The Hub belongs to this app. An update also replaces its files.
-        if !uiTestMode { HubApp.quit() }
+        HubApp.quit()
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -272,13 +246,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func connectTailnet() async {
         await syncTailnetStatus(logErrors: true)
-        mainWindow?.model.refreshPeers(skipSync: true)
     }
 
     private func syncTailnetStatus(logErrors: Bool = false) async {
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        if UITestHarness.isEnabled(CommandLine.arguments) { return }
-        #endif
         if logErrors { logTailnetErrors = true }
         await tailnetRecovery.performSync()
     }
@@ -308,7 +278,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 NSLog("TailRemote Tailscale: %@", error.localizedDescription)
             }
         }
-        mainWindow?.model.refreshLocal()
         return isTailnetOnline
     }
 
@@ -396,7 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func checkForUpdates() {
-        showMainWindow(refreshPeers: false)
+        openMainWindow()
         switch updater.state {
         case .available(let release):
             updater.presentAvailableUpdate(release)
@@ -564,10 +533,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
-    private var openingPeerIDs: [String] = [] {
-        didSet { hubModel?.connectingPeerIDs = openingPeerIDs }
-    }
-    private weak var hubModel: HubViewModel?
+    private var openingPeerIDs: [String] = []
 
     private func openViewerURL(
         _ url: URL,
@@ -646,18 +612,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             return
                         }
                         self.recent[id] = matchedPeer?.hostName ?? self.recent[id] ?? ""
-                        self.hubModel?.setPeerViewing(id: id, viewing: true)
                         let cooldown: TimeInterval = openResult.focusedExisting ? 0.5 : 3.0
                         DispatchQueue.main.asyncAfter(deadline: .now() + cooldown) { [weak self] in
-                            PeerDiscovery.probeViewing(url: url) { actual in
-                                DispatchQueue.main.async {
-                                    guard let self else { return }
-                                    if let actual {
-                                        self.hubModel?.setPeerViewing(id: id, viewing: actual)
-                                    }
-                                    self.openingPeerIDs.removeAll { $0 == id }
-                                }
-                            }
+                            MainActor.assumeIsolated { self?.openingPeerIDs.removeAll { $0 == id } }
                         }
                     }
                 }
@@ -665,50 +622,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Opens the Hub, or says why that is not possible.
     @objc func openMainWindow() {
-        showMainWindow(refreshPeers: true)
-    }
-
-    /// Opens the Hub, or the built-in window if the Hub is missing or does not start.
-    func showMainWindow(refreshPeers: Bool) {
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        if UITestHarness.isEnabled(CommandLine.arguments) {
-            showBuiltInWindow(refreshPeers: refreshPeers)
+        guard let hubURL else {
+            presentHubError("hub.missing", rawError: "TailRemote.app does not contain Contents/Helpers/TailRemoteHub.app")
             return
         }
-        #endif
-        guard let hub = HubApp.bundledURL else {
-            showBuiltInWindow(refreshPeers: refreshPeers)
-            return
-        }
-        HubApp.open(hub) { [weak self] opened in
-            if !opened { self?.showBuiltInWindow(refreshPeers: refreshPeers) }
+        openHub(hubURL) { [weak self] failure in
+            guard let failure else { return }
+            NSLog("TailRemote Hub: %@", failure)
+            self?.presentHubError("hub.failed", rawError: failure)
         }
     }
 
-    private func showBuiltInWindow(refreshPeers: Bool) {
-        if mainWindow == nil {
-            let model = HubViewModel(
-                host: host,
-                updater: updater,
-                onSyncTailnet: { [weak self] done in
-                    Task {
-                        await self?.syncTailnetStatus()
-                        done()
-                    }
-                },
-                onOpenPeer: { [weak self] peer in self?.openPeer(id: peer.id, fallbackTitle: peer.name) },
-                onPeersUpdated: { [weak self] found in
-                    self?.peers = found
-                    self?.discoveryMessage = AppLanguage.t("menu.noPeers")
-                },
-                readRecent: { [weak self] in self?.recent ?? [:] }
-            )
-            model.connectingPeerIDs = openingPeerIDs
-            hubModel = model
-            mainWindow = MainWindowController(model: model)
-        }
-        mainWindow?.show(refreshPeers: refreshPeers)
+    private func presentHubError(_ key: String, rawError: String) {
+        NonModalAlert.presentError(
+            tag: "hub-error",
+            title: AppLanguage.t(key + "Title"),
+            summary: AppLanguage.t(key),
+            context: "Open the TailRemote window (Hub)",
+            rawError: rawError,
+            status: "version=\(updater.currentVersion)"
+        )
     }
 
     @objc private func connectAgain() { Task { await connectTailnet() } }

@@ -1,6 +1,5 @@
 #include "tr_omarchy.h"
 #include "tr_proc.h"
-#include "util/tr_proc_internal.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -11,7 +10,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -112,8 +110,8 @@ static void detect_theme_name(const char *config_base, char *name_out, size_t ca
     snprintf(name_out, cap, "%s", "omarchy");
 }
 
-bool tr_omarchy_read_theme_file(const char *toml_path, const char *theme_name,
-                                tr_omarchy_theme_t *out) {
+static bool read_theme_file(const char *toml_path, const char *theme_name,
+                            tr_omarchy_theme_t *out) {
     if (!out || !toml_path || toml_path[0] == '\0') {
         return false;
     }
@@ -234,7 +232,7 @@ static bool path_exists_under(const char *base_dir, const char *suffix) {
     return access(path, F_OK) == 0;
 }
 
-bool tr_omarchy_resolve_base(char *out, size_t cap) {
+static bool resolve_base(char *out, size_t cap) {
     if (!out || cap == 0) {
         return false;
     }
@@ -284,7 +282,7 @@ static bool try_read_theme_base(const char *base_dir, tr_omarchy_theme_t *out) {
     }
     char detected_name[64] = { 0 };
     detect_theme_name(base_dir, detected_name, sizeof(detected_name));
-    return tr_omarchy_read_theme_file(toml_path, detected_name, out);
+    return read_theme_file(toml_path, detected_name, out);
 }
 
 bool tr_omarchy_read_theme(tr_omarchy_theme_t *out) {
@@ -294,7 +292,7 @@ bool tr_omarchy_read_theme(tr_omarchy_theme_t *out) {
     memset(out, 0, sizeof(*out));
 
     char base[PATH_MAX];
-    if (!tr_omarchy_resolve_base(base, sizeof(base))) {
+    if (!resolve_base(base, sizeof(base))) {
         return false;
     }
     return try_read_theme_base(base, out);
@@ -316,190 +314,6 @@ int tr_omarchy_notify(const char *title, const char *body) {
         "notify-send", "-a", "TailRemote", "--", title, NULL
     };
     return tr_proc_spawn_detached(argv, NULL);
-}
-
-static const char *const k_ai_clis[] = {
-    "claude", "codex", "opencode", "gemini", "copilot", NULL
-};
-static const char *const k_terminals[] = {
-    "xdg-terminal-exec", "ghostty", "alacritty", "kitty", "foot", NULL
-};
-
-static const char *find_first_in_path(const char *const *names) {
-    for (size_t i = 0; names[i]; ++i) {
-        if (tr_proc_find_in_path(names[i])) {
-            return names[i];
-        }
-    }
-    return NULL;
-}
-
-bool tr_omarchy_detect_ai_cli(char *out_name, size_t cap) {
-    if (out_name && cap > 0) out_name[0] = '\0';
-    const char *cli = find_first_in_path(k_ai_clis);
-    const char *term = find_first_in_path(k_terminals);
-    if (!cli || !term) return false;
-    if (out_name && cap > 0) snprintf(out_name, cap, "%s", cli);
-    return true;
-}
-
-pid_t tr_omarchy_copy_text_spawn(const char *text) {
-    if (!text || !*text || !tr_proc_find_in_path("wl-copy")) return -1;
-
-    int mfd = memfd_create("tr-clip", MFD_CLOEXEC);
-    if (mfd < 0) return -1;
-
-    size_t len = strlen(text);
-    size_t off = 0;
-    while (off < len) {
-        ssize_t w = write(mfd, text + off, len - off);
-        if (w < 0) {
-            if (errno == EINTR) continue;
-            close(mfd);
-            return -1;
-        }
-        off += (size_t)w;
-    }
-    if (lseek(mfd, 0, SEEK_SET) != 0) {
-        close(mfd);
-        return -1;
-    }
-
-    pid_t pid = fork();
-    if (pid < 0) {
-        close(mfd);
-        return -1;
-    }
-    if (pid == 0) {
-        if (mfd != STDIN_FILENO) {
-            if (dup2(mfd, STDIN_FILENO) < 0) _exit(126);
-            close(mfd);
-        } else {
-            (void)fcntl(STDIN_FILENO, F_SETFD, 0);
-        }
-
-        int dn = open("/dev/null", O_WRONLY);
-        if (dn >= 0) {
-            (void)dup2(dn, STDOUT_FILENO);
-            (void)dup2(dn, STDERR_FILENO);
-            if (dn > 2) close(dn);
-        }
-        tr_proc_close_fds_from(3);
-
-        char *argv[] = { "wl-copy", "--type", "text/plain;charset=utf-8", NULL };
-        execvp(argv[0], argv);
-        _exit(127);
-    }
-
-    close(mfd);
-    return pid;
-}
-
-bool tr_omarchy_copy_text(const char *text) {
-    pid_t pid = tr_omarchy_copy_text_spawn(text);
-    if (pid <= 0) return false;
-
-    int st = 0;
-    struct timespec nap = { .tv_sec = 0, .tv_nsec = 5 * 1000 * 1000 };
-    for (int i = 0; i < 400; ++i) {
-        pid_t r = waitpid(pid, &st, WNOHANG);
-        if (r == pid) {
-            return WIFEXITED(st) && WEXITSTATUS(st) == 0;
-        }
-        if (r < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        nanosleep(&nap, NULL);
-    }
-    (void)kill(pid, SIGKILL);
-    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-    return false;
-}
-
-static bool build_ai_terminal_argv(const char *prompt, const char *argv[8],
-                                   const char **out_cli) {
-    const char *cli = find_first_in_path(k_ai_clis);
-    const char *term = find_first_in_path(k_terminals);
-    if (!cli || !term) return false;
-
-    int argc = 0;
-    argv[argc++] = term;
-    if (strcmp(term, "ghostty") == 0 || strcmp(term, "alacritty") == 0) {
-        argv[argc++] = "-e";
-    } else if (strcmp(term, "kitty") == 0) {
-        argv[argc++] = "--";
-    }
-    argv[argc++] = cli;
-    if (strcmp(cli, "opencode") == 0) {
-        argv[argc++] = "--prompt";
-    } else if (strcmp(cli, "gemini") == 0 || strcmp(cli, "copilot") == 0) {
-        argv[argc++] = "-i";
-    }
-    argv[argc++] = prompt;
-    argv[argc] = NULL;
-    if (out_cli) *out_cli = cli;
-    return true;
-}
-
-static pid_t spawn_ai_terminal_cli_async(const char *prompt, char *out_cli, size_t cli_cap) {
-    const char *argv[8];
-    const char *cli = NULL;
-    if (!build_ai_terminal_argv(prompt, argv, &cli)) return -1;
-
-    int fd_upper = tr_proc_probe_fd_upper_bound();
-
-    pid_t pid = fork();
-    if (pid < 0) return -1;
-    if (pid == 0) {
-        int epfd[2];
-        if (tr_proc_open_cloexec_pipe(epfd) != 0) _exit(1);
-
-        pid_t gpid = fork();
-        if (gpid < 0) _exit(1);
-        if (gpid > 0) {
-            close(epfd[1]);
-            int exec_err = 0;
-            ssize_t rn = tr_proc_read_err_fd(epfd[0], &exec_err);
-            close(epfd[0]);
-            if (rn != 0) {
-                int st = 0;
-                while (waitpid(gpid, &st, 0) < 0 && errno == EINTR) {}
-                _exit(1);
-            }
-            _exit(0);
-        }
-
-        close(epfd[0]);
-        (void)setsid();
-        tr_proc_redirect_devnull(true, true);
-        tr_proc_close_fds_except(3, epfd[1], fd_upper);
-        execvp(argv[0], (char *const *)argv);
-        tr_proc_write_err_fd(epfd[1], errno ? errno : ENOENT);
-        close(epfd[1]);
-        _exit(127);
-    }
-
-    if (out_cli && cli_cap > 0) snprintf(out_cli, cli_cap, "%s", cli);
-    return pid;
-}
-
-int tr_omarchy_launch_ai_fix_async(const char *prompt, char *out_cli, size_t cli_cap,
-                                   pid_t *out_copy_pid, pid_t *out_helper_pid) {
-    if (out_cli && cli_cap > 0) out_cli[0] = '\0';
-    if (out_copy_pid) *out_copy_pid = -1;
-    if (out_helper_pid) *out_helper_pid = -1;
-    if (!prompt || !*prompt) return -1;
-
-    pid_t copy_pid = tr_omarchy_copy_text_spawn(prompt);
-    if (out_copy_pid) *out_copy_pid = copy_pid;
-
-    pid_t helper_pid = spawn_ai_terminal_cli_async(prompt, out_cli, cli_cap);
-    if (out_helper_pid) *out_helper_pid = helper_pid;
-    if (helper_pid > 0) {
-        return 1;
-    }
-    return (copy_pid > 0) ? 0 : -1;
 }
 
 void tr_sleep_inhibit_init(tr_sleep_inhibit_t *inh) {

@@ -2,6 +2,18 @@ import CTailRTC
 import Foundation
 import ServiceManagement
 
+/// Login item and Remote Unlock. Tests replace these so they do not change the Mac.
+struct ServiceHooks {
+    var launchAtLoginStatus: @MainActor () -> SMAppService.Status = { SMAppService.mainApp.status }
+    var setLaunchAtLogin: @MainActor (Bool) async throws -> Void = { enabled in
+        if enabled { try SMAppService.mainApp.register() }
+        else { try await SMAppService.mainApp.unregister() }
+    }
+    var lockScreenStatus: @MainActor () -> SMAppService.Status = { PrivilegedDaemonService.service.status }
+    var setLockScreen: @MainActor (Bool) throws -> Void = { try PrivilegedDaemonService.setEnabled($0) }
+    var openLoginItemsSettings: @MainActor () -> Void = { SMAppService.openSystemSettingsLoginItems() }
+}
+
 /// Actions of the Hub window. Only this Mac may use them.
 extension HostController {
     private static let hubPaths: Set<String> = ["/api/access", "/api/settings", "/api/permissions", "/api/peers/open"]

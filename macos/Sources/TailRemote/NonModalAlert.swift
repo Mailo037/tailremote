@@ -130,7 +130,7 @@ final class NonModalAlert: NSObject {
         DispatchQueue.main.async { _ = retainedAlert }
     }
 
-    #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+    #if !TAILREMOTE_RELEASE_APP
     static func activeAlert(tag: String) -> NSAlert? {
         active.first(where: { $0.tag == tag })?.alert
     }

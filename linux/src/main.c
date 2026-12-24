@@ -5,7 +5,6 @@
 #include "tr_hub.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
-#include "panel/tr_panel.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
 #include "util/tr_diag.h"
@@ -67,7 +66,7 @@ static void print_help(void) {
         "TailRemote %s (Linux / Omarchy native host)\n\n"
         "Usage:\n"
         "  tailremote                  Open the TailRemote window (or 'up' when headless)\n"
-        "  tailremote panel [options]  Open the TailRemote window\n"
+        "  tailremote panel [options]  Open the TailRemote window (the Hub)\n"
         "  tailremote up [options]     Start the TailRemote host server\n"
         "  tailremote status           Show Tailscale, display, encoder, and Omarchy status\n"
         "  tailremote peers            List other TailRemote devices as JSON\n"
@@ -75,11 +74,8 @@ static void print_help(void) {
         "  tailremote --version, -v    Print version\n"
         "  tailremote --help, -h       Show this help\n\n"
         "Options for 'panel':\n"
-        "  --port <N>                  Local host HTTP port to query (default: 7442)\n"
-        "  --native                    Use the small built-in window instead of the Hub\n"
-        "  --theme <colors.toml>       Built-in window: override Omarchy theme palette file\n"
-        "  --render-preview <out.png>  Render headless 2x HiDPI PNG screenshot and exit\n"
-        "  --scale <1..4>              Scale factor for --render-preview (default: 2)\n\n"
+        "  --port <N>                  Host HTTP port to connect to, 1024 or higher (default: 7442)\n"
+        "\n"
         "Options for 'up':\n"
         "  --port <N>                  Local HTTP listen port (default: 7442)\n"
         "  --https-port <N>            Tailscale Serve HTTPS port (default: 7443)\n"
@@ -625,66 +621,24 @@ static int cmd_wake(int argc, char **argv) {
     return wr.ok ? 0 : 1;
 }
 
-static int cmd_panel(int argc, char **argv) {
-    tr_panel_config_t cfg;
-    memset(&cfg, 0, sizeof(cfg));
-    cfg.host_port = 7442;
-    cfg.preview_scale = 2;
-    uint16_t hub_port = 0;
-    bool native = false;
+/* Without a terminal, such as from the app menu, the message goes to a notification too. */
+static int window_error(const char *message) {
+    fprintf(stderr, "%s\n", message);
+    if (!isatty(STDERR_FILENO)) (void)tr_omarchy_notify("TailRemote", message);
+    return 1;
+}
 
+static int cmd_panel(int argc, char **argv) {
+    uint16_t port = 0;
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             int p = atoi(argv[++i]);
-            if (p <= 0 || p > 65535) {
-                fprintf(stderr, "Invalid --port value\n");
+            /* The Hub accepts only unprivileged ports. */
+            if (p < 1024 || p > 65535) {
+                fprintf(stderr, "Invalid --port value (expected 1024..65535)\n");
                 return 1;
             }
-            cfg.host_port = (uint16_t)p;
-            hub_port = (uint16_t)p;
-        } else if (strcmp(argv[i], "--native") == 0) {
-            native = true;
-        } else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
-            cfg.theme_path = argv[++i];
-        } else if (strcmp(argv[i], "--render-preview") == 0 && i + 1 < argc) {
-            cfg.render_preview_path = argv[++i];
-        } else if (strcmp(argv[i], "--preview-update-sheet") == 0) {
-            cfg.preview_update_sheet = true;
-        } else if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
-            int s = atoi(argv[++i]);
-            if (s < 1 || s > 4) {
-                fprintf(stderr, "Invalid --scale value (expected 1..4)\n");
-                return 1;
-            }
-            cfg.preview_scale = s;
-        } else if (strcmp(argv[i], "--fuzz-seed") == 0) {
-            if (i + 1 >= argc) {
-                fprintf(stderr, "Invalid --fuzz-seed value\n");
-                return 1;
-            }
-            const char *s = argv[++i];
-            char *end = NULL;
-            errno = 0;
-            unsigned long long v = strtoull(s, &end, 0);
-            if (s[0] < '0' || s[0] > '9' || errno != 0 || !end || *end != '\0') {
-                fprintf(stderr, "Invalid --fuzz-seed value\n");
-                return 1;
-            }
-            cfg.fuzz_seed = (uint64_t)v;
-        } else if (strcmp(argv[i], "--fuzz-steps") == 0) {
-            if (i + 1 >= argc) {
-                fprintf(stderr, "Invalid --fuzz-steps value\n");
-                return 1;
-            }
-            const char *s = argv[++i];
-            char *end = NULL;
-            errno = 0;
-            long long v = strtoll(s, &end, 10);
-            if (s[0] < '0' || s[0] > '9' || errno != 0 || !end || *end != '\0' || v < 1 || v > INT_MAX) {
-                fprintf(stderr, "Invalid --fuzz-steps value\n");
-                return 1;
-            }
-            cfg.fuzz_steps = (int)v;
+            port = (uint16_t)p;
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             print_help();
             return 0;
@@ -694,17 +648,26 @@ static int cmd_panel(int argc, char **argv) {
         }
     }
 
-    if (cfg.render_preview_path && cfg.render_preview_path[0]) {
-        return tr_panel_render_preview(&cfg);
-    }
-    /* These options belong to the built-in window. The Hub accepts only unprivileged ports. */
     const char *wl = getenv("WAYLAND_DISPLAY");
-    if (cfg.theme_path || cfg.preview_update_sheet || cfg.fuzz_seed || cfg.fuzz_steps ||
-        (hub_port && hub_port < 1024) || !wl || !wl[0]) {
-        native = true;
+    if (!wl || !wl[0]) {
+        return window_error("The TailRemote window needs a Wayland desktop session. "
+                            "Without one, use 'tailremote up' and 'tailremote status'.");
     }
-    if (!native && tr_hub_open(hub_port)) return 0;
-    return tr_panel_run(&cfg);
+    char hub[PATH_MAX + 64];
+    char message[PATH_MAX + 256];
+    switch (tr_hub_open(port, hub, sizeof(hub))) {
+    case TR_HUB_OPENED:
+        return 0;
+    case TR_HUB_MISSING:
+        return window_error("The TailRemote window (tailremote-hub) is not installed. "
+                            "Reinstall the TailRemote package. Sharing works without it.");
+    case TR_HUB_FAILED:
+    default:
+        snprintf(message, sizeof(message),
+                 "The TailRemote window did not start. Run %s in a terminal to see why. "
+                 "Sharing works without it.", hub);
+        return window_error(message);
+    }
 }
 
 int main(int argc, char **argv) {
@@ -734,9 +697,6 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "panel") == 0) {
         return cmd_panel(argc - 2, argv + 2);
-    }
-    if (strcmp(argv[1], "--render-preview") == 0) {
-        return cmd_panel(argc - 1, argv + 1);
     }
     if (strcmp(argv[1], "up") == 0) {
         return cmd_up(argc - 2, argv + 2);

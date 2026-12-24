@@ -3,15 +3,6 @@ import Foundation
 @MainActor
 final class AppLanguage {
     static let shared = AppLanguage()
-    static let didChangeNotification = Notification.Name("TailRemoteAppLanguageDidChange")
-
-    var overrideCode: String? {
-        didSet {
-            guard overrideCode != oldValue else { return }
-            NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
-        }
-    }
-
     private init() {}
 
     nonisolated static func resolveSystem(_ preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -45,7 +36,7 @@ final class AppLanguage {
     }
 
     var resolvedCode: String {
-        overrideCode ?? Self.resolveSystem()
+        Self.resolveSystem()
     }
 
     func t(_ key: String, _ args: [String: String] = [:]) -> String {
@@ -57,14 +48,6 @@ final class AppLanguage {
             out = out.replacingOccurrences(of: "{\(k)}", with: v)
         }
         return out
-    }
-
-    func relativeTime(from date: Date, now: Date = Date()) -> String {
-        let elapsed = max(0, Int(now.timeIntervalSince(date)))
-        if elapsed < 60 { return t("time.justNow") }
-        if elapsed < 3600 { return t("time.minAgo", ["n": "\(elapsed / 60)"]) }
-        if elapsed < 86400 { return t("time.hourAgo", ["n": "\(elapsed / 3600)"]) }
-        return t("time.dayAgo", ["n": "\(elapsed / 86400)"])
     }
 
     static func t(_ key: String, _ args: [String: String] = [:]) -> String {

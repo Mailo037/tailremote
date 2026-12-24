@@ -36,10 +36,10 @@ final class HostController {
     var deviceName: String { Host.current().localizedName ?? "Mac" }
     var access: TSAccess?
     // Used by the Hub window through local-only routes.
-    var services = HubViewModel.ServiceHooks()
+    var services = ServiceHooks()
     var requestPermission: @MainActor (String) -> Bool = PlatformPermissions.request
     var onOpenPeer: (@MainActor (_ id: String, _ name: String) -> Void)?
-    /// Reconnects to Tailscale if needed, like opening the built-in window does.
+    /// Reconnects to Tailscale if needed before the Hub gets the device list.
     var syncTailnet: (@MainActor () async -> Void)?
     var recentPeers: @MainActor () -> [String: String] = { [:] }
     var peersDiscoverer: (@Sendable ([TSAccess.Node]) async throws -> [[String: Any]])?

@@ -65,7 +65,7 @@ The Hub window is a separate program. It needs Rust, `libwebkit2gtk-4.1-dev`, an
 cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
 ```
 
-`tailremote` looks for `tailremote-hub` next to itself, then in `../lib/tailremote/`, then in `/usr/lib/tailremote/`. Without it, or with `tailremote panel --native`, the small built-in window opens. Build a package with both:
+`tailremote` looks for `tailremote-hub` next to itself, then in `../lib/tailremote/`, then in `/usr/lib/tailremote/`. Without it, `tailremote` prints an error and exits with code 1; sharing with `tailremote up` still works. Build a package with both:
 
 ```sh
 ./linux/packaging/deb/build-deb.sh --version 0.0.0 --binary linux/build/tailremote \

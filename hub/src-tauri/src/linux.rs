@@ -369,8 +369,7 @@ const BROWSER_COMMANDS: &[(&[&str], &[&str])] = &[
     ),
 ];
 
-/// Same choice as `tr_panel_select_app_mode_browser` in the native window: the default
-/// browser if it can open app windows, otherwise the first Chromium browser found.
+/// The default browser if it can open app windows, otherwise the first Chromium browser found.
 fn select_browser(
     default_id: &str,
     in_path: impl Fn(&str) -> bool,

@@ -4,7 +4,6 @@ import Foundation
 @MainActor
 final class AppUpdater {
     static let shared = AppUpdater()
-    static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
 
     static let manifestURL = URL(string: "https://github.com/Mailo037/tailremote/releases/latest/download/latest.json")!
 
@@ -19,10 +18,7 @@ final class AppUpdater {
     }
 
     var state: State = .idle {
-        didSet {
-            onStateChanged?(remoteStatusPayload())
-            NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
-        }
+        didSet { onStateChanged?(remoteStatusPayload()) }
     }
     var onStateChanged: (([String: Any]) -> Void)?
     private(set) var lastAvailableRelease: UpdateRelease?
@@ -74,7 +70,6 @@ final class AppUpdater {
     }
 
     private var periodicTimer: DispatchSourceTimer?
-    private var lastCheckedAt: Date = .distantPast
     var operationID: UInt64 = 0
     var activeCancel: (() -> Void)?
 
@@ -111,11 +106,6 @@ final class AppUpdater {
         periodicTimer = timer
     }
 
-    func checkIfStale(minInterval: TimeInterval = 30 * 60) {
-        guard Date().timeIntervalSince(lastCheckedAt) >= minInterval else { return }
-        checkForUpdates(manual: false)
-    }
-
     func checkForUpdates(
         manual: Bool,
         showAlerts: Bool = true,
@@ -146,7 +136,6 @@ final class AppUpdater {
             completion?(nil)
             return
         }
-        lastCheckedAt = Date()
         if manual {
             state = .checking
         }
@@ -244,7 +233,6 @@ final class AppUpdater {
             state = .error("Automatic updates are only available when running from TailRemote.app.")
             return
         }
-        lastCheckedAt = Date()
         state = .checking
         let task = fetchManifest { [weak self] result in
             guard let self, self.operationID == opID else { return }

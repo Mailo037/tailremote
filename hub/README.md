@@ -30,11 +30,11 @@ Remote viewers must not be able to click or type in the Hub. On Windows and macO
 
 ## macOS app
 
-`macos/build.sh` builds the Hub, puts it at `TailRemote.app/Contents/Helpers/TailRemoteHub.app`, and signs it before the app. The app opens it as its window, closes it on quit, and falls back to the built-in window if it is missing or not running one second after the start. `TAILREMOTE_SKIP_HUB=1` builds the app without it.
+`macos/build.sh` builds the Hub, puts it at `TailRemote.app/Contents/Helpers/TailRemoteHub.app`, and signs it before the app. The app opens it as its window, and closes it on quit. If the Hub is missing or not running one second after the start, the app shows an error; the menu bar and sharing keep working.
 
 ## Linux packages
 
-The Hub is installed as `/usr/lib/tailremote/tailremote-hub`. `tailremote` and `tailremote panel` open it, and fall back to the host's built-in window if it is missing or quits with an error within 1.5 seconds. `tailremote panel --native` always opens the built-in window.
+The Hub is installed as `/usr/lib/tailremote/tailremote-hub`. `tailremote` and `tailremote panel` open it. If it is missing, or quits with an error within 1.5 seconds, they print why and exit with code 1. Without a terminal, such as from the app menu, a notification shows the message too.
 
 ## Run & Build
 
