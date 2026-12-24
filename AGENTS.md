@@ -36,3 +36,9 @@ Run these checks before committing web viewer changes:
 1. `node --test tests/*.test.mjs` — JavaScript unit tests.
 2. `python scripts/minify-web.py --check` — Validates JS/CSS/HTML minification, `calc()` spacing, `modulepreload` entries, and `I18N_VERSION` hash.
 3. `python tests/web_smoke.py` — End-to-end headless Chrome smoke test against the minified web bundle.
+
+## Releases
+
+- `.github/workflows/fork-release.yml` runs on every push to `main`, but publishes only when `TAILREMOTE_VERSION` in `windows/CMakeLists.txt` has no tag yet.
+- To release: raise the version everywhere it is set, add the changelog section, and push to `main`. Never push the tag yourself: the workflow creates it, and an existing tag stops the release.
+- Do not change the version in normal work.
