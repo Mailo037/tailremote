@@ -1,0 +1,104 @@
+# Test builds only. Nothing here publishes a release or needs secrets.
+# Linux and web checks run on `main`. Push to `ci-full` to also build Windows
+# and macOS, which use up the small monthly free allowance.
+version: 2.1
+
+jobs:
+  web:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run: node --version && node --test tests/*.test.mjs
+      - run: python3 scripts/minify-web.py --check
+
+  linux:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install build dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends \
+              cmake ninja-build pkg-config \
+              libwayland-dev wayland-protocols libpipewire-0.3-dev \
+              libssl-dev libsystemd-dev libei-dev libx264-dev libopenh264-7 \
+              libxkbcommon0 python3 dpkg-dev binutils \
+              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo '. "$HOME/.cargo/env"' >> "$BASH_ENV"
+      - run:
+          name: Build and test the Hub
+          command: |
+            cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
+            cargo test --release --locked --manifest-path hub/src-tauri/Cargo.toml
+      - run:
+          name: Build and test the Linux host
+          command: |
+            cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+            cmake --build build-linux --parallel 2
+            ctest --test-dir build-linux --output-on-failure
+
+  windows:
+    machine:
+      image: windows-server-2022-gui:current
+      shell: powershell.exe -ExecutionPolicy Bypass
+    resource_class: windows.medium
+    steps:
+      - checkout
+      - run:
+          name: Build and test the Windows host
+          command: |
+            $ErrorActionPreference = 'Stop'
+            npm install -g --ignore-scripts esbuild@0.28.2
+            $env:ESBUILD_PATH = Get-ChildItem (npm root -g).Trim() -Recurse -Filter esbuild.exe | Select-Object -First 1 -ExpandProperty FullName
+            $out = (& ./windows/build.ps1 -Architecture x64 -Cache "$env:TEMP\TailRemoteBuild" -UnitTests -HttpTests | Tee-Object -Variable log | Select-Object -Last 1)
+            $log
+            if (-not (Test-Path (Join-Path $out 'TailRemote.exe'))) { throw "TailRemote.exe not found in $out" }
+            ctest --test-dir (Split-Path -Parent $out) -C Release --output-on-failure
+            if ($LASTEXITCODE -ne 0) { throw 'Windows unit tests failed' }
+
+  macos:
+    macos:
+      xcode: 26.6.0
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Install Rust
+          command: |
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo '. "$HOME/.cargo/env"' >> "$BASH_ENV"
+      - run:
+          name: Build and test the Hub
+          command: |
+            cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
+            cargo test --release --locked --manifest-path hub/src-tauri/Cargo.toml
+      - run:
+          name: Build and test the macOS host
+          command: |
+            ./tailrtc/scripts/build_mbedtls_min.sh
+            TAILREMOTE_SKIP_WEBRTC=1 swift test --package-path macos --disable-automatic-resolution --filter HostHTTPServerTests
+            npm install --prefix /tmp/esbuild --no-save --ignore-scripts esbuild@0.28.2
+            export ESBUILD_PATH=/tmp/esbuild/node_modules/@esbuild/darwin-arm64/bin/esbuild
+            TAILREMOTE_UI_TEST=0 ./macos/build.sh --release
+
+workflows:
+  checks:
+    jobs:
+      - web:
+          filters: &daily
+            branches:
+              only: [main, ci-full]
+      - linux:
+          filters: *daily
+      - windows:
+          filters: &full
+            branches:
+              only: ci-full
+      - macos:
+          filters: *full
