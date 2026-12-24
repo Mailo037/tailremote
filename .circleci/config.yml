@@ -1,8 +1,18 @@
 # Test builds only. Nothing here publishes a release or needs secrets.
 # Linux and web checks run on `main`. Push to `ci-full` to also build Windows
 # and macOS, which use up the small monthly free allowance. `ci-windows` builds
-# only the Windows host.
+# only the Windows host, `ci-arm` only the arm64 Linux package.
 version: 2.1
+
+# Lets one Linux job build for both processors.
+linux-parameters: &linux-parameters
+  arch:
+    type: enum
+    enum: [amd64, arm64]
+    default: amd64
+  size:
+    type: string
+    default: medium
 
 jobs:
   web:
@@ -15,9 +25,10 @@ jobs:
       - run: python3 scripts/minify-web.py --check
 
   linux-hub:
+    parameters: *linux-parameters
     machine:
       image: ubuntu-2404:current
-    resource_class: medium
+    resource_class: << parameters.size >>
     steps:
       - checkout
       - run:
@@ -39,9 +50,10 @@ jobs:
           paths: [hub/src-tauri/target/release/tailremote-hub]
 
   linux-host:
+    parameters: *linux-parameters
     machine:
       image: ubuntu-2404:current
-    resource_class: medium
+    resource_class: << parameters.size >>
     steps:
       - checkout
       - run:
@@ -64,9 +76,10 @@ jobs:
           paths: [build-linux/tailremote]
 
   linux-deb:
+    parameters: *linux-parameters
     machine:
       image: ubuntu-2404:current
-    resource_class: medium
+    resource_class: << parameters.size >>
     steps:
       - checkout
       - attach_workspace:
@@ -75,18 +88,18 @@ jobs:
           name: Build and install the package
           command: |
             npm install --prefix /tmp/esbuild --no-save --ignore-scripts esbuild@0.28.2
-            export ESBUILD_PATH=/tmp/esbuild/node_modules/@esbuild/linux-x64/bin/esbuild
+            export ESBUILD_PATH=/tmp/esbuild/node_modules/.bin/esbuild
             sudo apt-get update
             # The library packages tell dpkg-shlibdeps which dependencies the binaries have.
             sudo apt-get install -y --no-install-recommends dpkg-dev binutils weston \
               libwebkit2gtk-4.1-0 libgtk-3-0t64 libpipewire-0.3-0t64 libei1
-            ./linux/packaging/deb/build-deb.sh --version 0.0.0 --arch amd64 --out-dir out \
+            ./linux/packaging/deb/build-deb.sh --version 0.0.0 --arch << parameters.arch >> --out-dir out \
               --binary build-linux/tailremote --hub hub/src-tauri/target/release/tailremote-hub
-            dpkg-deb --field out/tailremote_0.0.0_amd64.deb Depends | tee depends.txt
+            dpkg-deb --field out/tailremote_0.0.0_<< parameters.arch >>.deb Depends | tee depends.txt
             for package in libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 libwayland-client0; do
               grep -q "$package" depends.txt
             done
-            sudo apt-get install -y --no-install-recommends ./out/tailremote_0.0.0_amd64.deb
+            sudo apt-get install -y --no-install-recommends ./out/tailremote_0.0.0_<< parameters.arch >>.deb
       - run:
           name: Check that the installed package opens the Hub
           command: ./tests/linux/check_deb_hub.sh
@@ -198,6 +211,20 @@ workflows:
       - linux-deb:
           requires: [linux-hub, linux-host]
           filters: *daily
+      - linux-hub: &arm64
+          name: linux-hub-arm64
+          arch: arm64
+          size: arm.medium
+          filters:
+            branches:
+              only: [ci-full, ci-arm]
+      - linux-host:
+          <<: *arm64
+          name: linux-host-arm64
+      - linux-deb:
+          <<: *arm64
+          name: linux-deb-arm64
+          requires: [linux-hub-arm64, linux-host-arm64]
       - windows-hub:
           filters: &full
             branches:
