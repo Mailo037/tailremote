@@ -35,6 +35,14 @@ test('app.js only uses strings and elements that exist', () => {
   }
 });
 
+test('app.js only calls commands the Hub provides', () => {
+  const lib = fs.readFileSync(new URL('../hub/src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const provided = lib.match(/generate_handler!\[([^\]]+)\]/)[1].split(',').map((name) => name.trim());
+  const calls = [...read('app.js').matchAll(/(?:invoke\??\.?|offlineApi)\('(\w+)'/g)].map((m) => m[1]);
+  assert.ok(calls.includes('offline_peers') && calls.includes('host_request'));
+  for (const name of calls) assert.ok(provided.includes(name), `missing command ${name}`);
+});
+
 test('system language tags map to a pack', () => {
   assert.equal(matchLanguage('de-AT'), 'de');
   assert.equal(matchLanguage('pt-BR'), 'pt');

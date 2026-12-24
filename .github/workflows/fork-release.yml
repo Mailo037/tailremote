@@ -240,7 +240,8 @@ jobs:
             cmake ninja-build pkg-config \
             libwayland-dev wayland-protocols libpipewire-0.3-dev \
             libssl-dev libsystemd-dev libei-dev libx264-dev libopenh264-7 \
-            libxkbcommon0 python3 dpkg-dev binutils
+            libxkbcommon0 python3 dpkg-dev binutils \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
           ESBUILD_DIR="$RUNNER_TEMP/esbuild"
           npm install --prefix "$ESBUILD_DIR" --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}"
           ESBUILD_BIN="$ESBUILD_DIR/node_modules/@esbuild/${{ matrix.esbuild_pkg }}/bin/esbuild"
@@ -255,8 +256,10 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DTAILREMOTE_VERSION="${{ needs.meta.outputs.version }}"
           cmake --build build-linux --parallel
+          cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
           ./linux/packaging/deb/build-deb.sh \
             --binary build-linux/tailremote \
+            --hub hub/src-tauri/target/release/tailremote-hub \
             --version "${{ needs.meta.outputs.version }}" \
             --arch "${{ matrix.arch }}" \
             --out-dir out-linux

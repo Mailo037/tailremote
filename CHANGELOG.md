@@ -9,7 +9,10 @@ Each release section is the single source of truth for GitHub Release notes (ext
 - **Viewers can no longer operate TailRemote itself**: Clicks and typing from a remote viewer are ignored in the TailRemote window, tray menu, and installer, so nobody can raise their own access, remove others, or quit the host from a session. Someone at the computer can use them as before.
 
 ### Hub
-- **Ready for macOS and Linux**: The Hub now finds, starts, and autostarts the host on macOS and Linux, opens only once, opens viewers in their own browser window, and ignores clicks and typing from remote viewers on Linux. It is not part of the macOS and Linux packages yet.
+- **The same window on Linux**: The Linux packages now include the Hub, and `tailremote` opens it. If the Hub is missing or cannot start, the previous built-in window opens instead; `tailremote panel --native` always opens that one. The host itself still runs without a desktop. The packages now need WebKitGTK 4.1 and GTK 3.
+- **Ready for macOS**: The Hub finds, starts, and autostarts the host on macOS and opens viewers in their own browser window. It is not part of the macOS app yet.
+- **Wake devices without a running host on Linux**: The Hub lists and wakes devices even while sharing is off. `tailremote peers` and `tailremote wake <device>` do the same in a terminal.
+- **LAN / VPN addresses on Linux**: The Hub shows links and QR codes for every local address.
 - **All nine languages**: The Hub now offers the same languages as the web viewer and follows the system language by default.
 - **macOS permissions**: Missing Screen Recording and Accessibility permissions are shown with an Allow button.
 

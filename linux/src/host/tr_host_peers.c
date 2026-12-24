@@ -69,24 +69,12 @@ static void format_network_path(const tr_ts_peer_t *tp, char *out, size_t cap) {
     }
 }
 
-void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
-    (void)req;
-
-    tr_ts_status_t ts;
-    pthread_mutex_lock(&host->mu);
-    ts = host->ts;
-    pthread_mutex_unlock(&host->mu);
-
-    if (!ts.running || !ts.url[0]) {
-        tailhttp_send_json(conn, 200, "[]", 2, "X-Discovery-Complete: 1\r\n");
-        return;
-    }
-
+char *tr_host_peers_json(const tr_ts_status_t *ts, size_t *out_len) {
     tr_host_probe_meta_t meta[TR_TS_MAX_PEERS];
     size_t job_count = 0;
 
-    for (size_t i = 0; i < ts.peer_count && job_count < TR_TS_MAX_PEERS; ++i) {
-        const tr_ts_peer_t *tp = &ts.peers[i];
+    for (size_t i = 0; i < ts->peer_count && job_count < TR_TS_MAX_PEERS; ++i) {
+        const tr_ts_peer_t *tp = &ts->peers[i];
         if (!is_desktop_os(tp->os) || !tp->online) continue;
         const char *target = tp->dns[0] ? tp->dns : tp->ipv4;
         if (!target[0]) continue;
@@ -205,8 +193,8 @@ void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     tr_wol_cached_peer_t wol_cache[TR_WOL_MAX_CACHED_PEERS];
     size_t wol_count = tr_wol_cache_load(wol_cache, TR_WOL_MAX_CACHED_PEERS);
 
-    for (size_t i = 0; i < ts.peer_count && row_count < TR_TS_MAX_PEERS; ++i) {
-        const tr_ts_peer_t *tp = &ts.peers[i];
+    for (size_t i = 0; i < ts->peer_count && row_count < TR_TS_MAX_PEERS; ++i) {
+        const tr_ts_peer_t *tp = &ts->peers[i];
         if (!is_desktop_os(tp->os) || tp->online) continue;
         const tr_wol_cached_peer_t *cached =
             tr_wol_cache_find_by_id_or_dns(wol_cache, wol_count, tp->id, tp->dns);
@@ -274,8 +262,24 @@ void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     }
     tr_jb_arr_end(&jb);
 
+    return tr_jb_take(&jb, out_len);
+}
+
+void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+    (void)req;
+
+    tr_ts_status_t ts;
+    pthread_mutex_lock(&host->mu);
+    ts = host->ts;
+    pthread_mutex_unlock(&host->mu);
+
+    if (!ts.running || !ts.url[0]) {
+        tailhttp_send_json(conn, 200, "[]", 2, "X-Discovery-Complete: 1\r\n");
+        return;
+    }
+
     size_t jlen = 0;
-    char *json = tr_jb_take(&jb, &jlen);
+    char *json = tr_host_peers_json(&ts, &jlen);
     if (!json) {
         tailhttp_send_error(conn, 500, "Failed to encode peers.", NULL, false);
         return;

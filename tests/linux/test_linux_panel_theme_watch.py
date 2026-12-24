@@ -76,7 +76,7 @@ def main() -> None:
             link.symlink_to(first)
             with tempfile.TemporaryFile() as output:
                 proc = subprocess.Popen(
-                    [str(args.bin.resolve()), "panel", "--port", str(port)],
+                    [str(args.bin.resolve()), "panel", "--native", "--port", str(port)],
                     env=env, stdout=output, stderr=output, start_new_session=True,
                 )
                 try:

@@ -145,6 +145,16 @@ async function hostApi(method, path, bodyObj = null, timeoutMs = 6000) {
   };
 }
 
+// The Linux host can find and wake devices from its command line while it is not running.
+async function offlineApi(command, args = {}) {
+  try {
+    const json = JSON.parse(await invoke(command, args));
+    return { ok: true, json, discoveryComplete: true, error: null };
+  } catch (e) {
+    return { ok: false, json: null, discoveryComplete: true, error: String(e || '') };
+  }
+}
+
 async function getQrSvg(url) {
   if (!url || !invoke) return '';
   if (state.qrCache.has(url)) return state.qrCache.get(url);
@@ -1528,6 +1538,10 @@ function scheduleNextStatusPoll() {
   statusTimer = setTimeout(fetchStatus, fast ? 1000 : 2200);
 }
 
+function hasOfflinePeers() {
+  return Boolean(invoke) && !state.reachable && state.env.platform === 'linux';
+}
+
 async function discoverPeers() {
   if (state.discovering) return;
   state.discovering = true;
@@ -1539,7 +1553,9 @@ async function discoverPeers() {
 
   for (let i = 0; i < 16; i += 1) {
     const path = progressive ? `/api/peers?progressive=1&seen=${seen}` : '/api/peers';
-    const res = await hostApi('GET', path, null, 20000);
+    const res = hasOfflinePeers()
+      ? await offlineApi('offline_peers')
+      : await hostApi('GET', path, null, 20000);
     if (!res.ok || !Array.isArray(res.json)) {
       failed = true;
       break;
@@ -1645,7 +1661,10 @@ async function wakePeer(peer) {
   if (!key || state.wakingPeers.has(key)) return;
   state.wakingPeers.add(key);
   renderDevices();
-  const res = await hostApi('POST', '/api/wake', { peer: peer.id || peer.dns || peer.mac }, 12000);
+  const target = peer.id || peer.dns || peer.mac;
+  const res = hasOfflinePeers()
+    ? await offlineApi('offline_wake', { peer: target })
+    : await hostApi('POST', '/api/wake', { peer: target }, 12000);
   state.wakingPeers.delete(key);
   if (res.ok && res.json?.ok) {
     state.wakeFeedback.set(key, {

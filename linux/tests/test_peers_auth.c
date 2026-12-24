@@ -158,7 +158,52 @@ static void assert_peer_row_json(const char *body) {
     tr_json_free(arr);
 }
 
+static const tr_jv_t *address_row(tr_jv_t **root, const char *ip, const char *token) {
+    char ips[1][64];
+    snprintf(ips[0], sizeof(ips[0]), "%s", ip);
+    tr_jb_t jb;
+    tr_jb_init(&jb, 256);
+    tr_jb_obj_begin(&jb);
+    tr_host_write_direct_addresses(&jb, ips, 1, 7444, token);
+    tr_jb_obj_end(&jb);
+    size_t len = 0;
+    char *json = tr_jb_take(&jb, &len);
+    assert(json != NULL);
+    *root = tr_json_parse(json, len);
+    free(json);
+    const tr_jv_t *rows = tr_jv_get(*root, "addresses");
+    assert(tr_jv_len(rows) == 1);
+    return tr_jv_at(rows, 0);
+}
+
+static void assert_row_str(const tr_jv_t *row, const char *key, const char *want) {
+    assert(strcmp(tr_jv_str(tr_jv_get(row, key), "(none)"), want) == 0);
+}
+
+static void test_direct_addresses(void) {
+    tr_jv_t *root = NULL;
+    const tr_jv_t *row = address_row(&root, "192.168.1.5", "A3K9M7");
+    assert_row_str(row, "address", "192.168.1.5");
+    assert_row_str(row, "label", "LAN 192.168.1.5");
+    assert_row_str(row, "url", "http://192.168.1.5:7444");
+    assert_row_str(row, "shareUrl", "http://192.168.1.5:7444/t/A3K9M7");
+    assert_row_str(row, "qrUrl", "HTTP://192.168.1.5:7444/T/A3K9M7");
+    tr_json_free(root);
+
+    row = address_row(&root, "100.64.0.9", "my-long-token");
+    assert_row_str(row, "label", "VPN 100.64.0.9");
+    assert_row_str(row, "shareUrl", "http://100.64.0.9:7444/?token=my-long-token");
+    assert_row_str(row, "qrUrl", "http://100.64.0.9:7444/?token=my-long-token");
+    tr_json_free(root);
+
+    row = address_row(&root, "10.0.0.2", "");
+    assert_row_str(row, "label", "10.0.0.2");
+    assert_row_str(row, "shareUrl", "(none)");
+    tr_json_free(root);
+}
+
 int main(void) {
+    test_direct_addresses();
     char tmpl[] = "/tmp/tr-peers-auth-XXXXXX";
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);

@@ -134,9 +134,11 @@ set(TR_LINUX_SOURCES
   ${TR_WOL_SOURCES}
   src/mdns/tr_mdns.c
   src/host/tr_host.c
+  src/host/tr_host_direct.c
   src/host/tr_host_http.c
   src/host/tr_tailscale_proxy_peer.c
   src/host/tr_host_status.c
+  src/host/tr_host_wake.c
   src/host/tr_host_peers.c
   src/host/tr_host_media.c
   src/host/tr_host_offer.c
@@ -179,6 +181,7 @@ set(TR_LINUX_SOURCES
   src/tr_drop_target_geometry.c
   src/tr_audio_pipewire.c
   src/tr_omarchy.c
+  src/tr_hub.c
   src/panel/tr_panel_state.c
   src/panel/tr_panel_peers.c
   src/panel/tr_panel_theme.c
@@ -538,6 +541,7 @@ if(BUILD_TESTING)
 
   add_executable(test_peers_auth
     tests/test_peers_auth.c
+    src/host/tr_host_direct.c
     src/host/tr_host_http.c
     src/host/tr_host_peers.c
     src/mdns/tr_mdns.c
@@ -602,6 +606,12 @@ if(BUILD_TESTING)
       COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/linux/test_tailhttp_contract.py"
         --host $<TARGET_FILE:tailhttp_test_host>
+    )
+    add_test(
+      NAME test_cli_hub
+      COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/linux/test_cli_hub.py"
+        --bin $<TARGET_FILE:tailremote>
     )
   endif()
 endif()

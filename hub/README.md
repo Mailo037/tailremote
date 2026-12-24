@@ -8,7 +8,7 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
   - `ui/i18n/` holds one pack per language. Every pack needs the same keys; `tests/hub-ui.test.mjs` checks this. Write "PC" for the computer the Hub runs on: on macOS it is shown as "Mac".
 - **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to the local host, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and shows a tray icon when no host is installed next to it.
   - `src/unix.rs`: one Hub at a time on macOS and Linux. A second launch raises the first window.
-  - `src/linux.rs`: remote-input guard, autostart through the `tailremote-host.service` user unit, viewer app windows, AI helper.
+  - `src/linux.rs`: remote-input guard, finding and waking devices without a running host (`tailremote peers`, `tailremote wake`), autostart through the `tailremote-host.service` user unit, viewer app windows, AI helper.
   - `src/macos.rs`: finds and starts the app the Hub ships in, viewer app windows.
   - `tauri.macos.conf.json` replaces the window settings on macOS to get the native window buttons.
 
@@ -26,7 +26,11 @@ On macOS only the host app can change its login item, Remote Unlock, and privacy
 
 ## Remote viewers and the Hub window
 
-Remote viewers must not be able to click or type in the Hub. On Windows the host blocks this. On Linux the host marks each injected press in `$XDG_RUNTIME_DIR/tailremote-remote-input`, and the Hub drops presses that arrive within 500 ms of a mark.
+Remote viewers must not be able to click or type in the Hub. On Windows the host blocks this. On Linux the host marks each injected press in `$XDG_RUNTIME_DIR/tailremote-remote-input`, and the Hub drops presses that arrive within 500 ms of a mark. GTK repeats held keys by itself, so a dropped key stays dropped until it is released.
+
+## Linux packages
+
+The Hub is installed as `/usr/lib/tailremote/tailremote-hub`. `tailremote` and `tailremote panel` open it, and fall back to the host's built-in window if it is missing or quits with an error within 1.5 seconds. `tailremote panel --native` always opens the built-in window.
 
 ## Run & Build
 

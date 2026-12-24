@@ -806,6 +806,35 @@ async fn start_host_process() -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Runs a host command that also works while the host is not running. Linux only: on the other
+/// systems only the running host can look for devices and wake them.
+async fn offline_host_command(args: Vec<String>) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    return tauri::async_runtime::spawn_blocking(move || {
+        linux::host_command(&args.iter().map(String::as_str).collect::<Vec<_>>())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        Err("TailRemote host is not running".into())
+    }
+}
+
+/// The same JSON list as `GET /api/peers`.
+#[tauri::command]
+async fn offline_peers() -> Result<String, String> {
+    offline_host_command(vec!["peers".into()]).await
+}
+
+/// The same JSON as `POST /api/wake`.
+#[tauri::command]
+async fn offline_wake(peer: String) -> Result<String, String> {
+    offline_host_command(vec!["wake".into(), "--".into(), peer]).await
+}
+
 fn launch_host(host: &PathBuf) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -1091,7 +1120,10 @@ pub fn run() {
     };
 
     #[cfg(target_os = "linux")]
-    linux::prepare_webview_env();
+    {
+        linux::prepare_webview_env();
+        linux::set_app_id();
+    }
 
     #[cfg(not(target_os = "linux"))]
     std::thread::spawn(autostart_bundled_host);
@@ -1162,6 +1194,8 @@ pub fn run() {
             start_host_process,
             check_github_update,
             host_request,
+            offline_peers,
+            offline_wake,
             render_qr_svg,
             tailscale_status,
             tailscale_turn_on,

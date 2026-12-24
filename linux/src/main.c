@@ -1,6 +1,8 @@
 #include "tr_capture.h"
 #include "tr_encoder.h"
 #include "host/tr_host.h"
+#include "host/tr_host_internal.h"
+#include "tr_hub.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "panel/tr_panel.h"
@@ -64,15 +66,18 @@ static void print_help(void) {
     printf(
         "TailRemote %s (Linux / Omarchy native host)\n\n"
         "Usage:\n"
-        "  tailremote                  Open the native Wayland Hub UI (or 'up' when headless)\n"
-        "  tailremote panel [options]  Open the native Wayland / Omarchy Hub UI\n"
+        "  tailremote                  Open the TailRemote window (or 'up' when headless)\n"
+        "  tailremote panel [options]  Open the TailRemote window\n"
         "  tailremote up [options]     Start the TailRemote host server\n"
         "  tailremote status           Show Tailscale, display, encoder, and Omarchy status\n"
+        "  tailremote peers            List other TailRemote devices as JSON\n"
+        "  tailremote wake <device>    Wake a device by ID, name, or MAC address\n"
         "  tailremote --version, -v    Print version\n"
         "  tailremote --help, -h       Show this help\n\n"
         "Options for 'panel':\n"
         "  --port <N>                  Local host HTTP port to query (default: 7442)\n"
-        "  --theme <colors.toml>       Override Omarchy theme palette file\n"
+        "  --native                    Use the small built-in window instead of the Hub\n"
+        "  --theme <colors.toml>       Built-in window: override Omarchy theme palette file\n"
         "  --render-preview <out.png>  Render headless 2x HiDPI PNG screenshot and exit\n"
         "  --scale <1..4>              Scale factor for --render-preview (default: 2)\n\n"
         "Options for 'up':\n"
@@ -581,11 +586,52 @@ static int cmd_up(int argc, char **argv) {
     return 0;
 }
 
+static int cmd_peers(int argc) {
+    if (argc > 0) {
+        fprintf(stderr, "Usage: tailremote peers\n");
+        return 1;
+    }
+    tr_ts_status_t ts;
+    /* Same answer as the host gives while Tailscale is off: nothing to list. */
+    char *json = tr_tailscale_query(&ts, TR_TS_DEFAULT_HTTPS_PORT) == 0
+                     ? tr_host_peers_json(&ts, NULL)
+                     : strdup("[]");
+    if (!json) return 1;
+    puts(json);
+    free(json);
+    return 0;
+}
+
+static int cmd_wake(int argc, char **argv) {
+    if (argc > 0 && strcmp(argv[0], "--") == 0) {
+        argc--;
+        argv++;
+    }
+    if (argc != 1 || !argv[0][0]) {
+        fprintf(stderr, "Usage: tailremote wake <device ID, name, or MAC address>\n");
+        return 1;
+    }
+    tr_ts_status_t ts;
+    memset(&ts, 0, sizeof(ts));
+    char hostname[128] = {0};
+    (void)gethostname(hostname, sizeof(hostname) - 1);
+
+    tr_wol_wake_result_t wr;
+    (void)tr_host_wake_peer(argv[0], NULL, hostname, TR_TS_DEFAULT_HTTPS_PORT, &ts, &wr);
+    char *json = tr_host_wake_result_json(&wr, NULL);
+    if (!json) return 1;
+    puts(json);
+    free(json);
+    return wr.ok ? 0 : 1;
+}
+
 static int cmd_panel(int argc, char **argv) {
     tr_panel_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.host_port = 7442;
     cfg.preview_scale = 2;
+    uint16_t hub_port = 0;
+    bool native = false;
 
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
@@ -595,6 +641,9 @@ static int cmd_panel(int argc, char **argv) {
                 return 1;
             }
             cfg.host_port = (uint16_t)p;
+            hub_port = (uint16_t)p;
+        } else if (strcmp(argv[i], "--native") == 0) {
+            native = true;
         } else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
             cfg.theme_path = argv[++i];
         } else if (strcmp(argv[i], "--render-preview") == 0 && i + 1 < argc) {
@@ -648,6 +697,13 @@ static int cmd_panel(int argc, char **argv) {
     if (cfg.render_preview_path && cfg.render_preview_path[0]) {
         return tr_panel_render_preview(&cfg);
     }
+    /* These options belong to the built-in window. The Hub accepts only unprivileged ports. */
+    const char *wl = getenv("WAYLAND_DISPLAY");
+    if (cfg.theme_path || cfg.preview_update_sheet || cfg.fuzz_seed || cfg.fuzz_steps ||
+        (hub_port && hub_port < 1024) || !wl || !wl[0]) {
+        native = true;
+    }
+    if (!native && tr_hub_open(hub_port)) return 0;
     return tr_panel_run(&cfg);
 }
 
@@ -669,6 +725,12 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "status") == 0) {
         return cmd_status(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "peers") == 0) {
+        return cmd_peers(argc - 2);
+    }
+    if (strcmp(argv[1], "wake") == 0) {
+        return cmd_wake(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "panel") == 0) {
         return cmd_panel(argc - 2, argv + 2);

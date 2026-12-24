@@ -1,6 +1,6 @@
 # Linux host
 
-Native C11 Wayland host with PipeWire audio, Wayland/portal capture and input, hardware HEVC/H.264 encoding (NVENC, VA-API, and x264/OpenH264 software fallback), native Wayland Hub UI, clipboard sync (`wl-clipboard`), sleep inhibit, Wake-on-LAN, and in-app updates.
+Native C11 Wayland host with PipeWire audio, Wayland/portal capture and input, hardware HEVC/H.264 encoding (NVENC, VA-API, and x264/OpenH264 software fallback), the TailRemote Hub window, clipboard sync (`wl-clipboard`), sleep inhibit, Wake-on-LAN, and in-app updates.
 
 ## Install
 
@@ -57,6 +57,19 @@ Requires CMake 3.20+, Ninja, pkg-config, a C11 compiler, Wayland development hea
 ```sh
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build linux/build
+```
+
+The Hub window is a separate program. It needs Rust, `libwebkit2gtk-4.1-dev`, and `libgtk-3-dev`:
+
+```sh
+cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
+```
+
+`tailremote` looks for `tailremote-hub` next to itself, then in `../lib/tailremote/`, then in `/usr/lib/tailremote/`. Without it, or with `tailremote panel --native`, the small built-in window opens. Build a package with both:
+
+```sh
+./linux/packaging/deb/build-deb.sh --version 0.0.0 --binary linux/build/tailremote \
+  --hub hub/src-tauri/target/release/tailremote-hub
 ```
 
 Run the C contract test suite with:

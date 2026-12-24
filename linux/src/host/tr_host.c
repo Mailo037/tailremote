@@ -62,9 +62,6 @@ uint64_t tr_host_now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000ULL);
 }
 
-static const char TR_CROCKFORD_ALPHABET[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-#define TR_SHORT_DIRECT_TOKEN_LEN 6
-
 static int read_csprng_bytes(uint8_t *buf, size_t len) {
     size_t got = 0;
 #ifdef __linux__
@@ -113,16 +110,6 @@ int tr_host_generate_direct_token(char *out, size_t cap) {
     return 0;
 }
 
-bool tr_host_is_short_direct_token(const char *token) {
-    if (!token) return false;
-    size_t len = strlen(token);
-    if (len != TR_SHORT_DIRECT_TOKEN_LEN) return false;
-    for (size_t i = 0; i < len; ++i) {
-        if (!strchr(TR_CROCKFORD_ALPHABET, token[i])) return false;
-    }
-    return true;
-}
-
 bool tr_host_direct_token_matches(const char *candidate, const char *expected) {
     if (!candidate || !expected || !expected[0]) return false;
     if (!tr_host_is_short_direct_token(expected)) {
@@ -141,16 +128,6 @@ bool tr_host_direct_token_matches(const char *candidate, const char *expected) {
     }
     norm[n] = '\0';
     return tailhttp_const_time_eq(norm, expected);
-}
-
-void tr_host_format_direct_share_url(const char *ip, uint16_t port, const char *token,
-                                     char *out, size_t cap) {
-    if (!out || cap == 0) return;
-    if (tr_host_is_short_direct_token(token)) {
-        snprintf(out, cap, "http://%s:%u/t/%s", ip, (unsigned)port, token);
-    } else {
-        snprintf(out, cap, "http://%s:%u/?token=%s", ip, (unsigned)port, token);
-    }
 }
 
 bool tr_host_generate_random_hex(char *out, size_t nbytes) {

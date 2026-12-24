@@ -3,6 +3,8 @@
 use crate::unix::{is_executable, spawn_detached};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -46,28 +48,98 @@ fn remote_input_recent() -> bool {
     dir.is_absolute() && mark_in(&dir).is_some_and(|mark| mark_is_recent(mark, monotonic_ms()))
 }
 
-fn is_press(kind: gdk::ffi::GdkEventType) -> bool {
+fn is_pointer_press(kind: gdk::ffi::GdkEventType) -> bool {
     matches!(
         kind,
         gdk::ffi::GDK_BUTTON_PRESS
             | gdk::ffi::GDK_DOUBLE_BUTTON_PRESS
             | gdk::ffi::GDK_TRIPLE_BUTTON_PRESS
-            | gdk::ffi::GDK_KEY_PRESS
             | gdk::ffi::GDK_TOUCH_BEGIN
     )
 }
 
-unsafe extern "C" fn filter_event(event: *mut gdk::ffi::GdkEvent, _: glib::ffi::gpointer) {
-    if event.is_null() || (is_press((*event).type_) && remote_input_recent()) {
-        return;
+/// Hardware keys whose first press came from a remote viewer.
+///
+/// GTK repeats a held key by itself, long after the host's mark has expired. A dropped key
+/// therefore stays dropped until it is released. Losing the focus must not clear it: the key may
+/// still be held when the focus returns. If the release went to another window, the next tap of
+/// that key is dropped too and its release frees the key.
+#[derive(Default)]
+struct HeldKeys(HashSet<u16>);
+
+impl HeldKeys {
+    /// Returns whether the web view may see this press or repeat.
+    fn press(&mut self, key: u16, remote: bool) -> bool {
+        if remote {
+            self.0.insert(key);
+        }
+        !self.0.contains(&key)
     }
-    gtk::ffi::gtk_main_do_event(event);
+
+    fn release(&mut self, key: u16) {
+        self.0.remove(&key);
+    }
+}
+
+thread_local! {
+    static HELD_KEYS: RefCell<HeldKeys> = RefCell::default();
+}
+
+/// `event` must be a valid GDK event.
+unsafe fn allow_event(event: *const gdk::ffi::GdkEvent) -> bool {
+    let kind = (*event).type_;
+    match kind {
+        gdk::ffi::GDK_KEY_PRESS => {
+            let key = (*event).key.hardware_keycode;
+            let remote = remote_input_recent();
+            HELD_KEYS.with(|held| held.borrow_mut().press(key, remote))
+        }
+        gdk::ffi::GDK_KEY_RELEASE => {
+            let key = (*event).key.hardware_keycode;
+            HELD_KEYS.with(|held| held.borrow_mut().release(key));
+            true
+        }
+        _ => !is_pointer_press(kind) || !remote_input_recent(),
+    }
+}
+
+unsafe extern "C" fn filter_event(event: *mut gdk::ffi::GdkEvent, _: glib::ffi::gpointer) {
+    if !event.is_null() && allow_event(event) {
+        gtk::ffi::gtk_main_do_event(event);
+    }
 }
 
 /// Drops presses and typing that a remote viewer injects, before the web view sees them.
 /// Call on the main thread after GTK is initialised.
 pub fn install_input_guard() {
     unsafe { gdk::ffi::gdk_event_handler_set(Some(filter_event), std::ptr::null_mut(), None) };
+}
+
+/// Uses the desktop file's name as the window class, so docks and taskbars show the right
+/// icon and group. Call before GTK is initialised.
+pub fn set_app_id() {
+    glib::set_prgname(Some("tailremote"));
+}
+
+/// Runs a one-shot host command that answers with JSON. Works while no host is running.
+pub fn host_command(args: &[&str]) -> Result<String, String> {
+    let host = find_host().ok_or("TailRemote host executable not found")?;
+    let out = Command::new(host)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    command_reply(out.status.success(), &out.stdout)
+}
+
+/// Host commands print JSON on success and on failure. Older hosts print only a usage text.
+fn command_reply(success: bool, stdout: &[u8]) -> Result<String, String> {
+    let json: serde_json::Value =
+        serde_json::from_slice(stdout).map_err(|_| "TailRemote host gave no answer".to_string())?;
+    if success {
+        return Ok(json.to_string());
+    }
+    Err(json["error"].as_str().unwrap_or("TailRemote host command failed").to_string())
 }
 
 /// Raises the window. Wayland only allows it with the launcher's activation token.
@@ -416,13 +488,59 @@ mod tests {
     }
 
     #[test]
-    fn guard_drops_presses_but_not_releases() {
-        assert!(is_press(gdk::ffi::GDK_BUTTON_PRESS));
-        assert!(is_press(gdk::ffi::GDK_KEY_PRESS));
-        assert!(is_press(gdk::ffi::GDK_TOUCH_BEGIN));
-        assert!(!is_press(gdk::ffi::GDK_BUTTON_RELEASE));
-        assert!(!is_press(gdk::ffi::GDK_KEY_RELEASE));
-        assert!(!is_press(gdk::ffi::GDK_MOTION_NOTIFY));
+    fn guard_drops_pointer_presses_but_not_releases() {
+        assert!(is_pointer_press(gdk::ffi::GDK_BUTTON_PRESS));
+        assert!(is_pointer_press(gdk::ffi::GDK_TOUCH_BEGIN));
+        assert!(!is_pointer_press(gdk::ffi::GDK_BUTTON_RELEASE));
+        assert!(!is_pointer_press(gdk::ffi::GDK_MOTION_NOTIFY));
+    }
+
+    #[test]
+    fn held_remote_key_stays_dropped_until_released() {
+        const ENTER: u16 = 36;
+        const SPACE: u16 = 65;
+        let mark = 10_000u64.to_ne_bytes();
+        let remote_at = |now| mark_is_recent(mark, now);
+        let mut held = HeldKeys::default();
+
+        assert!(!held.press(ENTER, remote_at(10_000)));
+        // GTK repeats the held key after the mark has expired.
+        assert!(!remote_at(10_600));
+        assert!(!held.press(ENTER, remote_at(10_600)));
+        assert!(!held.press(ENTER, remote_at(60_000)));
+        // Other keys keep working for the person at the computer.
+        assert!(held.press(SPACE, remote_at(10_600)));
+
+        held.release(ENTER);
+        assert!(held.press(ENTER, remote_at(10_700)));
+    }
+
+    #[test]
+    fn missed_release_costs_one_tap_at_most() {
+        let mut held = HeldKeys::default();
+        assert!(!held.press(36, true));
+        // The release went to another window while the Hub had no focus.
+        assert!(!held.press(36, false));
+        held.release(36);
+        assert!(held.press(36, false));
+    }
+
+    #[test]
+    fn local_key_held_during_remote_typing_is_dropped_only_from_then_on() {
+        let mut held = HeldKeys::default();
+        assert!(held.press(36, false));
+        assert!(!held.press(36, true));
+        assert!(!held.press(36, false));
+        held.release(36);
+        assert!(held.press(36, false));
+    }
+
+    #[test]
+    fn host_command_replies() {
+        assert_eq!(command_reply(true, b"[]\n").unwrap(), "[]");
+        assert_eq!(command_reply(false, b"{\"error\":\"no MAC\"}").unwrap_err(), "no MAC");
+        assert!(command_reply(true, b"Usage: tailremote").is_err());
+        assert!(command_reply(false, b"").is_err());
     }
 
     #[test]

@@ -15,6 +15,7 @@
 #include "tr_tailscale.h"
 #include "mdns/tr_mdns.h"
 #include "transfer/tr_transfer.h"
+#include "wol/tr_wol.h"
 #include "tailrtc.h"
 
 #include <limits.h>
@@ -146,10 +147,7 @@ struct tr_host {
 uint64_t tr_host_now_ms(void);
 bool tr_host_generate_random_hex(char *out, size_t nbytes);
 int tr_host_generate_direct_token(char *out, size_t cap);
-bool tr_host_is_short_direct_token(const char *token);
 bool tr_host_direct_token_matches(const char *candidate, const char *expected);
-void tr_host_format_direct_share_url(const char *ip, uint16_t port, const char *token,
-                                     char *out, size_t cap);
 void tr_host_refresh_idle_inhibit_locked(tr_host_t *host);
 void tr_host_sync_sleep_inhibit(tr_host_t *host);
 bool tr_host_detach_session_locked(tr_host_t *host, tr_session_t *s);
@@ -165,6 +163,16 @@ static inline void tr_host_expire_access_locked(tr_host_t *host, uint64_t now) {
 }
 
 void tr_host_handle_access(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
+
+/* tr_host_direct.c */
+#define TR_CROCKFORD_ALPHABET "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+#define TR_SHORT_DIRECT_TOKEN_LEN 6
+bool tr_host_is_short_direct_token(const char *token);
+void tr_host_format_direct_share_url(const char *ip, uint16_t port, const char *token,
+                                     char *out, size_t cap);
+/* Adds "addresses" with the links the Hub shows, copies and turns into QR codes. */
+void tr_host_write_direct_addresses(tr_jb_t *jb, char ips[][64], size_t count,
+                                    uint16_t port, const char *token);
 
 /* tr_host_http.c */
 void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req,
@@ -186,7 +194,16 @@ void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
 void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
                          const tailhttp_req_t *req, bool is_direct_req, bool local);
 
+/* tr_host_wake.c: also used by `tailremote wake` without a running host. */
+void tr_host_wake_mac(const char *mac, const char *broadcast, const char *hostname,
+                      tr_wol_wake_result_t *out);
+/* Returns true if *ts was replaced with a fresh Tailscale status. */
+bool tr_host_wake_peer(const char *query, const char *broadcast, const char *hostname,
+                       uint16_t https_port, tr_ts_status_t *ts, tr_wol_wake_result_t *out);
+char *tr_host_wake_result_json(const tr_wol_wake_result_t *wr, size_t *out_len);
+
 /* tr_host_peers.c */
+char *tr_host_peers_json(const tr_ts_status_t *ts, size_t *out_len);
 void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 
 /* tr_host_media.c */

@@ -255,7 +255,7 @@ def run_l1_lifecycle(
             raise RuntimeError(f"L1 timed out before cycle {idx + 1}/{cycles}")
         with tempfile.TemporaryFile(mode="w+b") as out_f, tempfile.TemporaryFile(mode="w+b") as err_f:
             proc = subprocess.Popen(
-                [str(binary), "panel", "--port", str(mock_port)],
+                [str(binary), "panel", "--native", "--port", str(mock_port)],
                 env=env,
                 stdout=out_f,
                 stderr=err_f,
@@ -398,6 +398,7 @@ def run_l2_fuzz(
                 [
                     str(binary),
                     "panel",
+                    "--native",
                     "--port",
                     str(mock_port),
                     "--fuzz-seed",
