@@ -1,4 +1,5 @@
 #include "tr_input_wayland_internal.h"
+#include "util/tr_remote_input.h"
 /* Linux evdev mouse button codes (<linux/input-event-codes.h>) */
 enum {
     TR_BTN_LEFT   = 0x110,
@@ -495,6 +496,7 @@ void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
 
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, false);
+    if (down) tr_remote_input_mark();
     if (in->vptr && in->display) {
         const uint32_t bit = 1u << button_index;
         if (down) {

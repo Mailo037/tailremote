@@ -66,6 +66,15 @@
 - Buttons, device icons, the logo tile, and signal bars stay neutral (`--s2` / `--s3` fills with `--t1` glyphs and text).
 - The accent marks only what is selected or connected right now: the device controlling this PC, the connected status dot, and check marks. Switched-on toggles use a `--t1` track with a dark knob. It is also used for the available-update badge and the keyboard focus ring.
 
+## Android App (`android/assets/`)
+
+- Two screens behind a bottom tab bar: Devices (saved devices, QR scan, add) and Settings (Tailscale, auto-connect, app update). New options go to Settings, not to the device list.
+- Matches the desktop Hub (`hub/ui/`): one list card with `60px` rows, neutral `40px` icon tiles, `--t1` switches with a dark knob, state chips, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
+- The tab bar is built like the Hub's segmented controls: `--s1` track, `--s3` active tab. An accent dot on Settings means an app update is available.
+- Online devices show a Connect button; tapping the row always connects. Offline devices only dim their icon.
+- Devices shows Tailscale only when it is off or missing and a saved device needs it (or none is saved yet).
+- Android Back closes an open sheet or menu first, then returns from Settings to Devices, then leaves the app.
+
 ## Exceptions & Reasons
 
 - **System font stack**: TailRemote ships a ~0.5 MB native host binary across macOS, Windows, and Linux. Embedding font files directly would noticeably inflate the host binary, so the web viewer uses the native platform sans-serif stack (`-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif`) with zero runtime network font fetches.

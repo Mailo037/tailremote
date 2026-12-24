@@ -117,6 +117,9 @@ final class PlatformInputSession: NSObject {
     private var lastClickPoint: CGPoint = .zero
     private var lastClickCount: Int64 = 1
     private let postEvent: (CGEvent) -> Void
+    private var droppedButtons: Set<UInt8> = []
+    /// Whether input at a point, or keyboard input when nil, would reach TailRemote itself.
+    var blocksInput: @MainActor (CGPoint?) -> Bool = OwnUIGuard.blocks
 
     init(display: CGDirectDisplayID) {
         self.display = display
@@ -172,12 +175,40 @@ final class PlatformInputSession: NSObject {
 
     /// The session selects the display. Coordinates are normalized within its captured image.
     func handle(_ data: Data) {
+        // Checked here and not in handleDirect, which also runs in the daemon outside the user's session.
+        if dropsForOwnUI(data) { return }
         if IsSecureEventInputEnabled(),
            PrivilegedInputClient.shared.forward(sessionID: sessionID, display: display, data: data) {
             forwardedToDaemon = true
             return
         }
         handleDirect(data)
+    }
+
+    private func dropsForOwnUI(_ data: Data) -> Bool {
+        // Only buttons, keys, and text can operate a window. Skip the frequent pointer moves early.
+        guard let tag = data.first, tag == 0x02 || tag == 0x03 || tag == 0x05 || tag == 0x07,
+              let frame = BinaryInputFrame.decode(data) else { return false }
+        switch frame {
+        case .mouseButton(let down, _, let button, let xRaw, let yRaw, _):
+            // A release alone can still pick a menu item, so it is dropped with its press.
+            guard down else { return droppedButtons.remove(button) != nil }
+            guard let point = point(normalizedX: Double(xRaw) / 65535.0, normalizedY: Double(yRaw) / 65535.0),
+                  blocksInput(point) else {
+                droppedButtons.remove(button)
+                return false
+            }
+            droppedButtons.insert(button)
+            return true
+        case .key(let down, _, _, let code):
+            // Modifiers do nothing on their own.
+            guard down, let key = Self.keyCodes[code], !Self.modifierKeys.contains(key) else { return false }
+            return blocksInput(nil)
+        case .text:
+            return blocksInput(nil)
+        default:
+            return false
+        }
     }
 
     func handleDirect(_ data: Data) {

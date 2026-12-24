@@ -1,20 +1,18 @@
 const DICT = {
   en: {
-    'empty.title': 'No hosts yet',
+    'empty.title': 'No devices yet',
     'empty.sub': 'Scan the QR code in TailRemote on your PC or enter your Tailscale/LAN address.',
-    'action.addHost': 'Add host',
+    'action.addHost': 'Add device',
     'action.scanQr': 'Scan QR code',
-    'action.editHost': 'Edit host',
+    'action.editHost': 'Edit device',
     'action.cancel': 'Cancel',
     'action.save': 'Save',
     'action.connect': 'Connect',
-    'action.edit': 'Edit',
-    'action.changeIcon': 'Change icon',
-    'action.remove': 'Remove host',
+    'action.remove': 'Remove device',
     'action.confirmRemove': 'Tap again to remove',
-    'action.setDefault': 'Use for auto-connect',
+    'action.setDefault': 'Use as start device',
     'action.retry': 'Retry',
-    'field.address': 'Host address',
+    'field.address': 'Address',
     'field.name': 'Name (optional)',
     'field.icon': 'Icon',
     'icon.desktop': 'Desktop',
@@ -29,9 +27,21 @@ const DICT = {
     'icon.phone': 'Mobile',
     'icon.studio': 'Media',
     'icon.custom': 'Custom image',
-    'error.invalidUrl': 'Enter a valid host address, e.g. my-pc.ts.net:7443',
+    'error.invalidUrl': 'Enter a valid address, e.g. my-pc.ts.net:7443',
     'error.unreachable': 'Could not reach {host}',
-    'setting.autoConnect': 'Open automatically on launch',
+    'setting.autoConnect': 'Connect automatically',
+    'setting.autoConnectSub': 'As soon as the app opens',
+    'setting.device': 'Start device',
+    'setting.connection': 'Connection',
+    'setting.updates': 'Updates',
+    'devices.title': 'My devices',
+    'nav.label': 'Main navigation',
+    'nav.devices': 'Devices',
+    'nav.settings': 'Settings',
+    'action.refresh': 'Refresh',
+    'action.close': 'Close',
+    'action.more': 'Options for {name}',
+    'qr.torch': 'Flashlight',
     'status.online': 'Online',
     'status.offline': 'Offline',
     'status.checking': 'Checking…',
@@ -39,6 +49,9 @@ const DICT = {
     'ts.off': 'Off',
     'ts.missing': 'Not installed',
     'ts.onSub': 'Tailnet active',
+    'ts.lanOnly': 'Only LAN devices are reachable',
+    'ts.openApp': 'Open Tailscale',
+    'ts.installApp': 'Install Tailscale',
     'ts.offSub': 'Turn on Tailscale to reach your PCs anywhere',
     'ts.missingSub': 'Install Tailscale for encrypted remote access',
     'ts.open': 'Open',
@@ -65,35 +78,34 @@ const DICT = {
     'qr.invalid': 'Not a valid TailRemote address',
     'qr.detected': 'QR code scanned',
     'qr.fromPhoto': 'Scan from photo',
-    'appUpdate.title': 'TailRemote App',
-    'appUpdate.upToDate': 'Up to date',
+    'appUpdate.chipCurrent': 'Up to date',
+    'appUpdate.chipUpdate': 'Update',
+    'appUpdate.chipError': 'Error',
+    'appUpdate.upToDate': 'You have the latest version',
     'appUpdate.available': 'Version v{ver} available',
     'appUpdate.checking': 'Checking for updates…',
     'appUpdate.downloading': 'Downloading update… {pct}%',
     'appUpdate.verifying': 'Verifying APK…',
     'appUpdate.installing': 'Opening installer…',
     'appUpdate.permission': 'Allow installs from TailRemote in settings, then return',
-    'appUpdate.checkBtn': 'Check',
-    'appUpdate.updateBtn': 'Update',
+    'appUpdate.updateBtn': 'Update now',
     'appUpdate.upToDateToast': 'TailRemote App v{ver} is up to date',
     'appUpdate.failed': 'Could not check for app updates',
   },
   de: {
-    'empty.title': 'Noch keine Hosts',
+    'empty.title': 'Noch keine Geräte',
     'empty.sub': 'Scanne den QR-Code in TailRemote auf deinem PC oder gib deine Tailscale-/LAN-Adresse ein.',
-    'action.addHost': 'Host hinzufügen',
+    'action.addHost': 'Gerät hinzufügen',
     'action.scanQr': 'QR-Code scannen',
-    'action.editHost': 'Host bearbeiten',
+    'action.editHost': 'Gerät bearbeiten',
     'action.cancel': 'Abbrechen',
     'action.save': 'Speichern',
     'action.connect': 'Verbinden',
-    'action.edit': 'Bearbeiten',
-    'action.changeIcon': 'Icon ändern',
-    'action.remove': 'Host entfernen',
+    'action.remove': 'Gerät entfernen',
     'action.confirmRemove': 'Nochmal tippen zum Entfernen',
-    'action.setDefault': 'Für automatischen Start nutzen',
+    'action.setDefault': 'Als Startgerät nutzen',
     'action.retry': 'Erneut',
-    'field.address': 'Host-Adresse',
+    'field.address': 'Adresse',
     'field.name': 'Name (optional)',
     'field.icon': 'Icon',
     'icon.desktop': 'Desktop',
@@ -110,7 +122,19 @@ const DICT = {
     'icon.custom': 'Eigenes Bild',
     'error.invalidUrl': 'Bitte eine gültige Adresse eingeben, z. B. mein-pc.ts.net:7443',
     'error.unreachable': '{host} nicht erreichbar',
-    'setting.autoConnect': 'Beim Start automatisch verbinden',
+    'setting.autoConnect': 'Automatisch verbinden',
+    'setting.autoConnectSub': 'Sobald die App geöffnet wird',
+    'setting.device': 'Startgerät',
+    'setting.connection': 'Verbindung',
+    'setting.updates': 'Updates',
+    'devices.title': 'Meine Geräte',
+    'nav.label': 'Hauptnavigation',
+    'nav.devices': 'Geräte',
+    'nav.settings': 'Einstellungen',
+    'action.refresh': 'Aktualisieren',
+    'action.close': 'Schließen',
+    'action.more': 'Optionen für {name}',
+    'qr.torch': 'Taschenlampe',
     'status.online': 'Online',
     'status.offline': 'Offline',
     'status.checking': 'Prüfe…',
@@ -118,6 +142,9 @@ const DICT = {
     'ts.off': 'Aus',
     'ts.missing': 'Nicht installiert',
     'ts.onSub': 'Tailnet aktiv',
+    'ts.lanOnly': 'Nur Geräte im LAN erreichbar',
+    'ts.openApp': 'Tailscale öffnen',
+    'ts.installApp': 'Tailscale installieren',
     'ts.offSub': 'Schalte Tailscale ein, um deine PCs von überall zu erreichen',
     'ts.missingSub': 'Installiere Tailscale für verschlüsselten Fernzugriff',
     'ts.open': 'Öffnen',
@@ -144,16 +171,17 @@ const DICT = {
     'qr.invalid': 'Keine gültige TailRemote-Adresse im QR-Code',
     'qr.detected': 'QR-Code erkannt',
     'qr.fromPhoto': 'Aus Foto scannen',
-    'appUpdate.title': 'TailRemote App',
-    'appUpdate.upToDate': 'Auf dem neuesten Stand',
+    'appUpdate.chipCurrent': 'Aktuell',
+    'appUpdate.chipUpdate': 'Update',
+    'appUpdate.chipError': 'Fehler',
+    'appUpdate.upToDate': 'Du hast die neueste Version',
     'appUpdate.available': 'Version v{ver} verfügbar',
     'appUpdate.checking': 'Suche nach Updates…',
     'appUpdate.downloading': 'Update wird geladen… {pct}%',
     'appUpdate.verifying': 'APK wird geprüft…',
     'appUpdate.installing': 'Installer wird geöffnet…',
     'appUpdate.permission': 'Bitte Installation aus dieser App erlauben und zurückkehren',
-    'appUpdate.checkBtn': 'Prüfen',
-    'appUpdate.updateBtn': 'Updaten',
+    'appUpdate.updateBtn': 'Jetzt aktualisieren',
     'appUpdate.upToDateToast': 'TailRemote App v{ver} ist aktuell',
     'appUpdate.failed': 'App-Update-Prüfung fehlgeschlagen',
   },
@@ -210,6 +238,71 @@ export const HOST_ICONS = {
 
 export const HOST_ICON_KEYS = Object.keys(HOST_ICONS);
 
+// Same shapes as UI_ICONS in hub/ui/icons.js, plus the ones only the phone needs.
+const UI_ICONS = {
+  brand: [
+    ['rect', { x: '2', y: '3', width: '12', height: '8.2', rx: '1.8', class: 'iconFill' }],
+    ['path', { d: 'M5.75 13.5h4.5M8 11.2v2.3' }],
+  ],
+  lan: [
+    ['circle', { cx: '8', cy: '8', r: '5.8', class: 'iconFill' }],
+    ['path', { d: 'M2.5 8h11M8 2.2c1.7 1.6 2.5 3.6 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2.2Z' }],
+  ],
+  close: [
+    ['path', { d: 'M4.25 4.25 11.75 11.75M11.75 4.25 4.25 11.75' }],
+  ],
+  check: [
+    ['path', { d: 'M3.25 8.5 6.5 11.75 12.75 4.75' }],
+  ],
+  refresh: [
+    ['path', { d: 'M13.25 8A5.25 5.25 0 1 1 11.7 4.3M13.25 2.75v2.5h-2.5' }],
+  ],
+  chevronDown: [
+    ['path', { d: 'M4.25 6.25 8 10l3.75-3.75' }],
+  ],
+  more: [
+    ['circle', { cx: '3.75', cy: '8', r: '1', fill: 'currentColor', stroke: 'none' }],
+    ['circle', { cx: '8', cy: '8', r: '1', fill: 'currentColor', stroke: 'none' }],
+    ['circle', { cx: '12.25', cy: '8', r: '1', fill: 'currentColor', stroke: 'none' }],
+  ],
+  edit: [
+    ['path', { d: 'M10.8 2.8a1.5 1.5 0 0 1 2.1 2.1l-6.6 6.6-2.9.8.8-2.9 6.6-6.6Z', class: 'iconFill' }],
+  ],
+  connect: [
+    ['path', { d: 'M6 3.75h6.25V10M12.25 3.75 5.25 10.75M4.5 6.25H3.75a1.5 1.5 0 0 0-1.5 1.5v4.5a1.5 1.5 0 0 0 1.5 1.5h4.5a1.5 1.5 0 0 0 1.5-1.5v-.75' }],
+  ],
+  download: [
+    ['path', { d: 'M8 2.5v7.5M5 7.25 8 10.25 11 7.25M3 12.75h10' }],
+  ],
+  image: [
+    ['rect', { x: '2', y: '3', width: '12', height: '10', rx: '1.8', class: 'iconFill' }],
+    ['circle', { cx: '5.5', cy: '6.25', r: '1' }],
+    ['path', { d: 'M2.75 11.5 6 8.25 8.5 10.75 10.75 8.5 13.25 11' }],
+  ],
+  settings: [
+    ['circle', { cx: '8', cy: '8', r: '2.35', class: 'iconFill' }],
+    ['path', { d: 'M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.76 3.76l1.13 1.13M11.11 11.11l1.13 1.13M12.24 3.76l-1.13 1.13M4.89 11.11l-1.13 1.13' }],
+  ],
+  auto: [
+    ['path', { d: 'M9 2 3.75 9H8l-1 5 5.25-7H8Z', class: 'iconFill' }],
+  ],
+  remove: [
+    ['path', { d: 'M4 5.25h8l-.65 7.35a1.5 1.5 0 0 1-1.5 1.4H6.15a1.5 1.5 0 0 1-1.5-1.4Z', class: 'iconFill' }],
+    ['path', { d: 'M2.75 5.25h10.5M6.25 5.25V3.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v1.75M6.75 8v3.25M9.25 8v3.25' }],
+  ],
+  plus: [
+    ['path', { d: 'M8 3.25v9.5M3.25 8h9.5' }],
+  ],
+  scan: [
+    ['path', { d: 'M2.5 5.5V4a1.5 1.5 0 0 1 1.5-1.5h1.5M10.5 2.5H12A1.5 1.5 0 0 1 13.5 4v1.5M13.5 10.5V12a1.5 1.5 0 0 1-1.5 1.5h-1.5M5.5 13.5H4A1.5 1.5 0 0 1 2.5 12v-1.5' }],
+    ['rect', { x: '5.25', y: '5.25', width: '2.25', height: '2.25', rx: '0.4' }],
+    ['rect', { x: '8.5', y: '8.5', width: '2.25', height: '2.25', rx: '0.4' }],
+  ],
+  torch: [
+    ['path', { d: 'M9.25 1.75 4 8.75h3.75L6.75 14.25 12 7.25H8.25Z', class: 'iconFill' }],
+  ],
+};
+
 export function resolveHostIconKey(host, livePlatform = '') {
   if (host?.icon && HOST_ICONS[host.icon]) return host.icon;
   const plat = String(livePlatform || host?.platform || '').toLowerCase();
@@ -246,6 +339,7 @@ let selectedIcon = '';
 let selectedCustomImage = '';
 let lastFailedUrl = '';
 let toastTimer = 0;
+let activeScreen = 'devices'; // devices | settings
 
 let appUpdateState = {
   currentVersion: '',
@@ -306,6 +400,18 @@ export function extractScannedHostUrl(raw) {
     return normalizeHostUrl(text);
   }
   return null;
+}
+
+// Tailscale MagicDNS names and the 100.64.0.0/10 / fd7a:115c:a1e0::/48 address ranges.
+export function isTailnetUrl(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host.endsWith('.ts.net')
+      || /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(host)
+      || host.startsWith('[fd7a:115c:a1e0:');
+  } catch {
+    return false;
+  }
 }
 
 function originOfUrl(url) {
@@ -392,28 +498,12 @@ function connectToHost(host) {
   }
 }
 
-function formatPlatform(p) {
-  if (!p) return '';
-  const s = String(p).toLowerCase();
-  if (s === 'windows') return 'Windows';
-  if (s === 'macos' || s === 'darwin') return 'macOS';
-  if (s === 'linux') return 'Linux';
-  return p;
-}
-
-function createHostIconSvg(key, size = 20) {
-  const shapes = HOST_ICONS[key] || HOST_ICONS.desktop;
+function createIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.5');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('class', 'icon');
   svg.setAttribute('aria-hidden', 'true');
-  for (const [tag, attrs] of shapes) {
+  for (const [tag, attrs] of HOST_ICONS[name] || UI_ICONS[name] || HOST_ICONS.desktop) {
     const node = document.createElementNS(SVG_NS, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     svg.append(node);
@@ -421,76 +511,70 @@ function createHostIconSvg(key, size = 20) {
   return svg;
 }
 
-function svgEl(paths, size = 16) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.6');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const d of paths) {
-    const p = document.createElementNS(SVG_NS, 'path');
-    p.setAttribute('d', d);
-    svg.append(p);
+function createHostIcon(host) {
+  if (typeof host.customIcon === 'string' && host.customIcon.startsWith('data:image/')) {
+    const img = document.createElement('img');
+    img.src = host.customIcon;
+    img.alt = '';
+    return img;
   }
-  return svg;
+  return createIcon(resolveHostIconKey(host, statusById.get(host.id)?.platform));
+}
+
+function hostLabel(host) {
+  return host.name || defaultHostName(host.url);
+}
+
+function autoConnectHost() {
+  return hosts.find((h) => h.id === settings.defaultHostId) || hosts[0] || null;
+}
+
+function showScreen(name) {
+  activeScreen = name;
+  const onSettings = name === 'settings';
+  $('screenDevices').hidden = onSettings;
+  $('screenSettings').hidden = !onSettings;
+  $('tabDevices').setAttribute('aria-current', onSettings ? 'false' : 'page');
+  $('tabSettings').setAttribute('aria-current', onSettings ? 'page' : 'false');
+  syncNativeOverlayFlag();
 }
 
 function renderAutoConnect() {
-  const row = $('autoConnectRow');
-  if (hosts.length === 0) {
-    row.hidden = true;
-    return;
-  }
-  row.hidden = false;
-  const target = hosts.find((h) => h.id === settings.defaultHostId) || hosts[0];
-  $('autoConnectTarget').textContent = target ? target.name || defaultHostName(target.url) : '';
+  const target = autoConnectHost();
+  $('autoConnectRow').hidden = !target;
+  $('autoConnectDevice').hidden = !target || !settings.autoConnect;
   $('autoConnectToggle').setAttribute('aria-checked', String(Boolean(settings.autoConnect)));
+  if (!target) return;
+  $('autoConnectTarget').textContent = hostLabel(target);
+  $('autoConnectIcon').replaceChildren(createHostIcon(target));
 }
 
-function renderTailscaleCard() {
-  const card = $('tailscaleCard');
-  if (!card) return;
+function renderTailscale() {
   const st = tailscaleStatus?.state || 'unknown';
-  if (st === 'unknown') {
-    card.hidden = true;
-    return;
-  }
-  card.hidden = false;
-  const tile = $('tsIconTile');
-  const chip = $('tsChip');
-  const sub = $('tsSub');
-  const btn = $('tsActionBtn');
+  const known = st !== 'unknown';
+  const on = st === 'on';
+  const off = st === 'off';
+  const chipText = t(on ? 'ts.on' : off ? 'ts.off' : 'ts.missing');
 
-  if (st === 'on') {
-    tile?.classList?.add('online');
-    chip?.classList?.add('online');
-    if (chip) chip.textContent = t('ts.on');
-    if (sub) sub.textContent = tailscaleStatus.ip || t('ts.onSub');
-    if (btn) btn.hidden = true;
-  } else if (st === 'off') {
-    tile?.classList?.remove('online');
-    chip?.classList?.remove('online');
-    if (chip) chip.textContent = t('ts.off');
-    if (sub) sub.textContent = t('ts.offSub');
-    if (btn) {
-      btn.textContent = t('ts.open');
-      btn.hidden = false;
-    }
-  } else {
-    tile?.classList?.remove('online');
-    chip?.classList?.remove('online');
-    if (chip) chip.textContent = t('ts.missing');
-    if (sub) sub.textContent = t('ts.missingSub');
-    if (btn) {
-      btn.textContent = t('ts.install');
-      btn.hidden = false;
-    }
-  }
+  $('tailscaleRow').hidden = !known;
+  $('tsChip').classList.toggle('on', on);
+  $('tsChip').textContent = chipText;
+  $('tsSub').textContent = on ? tailscaleStatus.ip || t('ts.onSub') : t('ts.lanOnly');
+  $('tsActionBtn').textContent = t(off ? 'ts.open' : 'ts.install');
+  $('tsActionBtn').hidden = on;
+  // Without Tailscale status and without devices the group has no rows left.
+  $('connectionGroup').hidden = !known && hosts.length === 0;
+
+  // The device list only mentions Tailscale when it is what keeps devices unreachable.
+  const needed = hosts.length === 0 || hosts.some((h) => isTailnetUrl(h.url));
+  const notice = known && !on && needed;
+  $('tsNotice').hidden = !notice;
+  $('tsNoticeChip').textContent = chipText;
+  $('tsNoticeSub').textContent = t(off ? 'ts.offSub' : 'ts.missingSub');
+  $('tsNoticeBtn').textContent = t(off ? 'ts.openApp' : 'ts.installApp');
+  // Only one accent button at a time: Tailscale first, then scanning.
+  $('emptyScanBtn').classList.toggle('btnAccent', !notice);
+  $('emptyScanBtn').classList.toggle('btnNeutral', notice);
 }
 
 function triggerHostUpdate(host, action) {
@@ -501,7 +585,7 @@ function triggerHostUpdate(host, action) {
   }
   updateBusyIds.add(host.id);
   if (action === 'check') showToast(t('update.checking'));
-  else showToast(t('update.started', { name: host.name || defaultHostName(host.url) }));
+  else showToast(t('update.started', { name: hostLabel(host) }));
   renderHosts();
   nativeBridge.hostUpdateAction(host.id, host.url, action);
 }
@@ -521,144 +605,111 @@ function scheduleUpdatePollIfNeeded() {
   }, 1800);
 }
 
+function hostSubText(state) {
+  if (state.state === 'online') {
+    return state.version ? `${t('status.online')} · v${state.version}` : t('status.online');
+  }
+  return t(state.state === 'checking' ? 'status.checking' : 'status.offline');
+}
+
+function createHostRow(host) {
+  const state = statusById.get(host.id) || { state: 'offline' };
+  const online = state.state === 'online';
+
+  const row = document.createElement('div');
+  row.className = 'deviceRow';
+
+  const main = document.createElement('button');
+  main.type = 'button';
+  main.className = 'deviceMain';
+  const tile = document.createElement('span');
+  tile.className = 'iconTile' + (online ? '' : ' isOffline');
+  tile.append(createHostIcon(host));
+  const info = document.createElement('span');
+  info.className = 'rowInfo';
+  const title = document.createElement('span');
+  title.className = 'rowTitle';
+  title.textContent = hostLabel(host);
+  const sub = document.createElement('span');
+  sub.className = 'rowSub';
+  sub.textContent = hostSubText(state);
+  info.append(title, sub);
+  main.append(tile, info);
+  main.onclick = () => connectToHost(host);
+  row.append(main);
+
+  if (online) {
+    const connect = document.createElement('button');
+    connect.type = 'button';
+    connect.className = 'btn btnNeutral connectBtn';
+    connect.textContent = t('action.connect');
+    connect.onclick = () => connectToHost(host);
+    row.append(connect);
+  }
+
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'btn btnNeutral btnIcon';
+  more.setAttribute('aria-label', t('action.more', { name: hostLabel(host) }));
+  more.append(createIcon('more'));
+  more.onclick = () => openHostMenu(host);
+  row.append(more);
+
+  attachLongPress(row, () => openHostMenu(host));
+  return row;
+}
+
+// Shown under a device while an update is available or being installed on it.
+function createHostUpdateBar(host) {
+  const state = statusById.get(host.id);
+  const phase = state?.updateState;
+  if (state?.state !== 'online' || !['available', 'downloading', 'verifying', 'installing'].includes(phase)) return null;
+  const ver = state.updateAvailable || '';
+  const pct = Math.round(Math.max(0, Math.min(1, Number(state.updateProgress || 0))) * 100);
+
+  const bar = document.createElement('div');
+  bar.className = 'hostUpdateBar';
+  const info = document.createElement('div');
+  info.className = 'hostUpdateInfo';
+  const text = document.createElement('span');
+  text.className = 'hostUpdateText' + (phase === 'available' ? ' isAccent' : '');
+  text.textContent = t('update.' + phase, { ver, pct });
+  info.append(text);
+  bar.append(info);
+
+  if (phase === 'downloading') {
+    const track = document.createElement('div');
+    track.className = 'progressTrack';
+    const fill = document.createElement('div');
+    fill.className = 'progressFill';
+    fill.style.width = `${pct}%`;
+    track.append(fill);
+    info.append(track);
+  }
+  if (phase === 'available') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btnNeutral';
+    btn.disabled = updateBusyIds.has(host.id);
+    btn.textContent = t('update.installShort');
+    btn.onclick = () => triggerHostUpdate(host, 'install');
+    bar.append(btn);
+  }
+  return bar;
+}
+
 function renderHosts() {
-  const list = $('hostList');
-  const empty = $('emptyState');
-  list.replaceChildren();
-  empty.hidden = hosts.length > 0;
+  $('emptyState').hidden = hosts.length > 0;
+  $('deviceSection').hidden = hosts.length === 0;
   renderAutoConnect();
+  renderTailscale();
 
+  const list = $('hostList');
+  list.replaceChildren();
   for (const host of hosts) {
-    const state = statusById.get(host.id) || { state: 'offline' };
-    const card = document.createElement('div');
-    card.className = 'hostCard';
-
-    const topRow = document.createElement('div');
-    topRow.className = 'hostCardTop';
-
-    const main = document.createElement('button');
-    main.type = 'button';
-    main.className = 'hostMain';
-
-    const tile = document.createElement('span');
-    tile.className = 'hostIconTile' + (state.state === 'online' ? ' online' : '');
-    if (host.customIcon && typeof host.customIcon === 'string' && host.customIcon.startsWith('data:image/')) {
-      const img = document.createElement('img');
-      img.className = 'hostIconImg';
-      img.src = host.customIcon;
-      img.alt = '';
-      tile.append(img);
-    } else {
-      tile.append(createHostIconSvg(resolveHostIconKey(host, state.platform), 20));
-    }
-    const dot = document.createElement('span');
-    dot.className = 'statusDot ' + (state.state || 'offline');
-    tile.append(dot);
-
-    const info = document.createElement('span');
-    info.className = 'hostInfo';
-    const nameRow = document.createElement('span');
-    nameRow.className = 'hostNameRow';
-    const title = document.createElement('span');
-    title.className = 'hostName';
-    title.textContent = host.name || defaultHostName(host.url);
-    nameRow.append(title);
-
-    const ver = state.version || host.version || '';
-    if (ver && state.state === 'online') {
-      const vChip = document.createElement('span');
-      vChip.className = 'versionChip' + (state.updateState === 'available' ? ' updateAvail' : '');
-      vChip.textContent = `v${ver}`;
-      nameRow.append(vChip);
-    }
-
-    const meta = document.createElement('span');
-    meta.className = 'hostMeta';
-    const parts = [displayHostAddress(host.url)];
-    const plat = formatPlatform(state.platform || host.platform);
-    if (plat) parts.push(plat);
-    if (state.state === 'online') parts.push(t('status.online'));
-    else if (state.state === 'checking') parts.push(t('status.checking'));
-    meta.textContent = parts.join(' · ');
-    info.append(nameRow, meta);
-    main.append(tile, info);
-    main.onclick = () => connectToHost(host);
-
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'hostMore';
-    more.setAttribute('aria-label', host.name || displayHostAddress(host.url));
-    const dotsSvg = document.createElementNS(SVG_NS, 'svg');
-    dotsSvg.setAttribute('viewBox', '0 0 16 16');
-    dotsSvg.setAttribute('width', '16');
-    dotsSvg.setAttribute('height', '16');
-    dotsSvg.setAttribute('fill', 'currentColor');
-    for (const cy of [4, 8, 12]) {
-      const c = document.createElementNS(SVG_NS, 'circle');
-      c.setAttribute('cx', '8');
-      c.setAttribute('cy', String(cy));
-      c.setAttribute('r', '1.3');
-      dotsSvg.append(c);
-    }
-    more.append(dotsSvg);
-    more.onclick = (e) => {
-      e.stopPropagation();
-      openHostMenu(host);
-    };
-
-    attachLongPress(card, () => openHostMenu(host));
-    topRow.append(main, more);
-    card.append(topRow);
-
-    // Inline remote update bar when an update is available or actively installing
-    const uState = state.updateState || 'idle';
-    const uAvail = state.updateAvailable || '';
-    if (state.state === 'online' && (uState === 'available' || uState === 'downloading' || uState === 'verifying' || uState === 'installing')) {
-      const bar = document.createElement('div');
-      bar.className = 'hostUpdateBar';
-      const uInfo = document.createElement('div');
-      uInfo.className = 'hostUpdateInfo';
-      const uText = document.createElement('span');
-      uText.className = 'hostUpdateText' + (uState === 'available' ? ' isAccent' : '');
-      if (uState === 'available') {
-        uText.textContent = t('update.available', { ver: uAvail || '' });
-      } else if (uState === 'downloading') {
-        const pct = Math.round(Math.max(0, Math.min(1, Number(state.updateProgress || 0))) * 100);
-        uText.textContent = t('update.downloading', { ver: uAvail || '', pct });
-      } else if (uState === 'verifying') {
-        uText.textContent = t('update.verifying');
-      } else {
-        uText.textContent = t('update.installing');
-      }
-      uInfo.append(uText);
-
-      if (uState === 'downloading') {
-        const track = document.createElement('div');
-        track.className = 'hostUpdateProgress';
-        const fill = document.createElement('div');
-        fill.className = 'hostUpdateProgressFill';
-        fill.style.width = `${Math.round(Math.max(0, Math.min(1, Number(state.updateProgress || 0))) * 100)}%`;
-        track.append(fill);
-        uInfo.append(track);
-      }
-
-      bar.append(uInfo);
-      if (uState === 'available') {
-        const uBtn = document.createElement('button');
-        uBtn.type = 'button';
-        uBtn.className = 'hostUpdateBtn';
-        uBtn.disabled = updateBusyIds.has(host.id);
-        uBtn.textContent = t('update.installShort');
-        uBtn.onclick = (e) => {
-          e.stopPropagation();
-          triggerHostUpdate(host, 'install');
-        };
-        bar.append(uBtn);
-      }
-      card.append(bar);
-    }
-
-    list.append(card);
+    list.append(createHostRow(host));
+    const updateBar = createHostUpdateBar(host);
+    if (updateBar) list.append(updateBar);
   }
 }
 
@@ -667,47 +718,40 @@ function renderIconPicker() {
   if (!picker) return;
   picker.replaceChildren();
 
-  for (const key of HOST_ICON_KEYS) {
+  const addChoice = (labelKey, icon, checked, onClick) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'iconChoice';
     btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-label', t('icon.' + key));
-    btn.title = t('icon.' + key);
-    const active = !selectedCustomImage && selectedIcon === key;
-    btn.setAttribute('aria-checked', String(active));
-    btn.append(createHostIconSvg(key, 20));
-    btn.onclick = () => {
+    btn.setAttribute('aria-checked', String(checked));
+    const label = document.createElement('span');
+    label.textContent = t(labelKey);
+    btn.append(icon, label);
+    btn.onclick = onClick;
+    picker.append(btn);
+  };
+
+  for (const key of HOST_ICON_KEYS) {
+    addChoice('icon.' + key, createIcon(key), !selectedCustomImage && selectedIcon === key, () => {
       selectedCustomImage = '';
       selectedIcon = key;
       renderIconPicker();
-    };
-    picker.append(btn);
+    });
   }
 
-  const customBtn = document.createElement('button');
-  customBtn.type = 'button';
-  customBtn.className = 'iconChoice';
-  customBtn.setAttribute('role', 'radio');
-  customBtn.setAttribute('aria-label', t('icon.custom'));
-  customBtn.title = t('icon.custom');
-  customBtn.setAttribute('aria-checked', String(Boolean(selectedCustomImage)));
+  let customIcon = createIcon('image');
   if (selectedCustomImage) {
-    const img = document.createElement('img');
-    img.src = selectedCustomImage;
-    img.alt = '';
-    customBtn.append(img);
-  } else {
-    customBtn.append(svgEl(['M2.5 4.25A1.75 1.75 0 0 1 4.25 2.5h7.5a1.75 1.75 0 0 1 1.75 1.75v7.5a1.75 1.75 0 0 1-1.75 1.75h-7.5A1.75 1.75 0 0 1 2.5 11.75Z', 'M2.75 11.25 6 8l2.5 2.5 1.75-1.75 3 3', 'M6 5.75h.01'], 18));
+    customIcon = document.createElement('img');
+    customIcon.src = selectedCustomImage;
+    customIcon.alt = '';
   }
-  customBtn.onclick = () => {
+  addChoice('icon.custom', customIcon, Boolean(selectedCustomImage), () => {
     const input = $('customIconInput');
     if (input) {
       input.value = '';
       input.click();
     }
-  };
-  picker.append(customBtn);
+  });
 }
 
 function resizeCustomImage(file) {
@@ -775,87 +819,61 @@ function attachLongPress(el, onTrigger) {
   }, true);
 }
 
-const MENU_ICONS = {
-  connect: [
-    ['rect', { x: '2', y: '2.75', width: '12', height: '8.25', rx: '2', class: 'iconFill' }],
-    ['path', { d: 'M5.5 13.75h5M8 11v2.75' }],
-  ],
-  edit: [
-    ['path', { d: 'M9.75 3.5 12.5 6.25 6.25 12.5H3.5V9.75Z', class: 'iconFill' }],
-    ['path', { d: 'M8.75 4.5 11.5 7.25' }],
-  ],
-  icon: [
-    ['rect', { x: '2.25', y: '2.25', width: '11.5', height: '11.5', rx: '2', class: 'iconFill' }],
-    ['path', { d: 'M2.75 11 5.75 8l2.5 2.5 1.75-1.75 3.25 3.25M5.75 5.75h.01' }],
-  ],
-  auto: [
-    ['path', { d: 'M9 2 3.75 9H8l-1 5 5.25-7H8Z', class: 'iconFill' }],
-  ],
-  update: [
-    ['path', { d: 'M8 2.5v7.5M5 7.25 8 10.25 11 7.25M3 12.75h10' }],
-  ],
-  remove: [
-    ['path', { d: 'M4 5.25h8l-.65 7.35a1.5 1.5 0 0 1-1.5 1.4H6.15a1.5 1.5 0 0 1-1.5-1.4Z', class: 'iconFill' }],
-    ['path', { d: 'M2.75 5.25h10.5M6.25 5.25V3.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v1.75M6.75 8v3.25M9.25 8v3.25' }],
-  ],
-};
-
-function createMenuIconSvg(key) {
-  const shapes = MENU_ICONS[key];
-  if (!shapes) return null;
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '18');
-  svg.setAttribute('height', '18');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.5');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'menuIcon');
-  for (const [tag, attrs] of shapes) {
-    const node = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    svg.append(node);
-  }
-  return svg;
-}
-
-function openHostMenu(host) {
+// Fills the shared bottom menu through build(addItem, menu) and opens it.
+function openMenu(build) {
   const backdrop = $('menuBackdrop');
   const menu = $('contextMenu');
   menu.replaceChildren();
-  let confirmDelete = false;
 
-  const close = () => {
-    backdrop.classList.remove('open');
-    setTimeout(() => { backdrop.hidden = true; }, 190);
-  };
-
-  const addItem = (label, { icon = '', active = false, danger = false, onClick }) => {
+  const addItem = (label, { icon = null, accent = false, active = false, danger = false, onClick }) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'menuItem' + (active ? ' active' : '') + (danger ? ' danger' : '');
-    const main = document.createElement('span');
-    main.className = 'menuItemMain';
-    const iconSvg = createMenuIconSvg(icon);
-    if (iconSvg) main.append(iconSvg);
+    btn.className = 'menuItem' + (accent || active ? ' accent' : '') + (danger ? ' danger' : '');
+    btn.setAttribute('role', 'menuitem');
+    if (icon) btn.append(icon);
     const span = document.createElement('span');
+    span.className = 'menuItemLabel';
     span.textContent = label;
-    main.append(span);
-    btn.append(main);
-    if (active) {
-      const check = svgEl(['M3.5 8.5 6.5 11.5 12.5 5'], 15);
-      check.classList.add('menuCheck');
-      btn.append(check);
-    }
-    btn.onclick = () => onClick(btn, span, close);
+    btn.append(span);
+    if (active) btn.append(createIcon('check'));
+    btn.onclick = () => onClick(btn, span, closeHostMenu);
     menu.append(btn);
   };
 
+  build(addItem, menu);
+
+  backdrop.hidden = false;
+  syncNativeOverlayFlag();
+  requestAnimationFrame(() => backdrop.classList.add('open'));
+}
+
+function openAutoConnectMenu() {
+  const current = autoConnectHost();
+  openMenu((addItem) => {
+    for (const host of hosts) {
+      addItem(hostLabel(host), {
+        icon: createHostIcon(host),
+        active: host === current,
+        onClick: (_, __, done) => {
+          settings.defaultHostId = host.id;
+          saveData();
+          renderAutoConnect();
+          done();
+        },
+      });
+    }
+  });
+}
+
+function openHostMenu(host) {
+  openMenu((addItem, menu) => fillHostMenu(host, addItem, menu));
+}
+
+function fillHostMenu(host, addItem, menu) {
+  let confirmDelete = false;
+
   addItem(t('action.connect'), {
-    icon: 'connect',
+    icon: createIcon('connect'),
     onClick: (_, __, done) => {
       done();
       connectToHost(host);
@@ -865,8 +883,8 @@ function openHostMenu(host) {
   if (hostSt?.state === 'online') {
     if (hostSt.updateState === 'available' && hostSt.updateAvailable) {
       addItem(t('update.install', { ver: hostSt.updateAvailable }), {
-        icon: 'update',
-        active: true,
+        icon: createIcon('download'),
+        accent: true,
         onClick: (_, __, done) => {
           done();
           triggerHostUpdate(host, 'install');
@@ -874,7 +892,7 @@ function openHostMenu(host) {
       });
     } else {
       addItem(t('update.check'), {
-        icon: 'update',
+        icon: createIcon('download'),
         onClick: (_, __, done) => {
           done();
           triggerHostUpdate(host, 'check');
@@ -882,23 +900,16 @@ function openHostMenu(host) {
       });
     }
   }
-  addItem(t('action.edit'), {
-    icon: 'edit',
+  addItem(t('action.editHost'), {
+    icon: createIcon('edit'),
     onClick: (_, __, done) => {
       done();
       openHostSheet(host);
     },
   });
-  addItem(t('action.changeIcon'), {
-    icon: 'icon',
-    onClick: (_, __, done) => {
-      done();
-      openHostSheet(host, { focusIcon: true });
-    },
-  });
-  const isDefault = (settings.defaultHostId || hosts[0]?.id) === host.id;
+  const isDefault = autoConnectHost() === host;
   addItem(t('action.setDefault'), {
-    icon: 'auto',
+    icon: createIcon('auto'),
     active: isDefault,
     onClick: (_, __, done) => {
       settings.defaultHostId = host.id;
@@ -913,7 +924,7 @@ function openHostMenu(host) {
   menu.append(gap);
 
   addItem(t('action.remove'), {
-    icon: 'remove',
+    icon: createIcon('remove'),
     danger: true,
     onClick: (_, span, done) => {
       if (!confirmDelete) {
@@ -929,81 +940,52 @@ function openHostMenu(host) {
       done();
     },
   });
-
-  backdrop.hidden = false;
-  syncNativeOverlayFlag();
-  requestAnimationFrame(() => backdrop.classList.add('open'));
 }
 
 function syncNativeOverlayFlag() {
-  const anyOpen = qrState.open
+  // Back leaves settings for the device list before it leaves the app.
+  const anyOpen = activeScreen !== 'devices'
+    || qrState.open
     || !$('sheetBackdrop')?.hidden
     || !$('menuBackdrop')?.hidden;
   nativeBridge?.setOverlayOpen?.(anyOpen);
 }
 
 function renderAppUpdateCard() {
-  const card = $('appUpdateCard');
-  if (!card) return;
-  const verChip = $('appUpdateVersion');
-  const sub = $('appUpdateSub');
-  const btn = $('appUpdateBtn');
-  const icon = $('appUpdateIcon');
-  const track = $('appUpdateProgressTrack');
-  const bar = $('appUpdateProgressBar');
-
+  const { phase, error } = appUpdateState;
   const cur = appUpdateState.currentVersion || '1.0.0';
   const latest = appUpdateState.latestVersion || cur;
-  const phase = appUpdateState.phase;
   const avail = appUpdateState.updateAvailable && Boolean(appUpdateState.apkUrl);
+  const pct = Math.round(Math.max(0, Math.min(1, Number(appUpdateState.progress || 0))) * 100);
+  const busy = phase === 'checking' || phase === 'downloading' || phase === 'verifying';
 
-  if (verChip) {
-    verChip.textContent = avail ? `v${cur} → v${latest}` : `v${cur}`;
-    verChip.classList.toggle('online', avail);
-  }
-  if (icon) {
-    icon.classList.toggle('online', avail || phase === 'downloading' || phase === 'verifying' || phase === 'installing');
-  }
-
-  const showProgress = phase === 'downloading' || phase === 'verifying';
-  if (track) track.hidden = !showProgress;
-  if (bar && showProgress) {
-    const pct = Math.round(Math.max(0, Math.min(1, Number(appUpdateState.progress || 0))) * 100);
-    bar.style.width = `${pct}%`;
-  }
-
-  if (sub) {
-    if (phase === 'checking') {
-      sub.textContent = t('appUpdate.checking');
-    } else if (phase === 'downloading') {
-      const pct = Math.round(Math.max(0, Math.min(1, Number(appUpdateState.progress || 0))) * 100);
-      sub.textContent = t('appUpdate.downloading', { pct });
-    } else if (phase === 'verifying') {
-      sub.textContent = t('appUpdate.verifying');
-    } else if (phase === 'installing') {
-      sub.textContent = t('appUpdate.installing');
-    } else if (phase === 'permission') {
-      sub.textContent = t('appUpdate.permission');
-    } else if (phase === 'error') {
-      sub.textContent = appUpdateState.error || t('appUpdate.failed');
-    } else if (avail) {
-      sub.textContent = t('appUpdate.available', { ver: latest });
-    } else {
-      sub.textContent = t('appUpdate.upToDate');
-    }
+  let chip = '';
+  let sub = '';
+  if (phase === 'error') {
+    chip = t('appUpdate.chipError');
+    sub = error || t('appUpdate.failed');
+  } else if (['checking', 'downloading', 'verifying', 'installing', 'permission'].includes(phase)) {
+    if (phase === 'downloading') chip = `${pct}%`;
+    sub = t('appUpdate.' + phase, { pct });
+  } else {
+    chip = t(avail ? 'appUpdate.chipUpdate' : 'appUpdate.chipCurrent');
+    sub = avail ? t('appUpdate.available', { ver: latest }) : t('appUpdate.upToDate');
   }
 
-  if (btn) {
-    const busy = phase === 'checking' || phase === 'downloading' || phase === 'verifying';
-    btn.disabled = busy;
-    if (avail && phase !== 'checking') {
-      btn.textContent = t('appUpdate.updateBtn');
-      btn.classList.add('isAccent');
-    } else {
-      btn.textContent = t('appUpdate.checkBtn');
-      btn.classList.remove('isAccent');
-    }
-  }
+  $('settingsBadge').hidden = !avail;
+  $('appUpdateVersion').textContent = `TailRemote v${cur}`;
+  $('appUpdateChip').textContent = chip;
+  $('appUpdateChip').hidden = !chip;
+  $('appUpdateChip').classList.toggle('on', avail && phase !== 'error');
+  $('appUpdateSub').textContent = sub;
+  $('appUpdateSub').classList.toggle('isError', phase === 'error');
+  $('appUpdateIcon').classList.toggle('isActive', avail);
+  $('appUpdateProgressTrack').hidden = phase !== 'downloading' && phase !== 'verifying';
+  $('appUpdateProgressBar').style.width = `${pct}%`;
+  $('appUpdateCheckBtn').hidden = avail && phase !== 'error';
+  $('appUpdateCheckBtn').disabled = busy;
+  $('appUpdateInstallBtn').hidden = !avail;
+  $('appUpdateInstallBtn').disabled = busy;
 }
 
 function checkAppUpdate(manual = false) {
@@ -1280,7 +1262,7 @@ function closeHostMenu() {
   }, 190);
 }
 
-function openHostSheet(host = null, { focusIcon = false } = {}) {
+function openHostSheet(host = null) {
   editingId = host?.id || null;
   selectedCustomImage = host?.customIcon || '';
   selectedIcon = host ? resolveHostIconKey(host, statusById.get(host.id)?.platform) : 'desktop';
@@ -1294,8 +1276,7 @@ function openHostSheet(host = null, { focusIcon = false } = {}) {
   syncNativeOverlayFlag();
   requestAnimationFrame(() => {
     backdrop.classList.add('open');
-    if (focusIcon) $('iconPicker')?.querySelector('.iconChoice[aria-checked="true"]')?.focus?.();
-    else $('hostUrlInput').focus();
+    if (!host) $('hostUrlInput').focus();
   });
 }
 
@@ -1320,7 +1301,9 @@ window.__closeLauncherOverlay = () => {
   }
   if (!$('sheetBackdrop')?.hidden) {
     closeHostSheet();
+    return;
   }
+  if (activeScreen !== 'devices') showScreen('devices');
 };
 
 window.__pauseQrScanner = () => {
@@ -1378,7 +1361,7 @@ window.__onTailscaleStatus = (rawJson) => {
     const parsed = JSON.parse(rawJson);
     if (parsed && typeof parsed.state === 'string') {
       tailscaleStatus = parsed;
-      renderTailscaleCard();
+      renderTailscale();
     }
   } catch {}
 };
@@ -1388,7 +1371,7 @@ window.__onHostUpdateResult = (id, rawJson) => {
   try {
     const res = JSON.parse(rawJson);
     const host = hosts.find((h) => h.id === id);
-    const name = host ? (host.name || defaultHostName(host.url)) : '';
+    const name = host ? (hostLabel(host)) : '';
     const prev = statusById.get(id) || { state: 'online' };
 
     if (res?.version || res?.updateState) {
@@ -1504,7 +1487,7 @@ function refreshTailscaleStatus() {
       }
     } catch {}
   }
-  renderTailscaleCard();
+  renderTailscale();
 }
 
 function pingAllHosts() {
@@ -1513,7 +1496,8 @@ function pingAllHosts() {
   btn.classList.add('spinning');
   setTimeout(() => btn.classList.remove('spinning'), 700);
   for (const host of hosts) {
-    statusById.set(host.id, { state: 'checking' });
+    // Keep a device usable while it is being re-checked.
+    if (statusById.get(host.id)?.state !== 'online') statusById.set(host.id, { state: 'checking' });
     if (nativeBridge?.pingHost) {
       nativeBridge.pingHost(host.id, host.url);
     }
@@ -1525,6 +1509,15 @@ function init() {
   for (const el of document.querySelectorAll('[data-i18n]')) {
     el.textContent = t(el.dataset.i18n);
   }
+  for (const el of document.querySelectorAll('[data-i18n-label]')) {
+    el.setAttribute('aria-label', t(el.dataset.i18nLabel));
+  }
+  for (const el of document.querySelectorAll('[data-icon]')) {
+    el.replaceChildren(createIcon(el.dataset.icon));
+  }
+  $('tabDevices').onclick = () => showScreen('devices');
+  $('tabSettings').onclick = () => showScreen('settings');
+  $('autoConnectDevice').onclick = () => openAutoConnectMenu();
   $('addBtn').onclick = () => openHostSheet();
   $('emptyAddBtn').onclick = () => openHostSheet();
   const scanBtn = $('scanBtn');
@@ -1551,22 +1544,15 @@ function init() {
     const file = e.target.files?.[0];
     if (file) scanQrFromPhotoFile(file);
   });
-  const appUpdateBtn = $('appUpdateBtn');
-  if (appUpdateBtn) {
-    appUpdateBtn.onclick = () => {
-      if (appUpdateState.updateAvailable && appUpdateState.apkUrl && appUpdateState.phase !== 'error') {
-        installAppUpdate();
-      } else {
-        checkAppUpdate(true);
-      }
-    };
-  }
+  $('appUpdateCheckBtn').onclick = () => checkAppUpdate(true);
+  $('appUpdateInstallBtn').onclick = () => installAppUpdate();
   $('refreshBtn').onclick = () => {
     pingAllHosts();
     checkAppUpdate(false);
   };
-  const tsBtn = $('tsActionBtn');
-  if (tsBtn) tsBtn.onclick = () => nativeBridge?.openTailscale?.();
+  for (const id of ['tsActionBtn', 'tsNoticeBtn']) {
+    $(id).onclick = () => nativeBridge?.openTailscale?.();
+  }
   $('sheetCancelBtn').onclick = () => closeHostSheet();
   $('sheetBackdrop').addEventListener('pointerdown', (e) => {
     if (e.target === $('sheetBackdrop')) closeHostSheet();
@@ -1660,8 +1646,7 @@ function init() {
   if (failed) window.__onConnectionError(failed);
 
   if (!failed && params.get('manual') !== '1' && settings.autoConnect && hosts.length > 0) {
-    const target = hosts.find((h) => h.id === settings.defaultHostId) || hosts[0];
-    if (target) connectToHost(target);
+    connectToHost(autoConnectHost());
   }
 }
 

@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
         }
         lastBackPressAt = now;
         boolean de = Locale.getDefault().getLanguage().startsWith("de");
-        String msg = de ? "Erneut Zurück für Host-Liste" : "Press Back again for hosts";
+        String msg = de ? "Erneut Zurück für Geräteliste" : "Press Back again for devices";
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
     }
 

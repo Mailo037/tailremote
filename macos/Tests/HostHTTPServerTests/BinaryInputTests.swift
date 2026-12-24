@@ -570,4 +570,37 @@ final class BinaryInputTests: XCTestCase {
             XCTAssertEqual(posted[1].getIntegerValueField(.keyboardEventKeycode), expected)
         }
     }
+
+    @MainActor
+    func testInputIsDroppedOverOwnUI() {
+        var posted: [CGEvent] = []
+        var ownFocus = false
+        let session = PlatformInputSession(bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001)) {
+            posted.append($0)
+        }
+        // The left half of the screen stands in for a TailRemote window.
+        session.blocksInput = { point in point.map { $0.x < 500 } ?? ownFocus }
+
+        session.handle(Self.makeButtonFrame(down: true, x: 0x1000, y: 0x1000, seq: 1))
+        session.handle(Self.makeButtonFrame(down: false, x: 0xF000, y: 0x1000, seq: 2))
+        XCTAssertTrue(posted.isEmpty)
+
+        // A press that got through is released even over TailRemote.
+        session.handle(Self.makeButtonFrame(down: true, x: 0xF000, y: 0x1000, seq: 3))
+        session.handle(Self.makeButtonFrame(down: false, x: 0x1000, y: 0x1000, seq: 4))
+        XCTAssertEqual(posted.map(\.type), [.leftMouseDown, .leftMouseUp])
+
+        posted.removeAll()
+        ownFocus = true
+        session.handle(Self.makeKeyFrame(down: true, code: "Enter"))
+        session.handle(Data([0x07, 0x01, 0x00, 0x61]))
+        XCTAssertTrue(posted.isEmpty)
+        session.handle(Self.makeKeyFrame(down: true, code: "ShiftLeft"))
+        XCTAssertEqual(posted.count, 1)
+
+        posted.removeAll()
+        ownFocus = false
+        session.handle(Self.makeKeyFrame(down: true, code: "Enter"))
+        XCTAssertEqual(posted.count, 1)
+    }
 }

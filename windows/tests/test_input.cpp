@@ -1,4 +1,5 @@
 #include "../host/rtc/Input.h"
+#include "../host/rtc/OwnWindowGuard.h"
 
 #include <atomic>
 #include <cmath>
@@ -783,6 +784,93 @@ void testMagnify() {
     CHECK(sink.events.size() == 1 && isCtrl(sink.events[0], true));
 }
 
+std::vector<uint8_t> makeBinaryButton(bool down, uint8_t button, uint16_t x, uint16_t y) {
+    std::vector<uint8_t> buf(11, 0);
+    buf[0] = down ? 0x02u : 0x03u;
+    buf[2] = button;
+    buf[3] = static_cast<uint8_t>(x & 0xFFu);
+    buf[4] = static_cast<uint8_t>(x >> 8);
+    buf[5] = static_cast<uint8_t>(y & 0xFFu);
+    buf[6] = static_cast<uint8_t>(y >> 8);
+    return buf;
+}
+
+bool g_ownFocus = false;
+POINT g_guardPoint{};
+
+// Pretends the left half of the screen is a TailRemote window.
+bool fakeGuard(const POINT* point) {
+    if (!point) return g_ownFocus;
+    g_guardPoint = *point;
+    return point->x < 960;
+}
+
+void testOwnWindowGuard() {
+    CHECK(isTailRemoteImage(L"C:\\Program Files\\TailRemote\\TailRemote.exe"));
+    CHECK(isTailRemoteImage(L"C:\\x\\tailremotehub.EXE"));
+    CHECK(isTailRemoteImage(L"tailremote-hub.exe"));
+    CHECK(!isTailRemoteImage(L"C:\\TailRemote.exe\\notepad.exe"));
+    CHECK(!isTailRemoteImage(L"C:\\x\\NotTailRemote.exe"));
+    CHECK(!isTailRemoteImage(L""));
+    CHECK(!isTailRemoteWindow(nullptr));
+
+    RecordedSink sink;
+    Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink, &fakeGuard);
+    auto button = [&](bool down, uint8_t index, uint16_t x) {
+        auto buf = makeBinaryButton(down, index, x, 65535);
+        input.receiveBinary(buf.data(), buf.size());
+    };
+    auto pressed = [&](DWORD flag) {
+        for (const auto& e : sink.events)
+            if (e.type == INPUT_MOUSE && (e.mi.dwFlags & flag)) return true;
+        return false;
+    };
+
+    // Over TailRemote the pointer still moves, but neither the press nor its release arrives.
+    for (uint8_t index : {uint8_t(0), uint8_t(2)}) {
+        sink.clear();
+        button(true, index, 0);
+        CHECK(g_guardPoint.x == 0 && g_guardPoint.y == 1079);
+        button(false, index, 0);
+        CHECK(sink.events.size() == 2);
+        CHECK(!pressed(MOUSEEVENTF_LEFTDOWN | MOUSEEVENTF_LEFTUP | MOUSEEVENTF_RIGHTDOWN | MOUSEEVENTF_RIGHTUP));
+    }
+
+    // Elsewhere clicks work, and a press that got through is always released.
+    sink.clear();
+    button(true, 0, 65535);
+    CHECK(g_guardPoint.x == 1919);
+    CHECK(pressed(MOUSEEVENTF_LEFTDOWN));
+    button(false, 0, 0);
+    CHECK(pressed(MOUSEEVENTF_LEFTUP));
+
+    // Keys held before TailRemote gets focus are released. New keys and text are dropped.
+    sink.clear();
+    sendBinKey(input, true, "KeyA");
+    CHECK(sink.events.size() == 1);
+    g_ownFocus = true;
+    sendBinKey(input, true, "KeyA");
+    CHECK(sink.events.size() == 1);
+    sendBinKey(input, false, "KeyA");
+    CHECK(sink.events.size() == 2 && (sink.events[1].ki.dwFlags & KEYEVENTF_KEYUP));
+    sink.clear();
+    sendBinKey(input, true, "Enter");
+    sendBinKey(input, false, "Enter");
+    auto text = makeBinaryText("x");
+    input.receiveBinary(text.data(), text.size());
+    CHECK(sink.events.empty());
+    for (std::string_view code : {"ShiftLeft", "ControlRight", "AltLeft", "MetaLeft"}) {
+        sink.clear();
+        sendBinKey(input, true, code);
+        sendBinKey(input, false, code);
+        CHECK(sink.events.size() == 2);
+    }
+    g_ownFocus = false;
+    sink.clear();
+    input.receiveBinary(text.data(), text.size());
+    CHECK(sink.events.size() == 2);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -793,6 +881,7 @@ int main(int argc, char** argv) {
     testFractionalWheelAndClose();
     testBinaryText();
     testMagnify();
+    testOwnWindowGuard();
     if (argc > 1 && std::strcmp(argv[1], "--live") == 0) {
         testLiveSendInput();
         std::printf("PASS test_input + --live (%d checks)\n", g_checks);

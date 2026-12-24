@@ -1,5 +1,6 @@
 #include "tr_input_keymap.h"
 #include "tr_input_wayland_internal.h"
+#include "util/tr_remote_input.h"
 
 bool tr_input_key_bitset_get(const uint64_t bits[4], uint32_t keycode) {
     if (keycode >= 256) {
@@ -376,6 +377,7 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
 
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, true);
+    if (down && !is_modifier_keycode(keycode)) tr_remote_input_mark();
     if (in->vkbd && in->display) {
         const uint32_t ts = tr_input_now_ms();
         const bool was_down = tr_input_key_bitset_get(in->pressed_keys, keycode) ||
@@ -446,6 +448,7 @@ void tr_input_text(tr_input_t *in, const char *utf8_text) {
 
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, true);
+    tr_remote_input_mark();
     if (in->vkbd && in->display) {
         const uint32_t saved_locked = in->mods_locked;
         const uint32_t saved_group = in->active_group;

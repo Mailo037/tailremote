@@ -1,4 +1,5 @@
 #include "tr_panel_internal.h"
+#include "util/tr_remote_input.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
@@ -432,6 +433,8 @@ static void on_pointer_button(void *data, struct wl_pointer *pointer, uint32_t s
     if (button != BTN_LEFT) return;
 
     if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
+        /* Without a recorded press, the release that follows does nothing either. */
+        if (tr_remote_input_recent()) return;
         tr_hit_t h = tr_panel_hit_test(&p->layout, &p->state, p->scroll_y, p->ptr_x, p->ptr_y);
         if (h.kind == TR_HIT_HEADER_DRAG && p->xdg_toplevel && p->seat) {
             xdg_toplevel_move(p->xdg_toplevel, p->seat, serial);
@@ -523,7 +526,7 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
                             uint32_t time, uint32_t key, uint32_t state) {
     (void)kbd; (void)serial; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
-    if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
+    if (state != WL_KEYBOARD_KEY_STATE_PRESSED || tr_remote_input_recent()) return;
 
     if (p->state.port_editing) {
         if (key == TR_KEY_ESC) {

@@ -10,112 +10,130 @@
     <script type="module" src="launcher.js"></script>
   </head>
   <body>
-    <main class="shell">
-      <header class="topBar">
-        <div class="brand">
-          <div class="brandTile" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="2" class="iconFill" />
-              <path d="M5.5 13.75h5M8 11v2.75" />
-            </svg>
+    <div class="app">
+      <main id="screenDevices" class="screen">
+        <header class="topBar">
+          <div class="brand">
+            <div class="brandTile"><span class="iconSlot" data-icon="brand"></span></div>
+            <h1 class="screenTitle">TailRemote</h1>
           </div>
-          <h1>TailRemote</h1>
-        </div>
-        <div class="topActions">
-          <button id="scanBtn" class="iconBtn" type="button" aria-label="Scan QR code">
-            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2.5 5.5V4a1.5 1.5 0 0 1 1.5-1.5h1.5M10.5 2.5H12A1.5 1.5 0 0 1 13.5 4v1.5M13.5 10.5V12a1.5 1.5 0 0 1-1.5 1.5h-1.5M5.5 13.5H4A1.5 1.5 0 0 1 2.5 12v-1.5" />
-              <rect x="5.25" y="5.25" width="2.25" height="2.25" rx="0.4" />
-              <rect x="8.5" y="8.5" width="2.25" height="2.25" rx="0.4" />
-              <path d="M9.6 5.25h1.15v1.15M5.25 9.6v1.15h1.15" />
-            </svg>
-          </button>
-          <button id="refreshBtn" class="iconBtn" type="button" aria-label="Refresh">
-            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M13 8a5 5 0 1 1-1.4-3.5L13 6" />
-              <path d="M13 3v3h-3" />
-            </svg>
-          </button>
-          <button id="addBtn" class="iconBtn accentBtn" type="button" aria-label="Add host">
-            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 3.25v9.5M3.25 8h9.5" />
-            </svg>
-          </button>
-        </div>
-      </header>
-
-      <section id="tailscaleCard" class="tsCard" hidden>
-        <div id="tsIconTile" class="tsIconTile">
-          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="5.8" class="iconFill" />
-            <path d="M2.5 8h11M8 2.2c1.7 1.6 2.5 3.6 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2.2Z" />
-          </svg>
-        </div>
-        <div class="tsInfo">
-          <div class="tsTitleRow">
-            <span class="tsTitle">Tailscale</span>
-            <span id="tsChip" class="tsChip"></span>
+          <div class="topActions">
+            <button id="scanBtn" class="iconBtn" type="button" data-i18n-label="action.scanQr"><span class="iconSlot" data-icon="scan"></span></button>
+            <button id="addBtn" class="iconBtn" type="button" data-i18n-label="action.addHost"><span class="iconSlot" data-icon="plus"></span></button>
           </div>
-          <span id="tsSub" class="tsSub"></span>
-        </div>
-        <button id="tsActionBtn" class="tsActionBtn" type="button" hidden></button>
-      </section>
+        </header>
 
-      <div id="errorBanner" class="errorBanner" hidden role="alert">
-        <span id="errorBannerText"></span>
-        <button id="errorRetryBtn" class="smallBtn" type="button"></button>
-      </div>
-
-      <section id="hostListWrap" class="listWrap" aria-label="Saved hosts">
-        <div id="hostList" class="hostList"></div>
-        <div id="emptyState" class="emptyState" hidden>
-          <div class="emptyTitle" data-i18n="empty.title"></div>
-          <p class="emptySub" data-i18n="empty.sub"></p>
-          <div class="emptyActions">
-            <button id="emptyScanBtn" class="primaryBtn btnWithIcon" type="button">
-              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M2.5 5.5V4a1.5 1.5 0 0 1 1.5-1.5h1.5M10.5 2.5H12A1.5 1.5 0 0 1 13.5 4v1.5M13.5 10.5V12a1.5 1.5 0 0 1-1.5 1.5h-1.5M5.5 13.5H4A1.5 1.5 0 0 1 2.5 12v-1.5" />
-                <rect x="5.25" y="5.25" width="2.25" height="2.25" rx="0.4" />
-                <rect x="8.5" y="8.5" width="2.25" height="2.25" rx="0.4" />
-              </svg>
-              <span data-i18n="action.scanQr"></span>
-            </button>
-            <button id="emptyAddBtn" class="secondaryBtn" type="button" data-i18n="action.addHost"></button>
-          </div>
-        </div>
-      </section>
-
-      <section id="autoConnectRow" class="settingCard" hidden>
-        <div class="settingInfo">
-          <span class="settingLabel" data-i18n="setting.autoConnect"></span>
-          <span id="autoConnectTarget" class="settingMeta"></span>
-        </div>
-        <button id="autoConnectToggle" class="toggleBtn" type="button" role="switch" aria-checked="false">
-          <span class="toggleKnob"></span>
-        </button>
-      </section>
-
-      <section id="appUpdateCard" class="appUpdateCard">
-        <div class="appUpdateTop">
-          <div id="appUpdateIcon" class="tsIconTile">
-            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 2.5v7.5M5 7.25 8 10.25 11 7.25M3 12.75h10" />
-            </svg>
-          </div>
-          <div class="tsInfo">
-            <div class="tsTitleRow">
-              <span class="tsTitle" data-i18n="appUpdate.title"></span>
-              <span id="appUpdateVersion" class="tsChip"></span>
+        <section id="tsNotice" class="card shareCard" hidden>
+          <div class="shareHead">
+            <div class="iconTile"><span class="iconSlot" data-icon="lan"></span></div>
+            <div class="rowInfo">
+              <div class="titleRow">
+                <span class="rowTitle">Tailscale</span>
+                <span id="tsNoticeChip" class="stateChip"></span>
+              </div>
+              <span id="tsNoticeSub" class="rowSub"></span>
             </div>
-            <span id="appUpdateSub" class="tsSub"></span>
           </div>
-          <button id="appUpdateBtn" class="appUpdateBtn" type="button"></button>
+          <div class="cardActions">
+            <button id="tsNoticeBtn" class="btn btnAccent" type="button"></button>
+          </div>
+        </section>
+
+        <div id="errorBanner" class="errorBanner" hidden role="alert">
+          <span id="errorBannerText"></span>
+          <button id="errorRetryBtn" class="btn btnNeutral" type="button"></button>
         </div>
-        <div id="appUpdateProgressTrack" class="hostUpdateProgress" hidden>
-          <div id="appUpdateProgressBar" class="hostUpdateProgressFill"></div>
-        </div>
-      </section>
-    </main>
+
+        <section id="deviceSection" class="group">
+          <div class="groupHead">
+            <h2 class="groupLabel" data-i18n="devices.title"></h2>
+            <button id="refreshBtn" class="ghostIconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
+          </div>
+          <div id="hostList" class="card listCard"></div>
+        </section>
+
+        <section id="emptyState" class="card emptyState" hidden>
+          <div class="iconTile"><span class="iconSlot" data-icon="brand"></span></div>
+          <div>
+            <h2 class="emptyTitle" data-i18n="empty.title"></h2>
+            <p class="emptySub" data-i18n="empty.sub"></p>
+          </div>
+          <div class="cardActions">
+            <button id="emptyScanBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="scan"></span><span data-i18n="action.scanQr"></span></button>
+            <button id="emptyAddBtn" class="btn btnNeutral" type="button" data-i18n="action.addHost"></button>
+          </div>
+        </section>
+      </main>
+
+      <main id="screenSettings" class="screen" hidden>
+        <header class="topBar">
+          <h1 class="screenTitle" data-i18n="nav.settings"></h1>
+        </header>
+
+        <section id="connectionGroup" class="group">
+          <h2 class="groupLabel" data-i18n="setting.connection"></h2>
+          <div class="card listCard">
+            <div id="tailscaleRow" class="settingRow" hidden>
+              <div class="iconTile"><span class="iconSlot" data-icon="lan"></span></div>
+              <div class="rowInfo">
+                <div class="titleRow">
+                  <span class="rowTitle">Tailscale</span>
+                  <span id="tsChip" class="stateChip"></span>
+                </div>
+                <span id="tsSub" class="rowSub"></span>
+              </div>
+              <button id="tsActionBtn" class="btn btnNeutral" type="button" hidden></button>
+            </div>
+            <div id="autoConnectRow" class="settingRow" hidden>
+              <div class="iconTile"><span class="iconSlot" data-icon="auto"></span></div>
+              <div class="rowInfo">
+                <span id="autoConnectLabel" class="rowTitle" data-i18n="setting.autoConnect"></span>
+                <span class="rowSub" data-i18n="setting.autoConnectSub"></span>
+              </div>
+              <button id="autoConnectToggle" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="autoConnectLabel">
+                <span class="switchKnob"></span>
+              </button>
+            </div>
+            <button id="autoConnectDevice" class="settingRow settingLink" type="button" aria-haspopup="menu" hidden>
+              <span id="autoConnectIcon" class="iconTile"></span>
+              <span class="rowInfo">
+                <span class="rowTitle" data-i18n="setting.device"></span>
+                <span id="autoConnectTarget" class="rowSub"></span>
+              </span>
+              <span class="iconSlot" data-icon="chevronDown"></span>
+            </button>
+          </div>
+        </section>
+
+        <section class="group">
+          <h2 class="groupLabel" data-i18n="setting.updates"></h2>
+          <div class="card shareCard">
+            <div class="shareHead">
+              <div id="appUpdateIcon" class="iconTile"><span class="iconSlot" data-icon="download"></span></div>
+              <div class="rowInfo">
+                <div class="titleRow">
+                  <span id="appUpdateVersion" class="rowTitle"></span>
+                  <span id="appUpdateChip" class="stateChip" hidden></span>
+                </div>
+                <span id="appUpdateSub" class="rowSub"></span>
+              </div>
+            </div>
+            <div id="appUpdateProgressTrack" class="progressTrack" hidden>
+              <div id="appUpdateProgressBar" class="progressFill"></div>
+            </div>
+            <div class="cardActions">
+              <button id="appUpdateCheckBtn" class="btn btnNeutral" type="button"><span class="iconSlot" data-icon="refresh"></span><span data-i18n="update.check"></span></button>
+              <button id="appUpdateInstallBtn" class="btn btnAccent" type="button" hidden><span class="iconSlot" data-icon="download"></span><span data-i18n="appUpdate.updateBtn"></span></button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="tabBar" data-i18n-label="nav.label">
+        <button id="tabDevices" class="tabBtn" type="button" aria-current="page"><span class="iconSlot" data-icon="brand"></span><span data-i18n="nav.devices"></span></button>
+        <button id="tabSettings" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="settings"></span><span data-i18n="nav.settings"></span><span id="settingsBadge" class="tabBadge" hidden></span></button>
+      </nav>
+    </div>
 
     <div id="sheetBackdrop" class="sheetBackdrop" hidden>
       <form id="hostSheet" class="sheet" novalidate>
@@ -134,13 +152,7 @@
               placeholder="my-pc.ts.net:7443"
               required
             />
-            <button id="sheetScanBtn" class="inputIconBtn" type="button" aria-label="Scan QR code">
-              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M2.5 5.5V4a1.5 1.5 0 0 1 1.5-1.5h1.5M10.5 2.5H12A1.5 1.5 0 0 1 13.5 4v1.5M13.5 10.5V12a1.5 1.5 0 0 1-1.5 1.5h-1.5M5.5 13.5H4A1.5 1.5 0 0 1 2.5 12v-1.5" />
-                <rect x="5.25" y="5.25" width="2.25" height="2.25" rx="0.4" />
-                <rect x="8.5" y="8.5" width="2.25" height="2.25" rx="0.4" />
-              </svg>
-            </button>
+            <button id="sheetScanBtn" class="iconBtn inputIconBtn" type="button" data-i18n-label="action.scanQr"><span class="iconSlot" data-icon="scan"></span></button>
           </div>
         </div>
         <div class="fieldGroup">
@@ -160,8 +172,8 @@
         </div>
         <p id="sheetError" class="sheetError" hidden></p>
         <div class="sheetActions">
-          <button id="sheetCancelBtn" class="secondaryBtn" type="button" data-i18n="action.cancel"></button>
-          <button id="sheetSaveBtn" class="primaryBtn" type="submit" data-i18n="action.save"></button>
+          <button id="sheetCancelBtn" class="btn btnNeutral" type="button" data-i18n="action.cancel"></button>
+          <button id="sheetSaveBtn" class="btn btnAccent" type="submit" data-i18n="action.save"></button>
         </div>
       </form>
     </div>
@@ -175,16 +187,8 @@
         <div class="qrTopBar">
           <h2 class="qrTitle" data-i18n="qr.title"></h2>
           <div class="qrTopActions">
-            <button id="qrTorchBtn" class="iconBtn" type="button" hidden aria-label="Flashlight">
-              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M9.25 1.75 4 8.75h3.75L6.75 14.25 12 7.25H8.25Z" />
-              </svg>
-            </button>
-            <button id="qrCloseBtn" class="iconBtn" type="button" aria-label="Close">
-              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true">
-                <path d="M4 4l8 8M12 4l-8 8" />
-              </svg>
-            </button>
+            <button id="qrTorchBtn" class="iconBtn" type="button" hidden data-i18n-label="qr.torch"><span class="iconSlot" data-icon="torch"></span></button>
+            <button id="qrCloseBtn" class="iconBtn" type="button" data-i18n-label="action.close"><span class="iconSlot" data-icon="close"></span></button>
           </div>
         </div>
         <div class="qrViewport">
@@ -199,7 +203,7 @@
         </div>
         <div class="qrFooter">
           <p id="qrStatusText" class="qrStatus"></p>
-          <button id="qrPhotoBtn" class="secondaryBtn qrPhotoBtn" type="button" data-i18n="qr.fromPhoto"></button>
+          <button id="qrPhotoBtn" class="btn btnNeutral qrPhotoBtn" type="button" data-i18n="qr.fromPhoto"></button>
           <input id="qrPhotoInput" type="file" accept="image/*" hidden />
         </div>
       </div>

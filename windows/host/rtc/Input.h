@@ -9,14 +9,18 @@ class Input {
 public:
     using InputSink = void (*)(void* ctx, UINT count, const INPUT* events);
 
-    explicit Input(RECT bounds, InputSink sink = nullptr, void* sinkCtx = nullptr)
-        : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx) {}
+    // Reports whether input must be dropped. The point is null for keyboard input.
+    using InputGuard = bool (*)(const POINT* point);
+
+    explicit Input(RECT bounds, InputSink sink = nullptr, void* sinkCtx = nullptr, InputGuard guard = nullptr)
+        : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx), guard_(guard) {}
     void setBounds(RECT bounds) { std::lock_guard lock(mutex_); bounds_ = bounds; }
     void receiveBinary(const uint8_t* data, size_t len);
     void release();
     void close();
 private:
     void sendInputs(UINT count, INPUT* events);
+    bool blocked(const POINT* point) const;
     void mouse(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0);
     void mouseButton(uint8_t button, bool down);
     void sendKey(uint8_t encoded, bool up);
@@ -30,6 +34,7 @@ private:
     RECT bounds_;
     InputSink sink_ = nullptr;
     void* sinkCtx_ = nullptr;
+    InputGuard guard_ = nullptr;
     std::mutex mutex_;
     uint64_t keys_[4]{};
     uint8_t buttons_ = 0;

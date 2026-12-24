@@ -23,7 +23,7 @@ globalThis.window = {};
 globalThis.location = { search: '' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
-const { HOST_ICON_KEYS, extractScannedHostUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
+const { HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
   assert.ok(HOST_ICON_KEYS.includes('gaming'));
@@ -44,6 +44,17 @@ test('normalizeHostUrl defaults local LAN IPv4 addresses to http and port 7443',
   assert.equal(normalizeHostUrl('192.168.1.42'), 'http://192.168.1.42:7443');
   assert.equal(normalizeHostUrl('10.0.0.5:9000'), 'http://10.0.0.5:9000');
   assert.equal(normalizeHostUrl('https://192.168.1.42:7443'), 'https://192.168.1.42:7443');
+});
+
+test('isTailnetUrl separates Tailscale addresses from LAN addresses', () => {
+  assert.equal(isTailnetUrl('https://my-pc.tail123.ts.net:7443'), true);
+  assert.equal(isTailnetUrl('http://100.64.0.1:7443'), true);
+  assert.equal(isTailnetUrl('http://100.127.255.1:7443'), true);
+  assert.equal(isTailnetUrl('http://[fd7a:115c:a1e0::1]:7443'), true);
+  assert.equal(isTailnetUrl('http://100.63.0.1:7443'), false);
+  assert.equal(isTailnetUrl('http://100.128.0.1:7443'), false);
+  assert.equal(isTailnetUrl('http://192.168.1.42:7443'), false);
+  assert.equal(isTailnetUrl('garbage'), false);
 });
 
 test('normalizeHostUrl preserves paths and rejects empty or invalid input', () => {

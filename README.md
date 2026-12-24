@@ -90,6 +90,8 @@ Open **Access** in the host window on Windows or macOS, or **Viewer access** on 
 
 You can also change an individual viewer's permissions during a session or choose **Disconnect**. To require approval for future visits, select **Ask first** before disconnecting. The host remembers the default across restarts.
 
+Viewers cannot click or type in TailRemote's own windows and tray menu, even with full control. Change these settings at the computer itself. Full control still covers the rest of the computer, including its terminal and task manager, so choose **View only** or **Ask first** for people you do not trust.
+
 ## How It Compares
 
 <div align="center">

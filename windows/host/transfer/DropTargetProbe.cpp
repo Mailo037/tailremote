@@ -1,5 +1,6 @@
 #include "DropTargetProbe.h"
 #include "media/DesktopSync.h"
+#include "rtc/OwnWindowGuard.h"
 #include "I18n.h"
 #include "WinFs.h"
 #include <objbase.h>
@@ -134,39 +135,10 @@ std::wstring queryProcessImagePath(DWORD pid) {
     return (ok && size > 0) ? std::wstring(pathBuf, size) : std::wstring{};
 }
 
-const std::wstring& currentProcessImagePath() {
-    static const std::wstring kPath = [] {
-        wchar_t pathBuf[MAX_PATH * 2]{};
-        DWORD size = static_cast<DWORD>(std::size(pathBuf));
-        const BOOL ok = QueryFullProcessImageNameW(GetCurrentProcess(), 0, pathBuf, &size);
-        return (ok && size > 0) ? std::wstring(pathBuf, size) : std::wstring{};
-    }();
-    return kPath;
-}
-
-bool equalsIgnoreCase(std::wstring_view a, std::wstring_view b) {
-    if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); ++i) {
-        if (std::towlower(a[i]) != std::towlower(b[i])) return false;
-    }
-    return true;
-}
-
 bool isOwnWindow(HWND root) {
     DWORD pid = 0;
     GetWindowThreadProcessId(root, &pid);
-    if (pid == GetCurrentProcessId()) return true;
-    if (windowClassName(root) == L"TailRemote.NativePanel") return true;
-    if (pid != 0) {
-        const auto& selfPath = currentProcessImagePath();
-        if (!selfPath.empty()) {
-            const auto targetPath = queryProcessImagePath(pid);
-            if (!targetPath.empty() && equalsIgnoreCase(targetPath, selfPath)) {
-                return true;
-            }
-        }
-    }
-    return false;
+    return pid == GetCurrentProcessId() || isTailRemoteWindow(root);
 }
 
 std::string queryAppLabel(HWND rootHwnd) {
@@ -242,6 +214,7 @@ bool pasteAtDropPoint(double normX, double normY, const RECT& displayBounds) {
     syncThreadInputDesktop();
 
     const POINT pt = toScreenPoint(normX, normY, displayBounds);
+    if (ownWindowBlocksInput(&pt)) return false;
     const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
     const int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
     const int vw = std::max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));

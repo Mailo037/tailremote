@@ -533,6 +533,7 @@ final class DropTargetProbe {
                 NSRunningApplication(processIdentifier: pid)?.activate()
             },
             postClick: {
+                guard !OwnUIGuard.blocks(point) else { return false }
                 guard let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left),
                       let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
                       let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) else {

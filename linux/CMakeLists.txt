@@ -171,6 +171,7 @@ set(TR_LINUX_SOURCES
   src/input/tr_input_portal.c
   src/input/tr_input_xkb.c
   src/input/tr_input_hypr.c
+  src/util/tr_remote_input.c
   src/tr_clipboard_wayland.c
   src/tr_wayland_dnd.c
   src/tr_wayland_dnd_protocol.c
@@ -326,6 +327,12 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_wol PRIVATE dl pthread)
   add_test(NAME test_wol COMMAND test_wol)
+
+  add_executable(test_remote_input tests/test_remote_input.c src/util/tr_remote_input.c)
+  target_include_directories(test_remote_input PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(test_remote_input PRIVATE _GNU_SOURCE)
+  target_compile_options(test_remote_input PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_remote_input COMMAND test_remote_input)
 
   add_executable(test_local_auth
     tests/test_local_auth.c

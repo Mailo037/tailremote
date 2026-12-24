@@ -3,6 +3,11 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## Unreleased
+
+### Highlights
+- **Viewers can no longer operate TailRemote itself**: Clicks and typing from a remote viewer are ignored in the TailRemote window, tray menu, and installer, so nobody can raise their own access, remove others, or quit the host from a session. Someone at the computer can use them as before.
+
 ## v2.6.6 (2026-12-24)
 
 > Fixes Remote Unlock setup on some Windows PCs and the Android app version.

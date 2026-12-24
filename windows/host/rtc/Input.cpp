@@ -1,4 +1,5 @@
 #include "Input.h"
+#include "OwnWindowGuard.h"
 #include "media/DesktopSync.h"
 #include <algorithm>
 #include <chrono>
@@ -110,13 +111,28 @@ float readLEFloat(const uint8_t* p) {
     std::memcpy(&value, &bits, sizeof(value));
     return value;
 }
-LONG normCoord(double norm, LONG lo, LONG hi, int origin, int extent) {
+double pixelCoord(double norm, LONG lo, LONG hi) {
     const double clamped = std::isfinite(norm) ? std::clamp(norm, 0.0, 1.0) : 0.0;
-    const double pixel = static_cast<double>(lo) + clamped * static_cast<double>(std::max<LONG>(0, hi - lo - 1));
+    return static_cast<double>(lo) + clamped * static_cast<double>(std::max<LONG>(0, hi - lo - 1));
+}
+LONG normCoord(double norm, LONG lo, LONG hi, int origin, int extent) {
+    const double pixel = pixelCoord(norm, lo, hi);
     const double vOrigin = static_cast<double>(GetSystemMetrics(origin));
     const double vExtent = static_cast<double>(std::max(1, GetSystemMetrics(extent)));
     const double mapped = std::clamp(((pixel - vOrigin) + 0.5) * 65536.0 / vExtent, 0.0, 65535.0);
     return static_cast<LONG>(std::lround(mapped));
+}
+// Modifiers do nothing on their own, and releasing them must always work.
+bool isModifierScan(uint8_t encoded) {
+    switch (encoded) {
+    case kControlLeftScan: case kControlRightScan:
+    case 0x2A: case 0x36: // Shift
+    case 0x38: case 0xB8: // Alt
+    case 0xDB: case 0xDC: // Windows
+        return true;
+    default:
+        return false;
+    }
 }
 LONG stepAxis(double& acc, double delta) {
     constexpr double kEps = 1e-5;
@@ -149,6 +165,10 @@ void Input::sendInputs(UINT count, INPUT* events) {
         syncDesktop(true);
         SendInput(count, events, sizeof(INPUT));
     }
+}
+bool Input::blocked(const POINT* point) const {
+    if (guard_) return guard_(point);
+    return !sink_ && ownWindowBlocksInput(point);
 }
 void Input::mouse(DWORD flags, LONG x, LONG y, DWORD data) {
     INPUT e{};
@@ -197,6 +217,7 @@ void Input::handleKey(std::string_view code, bool down) {
     const uint64_t bit = 1ULL << (encoded & 63u);
     uint64_t& word = keys_[encoded >> 6u];
     if (down) {
+        if (!isModifierScan(encoded) && blocked(nullptr)) return;
         if (encoded == kControlLeftScan && magnifySynthCtrl_) {
             magnifySynthCtrl_ = false;
         }
@@ -281,6 +302,13 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
             normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
             normCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
+        if (tag == 0x02) {
+            // A dropped press is never recorded as held, so its release is dropped too.
+            const POINT point{
+                static_cast<LONG>(std::lround(pixelCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right))),
+                static_cast<LONG>(std::lround(pixelCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom)))};
+            if (blocked(&point)) return;
+        }
         mouseButton(button, tag == 0x02);
         break;
     }
@@ -313,6 +341,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         if (len < 3) return;
         const uint16_t byteLen = readLE16(data + 1);
         if (byteLen == 0 || len < static_cast<size_t>(3u + byteLen)) return;
+        if (blocked(nullptr)) return;
         const char* textPtr = reinterpret_cast<const char*>(data + 3);
         const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, textPtr, static_cast<int>(byteLen), nullptr, 0);
         if (size <= 0) return;
