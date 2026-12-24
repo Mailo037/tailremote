@@ -13,7 +13,28 @@ jobs:
       - run: node --version && node --test tests/*.test.mjs
       - run: python3 scripts/minify-web.py --check
 
-  linux:
+  linux-hub:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install build dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends \
+              pkg-config libssl-dev \
+              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo '. "$HOME/.cargo/env"' >> "$BASH_ENV"
+      - run:
+          name: Build and test the Hub
+          command: |
+            cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
+            cargo test --release --locked --manifest-path hub/src-tauri/Cargo.toml
+
+  linux-host:
     machine:
       image: ubuntu-2404:current
     resource_class: medium
@@ -27,15 +48,7 @@ jobs:
               cmake ninja-build pkg-config \
               libwayland-dev wayland-protocols libpipewire-0.3-dev \
               libssl-dev libsystemd-dev libei-dev libx264-dev libopenh264-7 \
-              libxkbcommon0 python3 dpkg-dev binutils \
-              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-            echo '. "$HOME/.cargo/env"' >> "$BASH_ENV"
-      - run:
-          name: Build and test the Hub
-          command: |
-            cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
-            cargo test --release --locked --manifest-path hub/src-tauri/Cargo.toml
+              libxkbcommon0 python3 dpkg-dev binutils
       - run:
           name: Build and test the Linux host
           command: |
@@ -69,8 +82,9 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Install Rust
+          name: Install Rust and CMake
           command: |
+            command -v cmake || HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
             echo '. "$HOME/.cargo/env"' >> "$BASH_ENV"
       - run:
@@ -94,7 +108,9 @@ workflows:
           filters: &daily
             branches:
               only: [main, ci-full]
-      - linux:
+      - linux-hub:
+          filters: *daily
+      - linux-host:
           filters: *daily
       - windows:
           filters: &full
