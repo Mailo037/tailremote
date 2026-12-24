@@ -77,7 +77,12 @@ if (Test-Path -LiteralPath $buildDir) { Remove-Item -LiteralPath $buildDir -Recu
 if (Test-Path -LiteralPath $buildSrvDir) { Remove-Item -LiteralPath $buildSrvDir -Recurse -Force }
 
 Write-Output "Extracting Mbed TLS $mbedVersion..."
-& tar.exe -xjf $tarballPath -C $srcParent
+if ("$(& tar.exe --version)" -match 'bz2lib') {
+    & tar.exe -xjf $tarballPath -C $srcParent
+} else {
+    # Without built-in bzip2, tar waits forever for an external program.
+    & python -c "import sys, tarfile; tarfile.open(sys.argv[1], 'r:bz2').extractall(sys.argv[2])" $tarballPath $srcParent
+}
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $srcDir 'CMakeLists.txt'))) {
     throw "Failed to extract $tarballPath"
 }

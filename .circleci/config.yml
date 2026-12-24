@@ -1,6 +1,7 @@
 # Test builds only. Nothing here publishes a release or needs secrets.
 # Linux and web checks run on `main`. Push to `ci-full` to also build Windows
-# and macOS, which use up the small monthly free allowance.
+# and macOS, which use up the small monthly free allowance. `ci-windows` builds
+# only the Windows host.
 version: 2.1
 
 jobs:
@@ -121,11 +122,13 @@ jobs:
       - checkout
       - run:
           name: Build and test the Windows host
+          no_output_timeout: 5m
           command: |
             $ErrorActionPreference = 'Stop'
-            # Use the Windows tar. Git's tar reads "C:" as a remote host and hangs.
+            # Git's tar reads "C:" as a remote host, so put the Windows tar first.
             $env:PATH = "$env:SystemRoot\System32;$env:PATH"
-            (Get-Command tar.exe).Source
+            tar.exe --version
+            (Get-Command cmake, ctest, python).Source
             npm install -g --ignore-scripts esbuild@0.28.2
             $env:ESBUILD_PATH = Get-ChildItem (npm root -g).Trim() -Recurse -Filter esbuild.exe | Select-Object -First 1 -ExpandProperty FullName
             $out = (& ./windows/build.ps1 -Architecture x64 -Cache "$env:TEMP\TailRemoteBuild" -UnitTests -HttpTests | Tee-Object -Variable log | Select-Object -Last 1)
@@ -179,6 +182,8 @@ workflows:
             branches:
               only: ci-full
       - windows-host:
-          filters: *full
+          filters:
+            branches:
+              only: [ci-full, ci-windows]
       - macos:
           filters: *full
