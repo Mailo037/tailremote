@@ -56,7 +56,29 @@ jobs:
             cmake --build build-linux --parallel 2
             ctest --test-dir build-linux --output-on-failure
 
-  windows:
+  windows-hub:
+    machine:
+      image: windows-server-2022-gui:current
+      shell: powershell.exe -ExecutionPolicy Bypass
+    resource_class: windows.medium
+    steps:
+      - checkout
+      - run:
+          name: Install Rust
+          command: |
+            curl.exe -fsSL -o rustup-init.exe https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe
+            ./rustup-init.exe -y --profile minimal --default-toolchain stable-x86_64-pc-windows-msvc
+            exit $LASTEXITCODE
+      - run:
+          name: Build and test the Hub
+          command: |
+            $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+            cargo build --release --locked --manifest-path hub/src-tauri/Cargo.toml
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cargo test --release --locked --manifest-path hub/src-tauri/Cargo.toml
+            exit $LASTEXITCODE
+
+  windows-host:
     machine:
       image: windows-server-2022-gui:current
       shell: powershell.exe -ExecutionPolicy Bypass
@@ -67,6 +89,9 @@ jobs:
           name: Build and test the Windows host
           command: |
             $ErrorActionPreference = 'Stop'
+            # Use the Windows tar. Git's tar reads "C:" as a remote host and hangs.
+            $env:PATH = "$env:SystemRoot\System32;$env:PATH"
+            (Get-Command tar.exe).Source
             npm install -g --ignore-scripts esbuild@0.28.2
             $env:ESBUILD_PATH = Get-ChildItem (npm root -g).Trim() -Recurse -Filter esbuild.exe | Select-Object -First 1 -ExpandProperty FullName
             $out = (& ./windows/build.ps1 -Architecture x64 -Cache "$env:TEMP\TailRemoteBuild" -UnitTests -HttpTests | Tee-Object -Variable log | Select-Object -Last 1)
@@ -112,9 +137,11 @@ workflows:
           filters: *daily
       - linux-host:
           filters: *daily
-      - windows:
+      - windows-hub:
           filters: &full
             branches:
               only: ci-full
+      - windows-host:
+          filters: *full
       - macos:
           filters: *full
