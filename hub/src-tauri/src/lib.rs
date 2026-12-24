@@ -1,3 +1,10 @@
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(unix)]
+mod unix;
+
 use qrcode::render::svg;
 use qrcode::QrCode;
 use serde::{Deserialize, Serialize};
@@ -16,12 +23,15 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Port the host listens on unless `TAILREMOTE_PANEL_PORT` names another one.
+const DEFAULT_API_PORT: u16 = if cfg!(target_os = "linux") { 7442 } else { 17581 };
+
 fn api_port() -> u16 {
     std::env::var("TAILREMOTE_PANEL_PORT")
         .ok()
         .and_then(|v| v.trim().parse::<u16>().ok())
         .filter(|&p| p >= 1024)
-        .unwrap_or(17581)
+        .unwrap_or(DEFAULT_API_PORT)
 }
 
 fn candidate_local_key_paths() -> Vec<PathBuf> {
@@ -273,6 +283,9 @@ fn run_hidden_command(bin: &PathBuf, args: &[&str]) -> std::io::Result<std::proc
     cmd.args(args);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
+    // The app's own binary doubles as the command line tool, but may open its window instead.
+    #[cfg(target_os = "macos")]
+    cmd.env("TAILSCALE_BE_CLI", "1");
     cmd.output()
 }
 
@@ -379,6 +392,13 @@ async fn tailscale_turn_on() -> TailscaleProbe {
             let _ = sc.output();
         }
 
+        #[cfg(target_os = "macos")]
+        if matches!(probe_tailscale_sync().state.as_str(), "off" | "unknown")
+            && macos::start_tailscale_app()
+        {
+            std::thread::sleep(Duration::from_millis(1500));
+        }
+
         let _ = run_hidden_command(&bin, &["up", "--timeout=8s"]);
         let probe = probe_tailscale_sync();
         if probe.state == "signin" {
@@ -433,30 +453,39 @@ fn open_url_sync(url: &str, app_mode: bool) -> Result<(), String> {
         cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     {
-        let _ = app_mode;
-        Command::new("open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
+        #[cfg(target_os = "linux")]
+        use linux::open_app_window;
+        #[cfg(target_os = "macos")]
+        use macos::open_app_window;
 
-    #[cfg(target_os = "linux")]
-    {
-        let _ = app_mode;
-        Command::new("xdg-open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        if app_mode && open_app_window(url) {
+            return Ok(());
+        }
+        let opener = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
+        unix::spawn_detached(Command::new(opener).arg(url))
     }
 }
 
 #[tauri::command]
-fn open_url(url: String, app_mode: Option<bool>) -> Result<(), String> {
-    open_url_sync(&url, app_mode.unwrap_or(false))
+async fn open_url(url: String, app_mode: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_url_sync(&url, app_mode.unwrap_or(false)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Opens a terminal with the installed AI command line tool and the given prompt.
+#[tauri::command]
+fn open_ai_cli(prompt: String) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return linux::open_ai_cli(&prompt);
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = prompt;
+        Err("Only available on Linux".into())
+    }
 }
 
 #[derive(Serialize)]
@@ -467,6 +496,7 @@ struct LocalSystemState {
     host_path: Option<String>,
     launch_at_login: bool,
     remote_unlock: bool,
+    ai_cli: Option<&'static str>,
     app_version: &'static str,
 }
 
@@ -584,35 +614,10 @@ fn find_installed_host_exe() -> Option<PathBuf> {
     }
 
     #[cfg(target_os = "macos")]
-    {
-        for p in [
-            "/Applications/TailRemote.app/Contents/MacOS/TailRemote",
-            "/opt/homebrew/bin/tailremote",
-        ] {
-            let pb = PathBuf::from(p);
-            if pb.exists() {
-                return Some(pb);
-            }
-        }
-        if let Ok(home) = std::env::var("HOME") {
-            let pb = PathBuf::from(home).join("Applications/TailRemote.app/Contents/MacOS/TailRemote");
-            if pb.exists() {
-                return Some(pb);
-            }
-        }
-        return None;
-    }
+    return macos::find_host();
 
     #[cfg(target_os = "linux")]
-    {
-        for p in ["/usr/bin/tailremote", "/usr/local/bin/tailremote"] {
-            let pb = PathBuf::from(p);
-            if pb.exists() {
-                return Some(pb);
-            }
-        }
-        None
-    }
+    return linux::find_host();
 }
 
 fn read_launch_at_login_sync() -> bool {
@@ -630,19 +635,11 @@ fn read_launch_at_login_sync() -> bool {
     }
 
     #[cfg(target_os = "linux")]
-    {
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home)
-                .join(".config/autostart/tailremote.desktop")
-                .exists();
-        }
-        return false;
-    }
+    return linux::launch_at_login();
 
+    // Only the app itself can read its login item, so the host reports it in /api/status.
     #[cfg(target_os = "macos")]
-    {
-        false
-    }
+    return false;
 }
 
 fn read_remote_unlock_sync() -> bool {
@@ -671,6 +668,10 @@ async fn get_local_system_state() -> LocalSystemState {
             host_path: host.map(|p| p.to_string_lossy().into_owned()),
             launch_at_login: read_launch_at_login_sync(),
             remote_unlock: read_remote_unlock_sync(),
+            #[cfg(target_os = "linux")]
+            ai_cli: linux::ai_cli(),
+            #[cfg(not(target_os = "linux"))]
+            ai_cli: None,
             app_version: env!("CARGO_PKG_VERSION"),
         }
     })
@@ -681,6 +682,7 @@ async fn get_local_system_state() -> LocalSystemState {
         host_path: None,
         launch_at_login: false,
         remote_unlock: false,
+        ai_cli: None,
         app_version: env!("CARGO_PKG_VERSION"),
     })
 }
@@ -737,28 +739,14 @@ async fn set_launch_at_login(enabled: bool) -> Result<bool, String> {
 
         #[cfg(target_os = "linux")]
         {
-            let home = std::env::var("HOME").map_err(|_| "HOME not set".to_string())?;
-            let dir = PathBuf::from(home).join(".config/autostart");
-            let file = dir.join("tailremote.desktop");
-            if enabled {
-                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                let exec = find_installed_host_exe()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "tailremote".into());
-                let content = format!(
-                    "[Desktop Entry]\nType=Application\nName=TailRemote\nExec={exec}\nX-GNOME-Autostart-enabled=true\n"
-                );
-                std::fs::write(&file, content).map_err(|e| e.to_string())?;
-            } else {
-                let _ = std::fs::remove_file(&file);
-            }
+            linux::set_launch_at_login(enabled)?;
             return Ok(read_launch_at_login_sync());
         }
 
         #[cfg(target_os = "macos")]
         {
             let _ = enabled;
-            Err("Launch at login on macOS requires the running host".into())
+            Err("Start TailRemote first to change this setting".into())
         }
     })
     .await
@@ -790,7 +778,7 @@ async fn set_remote_unlock(enabled: bool) -> Result<bool, String> {
         #[cfg(not(target_os = "windows"))]
         {
             let _ = enabled;
-            Err("Remote unlock service toggle is only available on Windows".into())
+            Err("Start TailRemote first to change this setting".into())
         }
     })
     .await
@@ -812,19 +800,29 @@ async fn start_host_process() -> Result<(), String> {
                 return Ok(());
             }
         }
-        let mut cmd = Command::new(&host);
-        if let Some(dir) = host.parent() {
-            cmd.current_dir(dir);
-        }
-        #[cfg(target_os = "windows")]
-        {
-            cmd.arg("--tray");
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+        launch_host(&host)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn launch_host(host: &PathBuf) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new(host);
+        if let Some(dir) = host.parent() {
+            cmd.current_dir(dir);
+        }
+        cmd.arg("--tray");
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        return cmd.spawn().map(|_| ()).map_err(|e| e.to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    return macos::start_host(host);
+
+    #[cfg(target_os = "linux")]
+    return linux::start_host(host);
 }
 
 fn parse_semver(raw: &str) -> Option<(u32, u32, u32)> {
@@ -962,16 +960,25 @@ async fn check_github_update(current_version: Option<String>) -> OfflineUpdateRe
     })
 }
 
-fn has_sibling_host_exe() -> bool {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            #[cfg(target_os = "windows")]
-            return dir.join("TailRemote.exe").exists();
-            #[cfg(not(target_os = "windows"))]
-            return dir.join("tailremote").exists();
-        }
+/// The host this Hub was installed with, if any.
+fn bundled_host() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let host = std::env::current_exe().ok()?.with_file_name("TailRemote.exe");
+        return host.exists().then_some(host);
     }
-    false
+
+    #[cfg(target_os = "macos")]
+    return macos::bundled_host();
+
+    #[cfg(target_os = "linux")]
+    return linux::find_host();
+}
+
+/// The Hub only shows a tray icon when no host does. Linux never gets one: many desktops have
+/// no tray, so a window hidden there could not be reached again.
+fn owns_tray() -> bool {
+    !cfg!(target_os = "linux") && bundled_host().is_none()
 }
 
 #[cfg(target_os = "windows")]
@@ -1020,34 +1027,35 @@ fn try_acquire_single_instance_or_focus() -> Option<*mut std::ffi::c_void> {
     Some(handle)
 }
 
-fn maybe_autostart_sibling_host() {
-    let Ok(exe) = std::env::current_exe() else { return };
-    let Some(dir) = exe.parent() else { return };
-    #[cfg(target_os = "windows")]
-    let host = dir.join("TailRemote.exe");
-    #[cfg(not(target_os = "windows"))]
-    let host = dir.join("tailremote");
-
-    if !host.exists() || !check_host_web_ok(&host) {
+/// Starts the bundled host if nothing answers on its port. Not on Linux, where the host is a
+/// service the user may have stopped on purpose.
+#[cfg(not(target_os = "linux"))]
+fn autostart_bundled_host() {
+    let Some(host) = bundled_host().filter(check_host_web_ok) else {
         return;
-    }
-    let port = api_port();
-    if std::net::TcpStream::connect_timeout(
-        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+    };
+    let running = std::net::TcpStream::connect_timeout(
+        &std::net::SocketAddr::from(([127, 0, 0, 1], api_port())),
         Duration::from_millis(250),
     )
-    .is_ok()
-    {
+    .is_ok();
+    if !running {
+        let _ = launch_host(&host);
+    }
+}
+
+/// `activation` is the token of the launch that asked for the window. Only Wayland uses it.
+fn show_main_window(app: &tauri::AppHandle, activation: &str) {
+    let Some(w) = app.get_webview_window("main") else {
         return;
-    }
-    let mut cmd = Command::new(&host);
-    cmd.current_dir(dir);
-    #[cfg(target_os = "windows")]
-    {
-        cmd.arg("--tray");
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let _ = cmd.spawn();
+    };
+    let _ = w.unminimize();
+    let _ = w.show();
+    #[cfg(target_os = "linux")]
+    linux::present(&w, activation);
+    #[cfg(not(target_os = "linux"))]
+    let _ = activation;
+    let _ = w.set_focus();
 }
 
 #[tauri::command]
@@ -1057,10 +1065,10 @@ fn window_minimize(window: tauri::Window) {
 
 #[tauri::command]
 fn window_close(window: tauri::Window, app: tauri::AppHandle) {
-    if has_sibling_host_exe() {
-        app.exit(0);
-    } else {
+    if owns_tray() {
         let _ = window.hide();
+    } else {
+        app.exit(0);
     }
 }
 
@@ -1077,15 +1085,33 @@ pub fn run() {
         None => return,
     };
 
-    if has_sibling_host_exe() {
-        std::thread::spawn(maybe_autostart_sibling_host);
-    }
+    #[cfg(unix)]
+    let Some(instance) = unix::claim_instance() else {
+        return;
+    };
+
+    #[cfg(target_os = "linux")]
+    linux::prepare_webview_env();
+
+    #[cfg(not(target_os = "linux"))]
+    std::thread::spawn(autostart_bundled_host);
 
     tauri::Builder::default()
-        .setup(|app| {
-            // When installed alongside TailRemote.exe, the host owns the tray icon
-            // so we avoid showing duplicate TailRemote tray icons.
-            if !has_sibling_host_exe() {
+        .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            linux::install_input_guard();
+
+            #[cfg(unix)]
+            {
+                let handle = app.handle().clone();
+                instance.listen(move |activation| {
+                    let target = handle.clone();
+                    let _ = handle
+                        .run_on_main_thread(move || show_main_window(&target, &activation));
+                });
+            }
+
+            if owns_tray() {
                 let open_item = MenuItem::with_id(app, "open", "Open TailRemote", true, None::<&str>)?;
                 let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
                 let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
@@ -1095,13 +1121,7 @@ pub fn run() {
                     .tooltip("TailRemote")
                     .show_menu_on_left_click(false)
                     .on_menu_event(|app, event| match event.id.as_ref() {
-                        "open" => {
-                            if let Some(w) = app.get_webview_window("main") {
-                                let _ = w.unminimize();
-                                let _ = w.show();
-                                let _ = w.set_focus();
-                            }
-                        }
+                        "open" => show_main_window(app, ""),
                         "quit" => {
                             app.exit(0);
                         }
@@ -1114,12 +1134,7 @@ pub fn run() {
                             ..
                         } = event
                         {
-                            let app = tray.app_handle();
-                            if let Some(w) = app.get_webview_window("main") {
-                                let _ = w.unminimize();
-                                let _ = w.show();
-                                let _ = w.set_focus();
-                            }
+                            show_main_window(tray.app_handle(), "");
                         }
                     });
 
@@ -1129,6 +1144,15 @@ pub fn run() {
                 let _ = tray_builder.build(app)?;
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // The system close button must act like the one in the page.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if owns_tray() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_env_info,
@@ -1142,12 +1166,21 @@ pub fn run() {
             tailscale_status,
             tailscale_turn_on,
             open_url,
+            open_ai_cli,
             window_minimize,
             window_close,
             window_quit,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running TailRemote Hub");
+        .build(tauri::generate_context!())
+        .expect("error while starting TailRemote Hub")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            {
+                if let tauri::RunEvent::Reopen { .. } = _event {
+                    show_main_window(_app, "");
+                }
+            }
+        });
 }
 
 #[cfg(test)]
@@ -1162,6 +1195,12 @@ mod tests {
         assert_eq!(parse_semver("invalid"), None);
         assert!(parse_semver("v2.6.2") > parse_semver("2.6.1"));
         assert!(parse_semver("2.6.1") == parse_semver("v2.6.1"));
+    }
+
+    #[test]
+    fn default_port_matches_the_host() {
+        let host_default = if cfg!(target_os = "linux") { 7442 } else { 17581 };
+        assert_eq!(DEFAULT_API_PORT, host_default);
     }
 
     #[test]

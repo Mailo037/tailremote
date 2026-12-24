@@ -1,5 +1,6 @@
 import { DEVICE_ICONS, createIcon } from './icons.js';
-import { getLang, setLang, t } from './i18n.js';
+import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i18n.js';
+import { hostTheme, isExpectedTailscaleError } from './platform.js';
 
 const invoke = window.__TAURI__?.core?.invoke;
 
@@ -32,6 +33,7 @@ const state = {
     hostPath: null,
     launchAtLogin: false,
     remoteUnlock: false,
+    aiCli: null,
     appVersion: '2.6.6',
   },
   hasFetched: false,
@@ -200,6 +202,24 @@ function redactTokens(input) {
   return String(input || '').replace(/\btoken=[^\s&'"`,;)\]]+/gi, 'token=<redacted>');
 }
 
+// With an AI command line tool installed (Linux), the button opens it instead of only copying.
+function aiButtonLabel(copied) {
+  const cli = state.localSys.aiCli;
+  if (cli) return copied ? t('openedAi', { cli }) : t('fixWithAi');
+  return copied ? t('copiedAi') : t('copyAi');
+}
+
+async function sendPromptToAi(prompt) {
+  const copied = await copyText(prompt);
+  if (!state.localSys.aiCli) return copied;
+  try {
+    await invoke('open_ai_cli', { prompt });
+    return true;
+  } catch {
+    return copied;
+  }
+}
+
 function buildAiPrompt(context, rawError, statusText) {
   const ver = state.status?.update?.current || '2.6.6';
   const plat = state.env.platform === 'macos' ? 'macOS' : state.env.platform === 'linux' ? 'Linux' : 'Windows';
@@ -255,11 +275,7 @@ function isTailscaleHttpsRequired() {
 function isTailscaleUnexpectedError() {
   const err = state.status?.networkError || '';
   if (state.status?.url || !err || isTailscaleHttpsRequired()) return false;
-  return (
-    err !== 'Install Tailscale for Windows' &&
-    err !== 'Connect to Tailscale' &&
-    err !== 'Tailscale is reconnecting...'
-  );
+  return !isExpectedTailscaleError(err);
 }
 
 function directAddresses() {
@@ -346,6 +362,8 @@ function applyStaticIconsAndLabels() {
   $('setLangIcon').replaceChildren(createIcon('language'));
   $('setLangTitle').textContent = t('settingsLanguage');
   $('setLangSub').textContent = t('settingsLanguageSub');
+  $('setLangChevron').replaceChildren(createIcon('chevronDown'));
+  $('permTitle').textContent = t('permTitle');
   $('setLoginIcon').replaceChildren(createIcon('power'));
   $('setLoginTitle').textContent = t('launchAtLogin');
   $('setLoginSub').textContent = t('onboardLoginSub');
@@ -520,7 +538,7 @@ async function renderShareCards() {
 
   const tsAiBtn = $('tsAiBtn');
   tsAiBtn.hidden = !unexpected;
-  setButtonContent(tsAiBtn, state.tsAiCopied ? 'check' : 'copy', state.tsAiCopied ? t('copiedAi') : t('copyAi'));
+  setButtonContent(tsAiBtn, state.tsAiCopied ? 'check' : 'copy', aiButtonLabel(state.tsAiCopied));
 
   $('tsActions').hidden =
     tsCopyBtn.hidden && tsStartHostBtn.hidden && tsPowerBtn.hidden && tsConsoleBtn.hidden && tsAiBtn.hidden;
@@ -559,7 +577,7 @@ async function renderShareCards() {
   dirToggle.disabled = !state.reachable || state.directBusy;
 
   $('dirErrorActions').hidden = !dirError;
-  setButtonContent($('dirAiBtn'), state.dirAiCopied ? 'check' : 'copy', state.dirAiCopied ? t('copiedAi') : t('copyAi'));
+  setButtonContent($('dirAiBtn'), state.dirAiCopied ? 'check' : 'copy', aiButtonLabel(state.dirAiCopied));
 
   $('dirExpanded').hidden = !dirEnabled;
   const addrs = directAddresses();
@@ -765,8 +783,96 @@ function renderDevices() {
   listEl.replaceChildren(frag);
 }
 
+function languageLabel(code) {
+  return LANGUAGES.find(([lang]) => lang === code)?.[1] || t('settingsLanguageSystem');
+}
+
+// On macOS only the running host can read and change its login item.
+function canToggleLaunchAtLogin() {
+  return !state.settingsBusy && (state.env.platform !== 'macos' || state.reachable);
+}
+
+// Permissions the macOS host still needs or already has. Empty on other systems.
+function macPermissions() {
+  if (state.env.platform !== 'macos' || !state.reachable) return [];
+  return [
+    { kind: 'screen', icon: 'desktop', title: t('permScreen'), sub: t('permScreenSub'), granted: Boolean(state.status?.screenRecording) },
+    { kind: 'control', icon: 'shield', title: t('permControl'), sub: t('permControlSub'), granted: Boolean(state.status?.accessibility) },
+  ];
+}
+
+async function requestPermission(kind) {
+  const res = await hostApi('POST', '/api/permissions', { request: kind }, 5000);
+  if (!res.ok) showToast(res.error || t('onboardPermMissing'));
+  await fetchStatus();
+}
+
+function buildCheckRow(r) {
+  const row = document.createElement('div');
+  row.className = 'onboard-check-row';
+
+  const tile = document.createElement('div');
+  tile.className = 'icon-tile';
+  if (r.badgeClass === 'ok') tile.classList.add('is-controlling');
+  tile.appendChild(createIcon(r.icon));
+  row.appendChild(tile);
+
+  const info = document.createElement('div');
+  info.className = 'device-info';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'device-name';
+  titleEl.textContent = r.title;
+  const subEl = document.createElement('div');
+  subEl.className = 'device-sub';
+  subEl.textContent = r.sub;
+  info.append(titleEl, subEl);
+  row.appendChild(info);
+
+  if (r.onAction) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-accent';
+    btn.textContent = r.badge;
+    btn.addEventListener('click', r.onAction);
+    row.appendChild(btn);
+  } else {
+    const badge = document.createElement('span');
+    badge.className = 'onboard-badge' + (r.badgeClass ? ` ${r.badgeClass}` : '');
+    badge.textContent = r.badge;
+    row.appendChild(badge);
+  }
+  return row;
+}
+
+function permissionRow(perm) {
+  return {
+    icon: perm.icon,
+    title: perm.title,
+    sub: perm.sub,
+    badge: perm.granted ? t('permGranted') : t('permGrant'),
+    badgeClass: perm.granted ? 'ok' : '',
+    onAction: perm.granted ? null : () => requestPermission(perm.kind),
+  };
+}
+
+function renderPermissions() {
+  const perms = macPermissions();
+  $('permSection').hidden = perms.every((p) => p.granted);
+  $('permList').replaceChildren(...perms.map((p) => buildCheckRow(permissionRow(p))));
+}
+
+// Linux desktops running Omarchy report their theme colours. Everything else uses style.css.
+function applyHostTheme() {
+  const root = document.documentElement.style;
+  for (const [name, value] of Object.entries(hostTheme(state.status?.omarchy))) {
+    if (value) root.setProperty(name, value);
+    else root.removeProperty(name);
+  }
+}
+
 function effectiveLaunchAtLogin() {
-  if (state.reachable && typeof state.status?.launchAtLogin === 'boolean') {
+  // On Linux the Hub reads the systemd unit itself, so it is right even without the host.
+  if (state.env.platform !== 'linux' && state.reachable && typeof state.status?.launchAtLogin === 'boolean') {
     return state.status.launchAtLogin;
   }
   return Boolean(state.localSys.launchAtLogin);
@@ -780,23 +886,23 @@ function effectiveRemoteUnlock() {
 }
 
 function renderSettingsPage() {
-  const lang = getLang();
-  for (const btn of $('setLangSeg').querySelectorAll('.role-opt')) {
-    const active = btn.dataset.lang === lang;
-    btn.classList.toggle('selected', active);
-    btn.setAttribute('aria-checked', String(active));
-  }
+  $('setLangValue').textContent = languageLabel(getLangChoice());
 
   const loginBtn = $('setLoginToggle');
   loginBtn.setAttribute('aria-checked', String(effectiveLaunchAtLogin()));
-  loginBtn.disabled = state.settingsBusy;
+  loginBtn.disabled = !canToggleLaunchAtLogin();
 
+  // Linux hosts have no lock screen service.
+  $('setUnlockRow').hidden = state.env.platform === 'linux';
   const unlockOn = effectiveRemoteUnlock();
   $('setUnlockIcon').classList.toggle('is-controlling', unlockOn);
   $('setUnlockSub').textContent = unlockOn ? t('onboardUnlockOn') : t('onboardUnlockOff');
   const unlockBtn = $('setUnlockToggle');
   unlockBtn.setAttribute('aria-checked', String(unlockOn));
-  const canToggleUnlock = state.env.platform === 'windows' && state.localSys.hostInstalled;
+  const canToggleUnlock =
+    state.env.platform === 'macos'
+      ? state.reachable && typeof state.status?.remoteUnlock === 'boolean'
+      : state.localSys.hostInstalled;
   unlockBtn.disabled = state.unlockBusy || !canToggleUnlock;
 
   renderUpdateSection();
@@ -1056,15 +1162,8 @@ function renderOnboarding() {
     });
 
     if (state.env.platform === 'macos') {
-      const permsOk = Boolean(s?.screenRecording && s?.accessibility);
-      rows.push({
-        icon: 'shield',
-        title: t('onboardPermRow'),
-        sub: permsOk ? t('onboardPermOk') : t('onboardPermMissing'),
-        badge: permsOk ? t('onboardOk') : t('onboardWait'),
-        badgeClass: permsOk ? 'ok' : 'warn',
-      });
-    } else {
+      rows.push(...macPermissions().map(permissionRow));
+    } else if (state.env.platform === 'windows') {
       const unlockOn = Boolean(s?.remoteUnlock);
       rows.push({
         icon: 'shield',
@@ -1075,36 +1174,7 @@ function renderOnboarding() {
       });
     }
 
-    const frag = document.createDocumentFragment();
-    for (const r of rows) {
-      const row = document.createElement('div');
-      row.className = 'onboard-check-row';
-
-      const tile = document.createElement('div');
-      tile.className = 'icon-tile';
-      if (r.badgeClass === 'ok') tile.classList.add('is-controlling');
-      tile.appendChild(createIcon(r.icon));
-      row.appendChild(tile);
-
-      const info = document.createElement('div');
-      info.className = 'device-info';
-      const titleEl = document.createElement('div');
-      titleEl.className = 'device-name';
-      titleEl.textContent = r.title;
-      const subEl = document.createElement('div');
-      subEl.className = 'device-sub';
-      subEl.textContent = r.sub;
-      info.append(titleEl, subEl);
-      row.appendChild(info);
-
-      const badge = document.createElement('span');
-      badge.className = 'onboard-badge' + (r.badgeClass ? ` ${r.badgeClass}` : '');
-      badge.textContent = r.badge;
-      row.appendChild(badge);
-
-      frag.appendChild(row);
-    }
-    $('onboardCheckList').replaceChildren(frag);
+    $('onboardCheckList').replaceChildren(...rows.map(buildCheckRow));
   }
 
   // Step 2: Network cards
@@ -1187,8 +1257,8 @@ function renderOnboarding() {
           : t('onboardModeControlDesc');
 
     $('obLoginCheck').checked = effectiveLaunchAtLogin();
-    $('obLoginCheck').disabled = state.settingsBusy;
-    $('obLoginWrap').classList.toggle('is-disabled', state.settingsBusy);
+    $('obLoginCheck').disabled = !canToggleLaunchAtLogin();
+    $('obLoginWrap').classList.toggle('is-disabled', !canToggleLaunchAtLogin());
   }
 }
 
@@ -1356,9 +1426,9 @@ async function toggleLaunchAtLogin(want) {
   if (state.reachable) {
     const res = await hostApi('POST', '/api/settings', { launchAtLogin: want }, 5000);
     ok = res.ok;
-    errMsg = res.error || '';
+    errMsg = res.json?.needsApproval ? t('loginItemApproval') : res.error || '';
   }
-  if (!ok && invoke) {
+  if (!ok && invoke && state.env.platform !== 'macos') {
     try {
       const actual = await invoke('set_launch_at_login', { enabled: want });
       state.localSys.launchAtLogin = Boolean(actual);
@@ -1369,7 +1439,7 @@ async function toggleLaunchAtLogin(want) {
   }
   await refreshLocalSystemState();
   state.settingsBusy = false;
-  if (!ok) showToast(errMsg || 'Could not save setting');
+  if (!ok || errMsg) showToast(errMsg || t('settingFailed'), errMsg ? 5000 : undefined);
   await fetchStatus();
 }
 
@@ -1377,11 +1447,17 @@ async function toggleRemoteUnlock(want) {
   if (state.unlockBusy || !invoke) return;
   state.unlockBusy = true;
   renderSettingsPage();
-  try {
-    const actual = await invoke('set_remote_unlock', { enabled: want });
-    state.localSys.remoteUnlock = Boolean(actual);
-  } catch (e) {
-    showToast(String(e || 'Could not update Remote Unlock service'));
+  if (state.env.platform === 'macos') {
+    const res = await hostApi('POST', '/api/settings', { remoteUnlock: want }, 15000);
+    if (res.json?.needsApproval) showToast(t('loginItemApproval'), 5000);
+    else if (!res.ok) showToast(res.error || t('settingFailed'));
+  } else {
+    try {
+      const actual = await invoke('set_remote_unlock', { enabled: want });
+      state.localSys.remoteUnlock = Boolean(actual);
+    } catch (e) {
+      showToast(String(e || t('settingFailed')));
+    }
   }
   await refreshLocalSystemState();
   state.unlockBusy = false;
@@ -1414,6 +1490,8 @@ async function handleStartHost() {
 }
 
 async function renderAll() {
+  applyHostTheme();
+  renderPermissions();
   renderHeaderAndFooter();
   await renderShareCards();
   renderDevices();
@@ -1550,6 +1628,11 @@ async function updateDirect(payload, successToast = '') {
 async function connectPeer(peer) {
   const url = peer.url || (peer.dns ? `https://${peer.dns}:7443` : '');
   if (!url || !invoke) return;
+  // The macOS host brings an open viewer window to the front instead of opening a second one.
+  if (state.env.platform === 'macos' && state.reachable && peer.id) {
+    const res = await hostApi('POST', '/api/peers/open', { id: peer.id }, 8000);
+    if (res.ok) return;
+  }
   try {
     await invoke('open_url', { url, appMode: true });
   } catch {
@@ -1833,16 +1916,25 @@ function wireEvents() {
     renderAccessPage();
   });
 
-  for (const btn of $('setLangSeg').querySelectorAll('.role-opt')) {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.lang;
-      if (next && next !== getLang()) {
-        setLang(next);
-        applyStaticIconsAndLabels();
-        renderAll();
-      }
-    });
-  }
+  $('setLangBtn').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const rect = $('setLangBtn').getBoundingClientRect();
+    const choices = [['system', t('settingsLanguageSystem')], ...LANGUAGES];
+    openPopupMenu(
+      choices.map(([code, label]) => ({
+        label,
+        selected: code === getLangChoice(),
+        onSelect: () => {
+          setLang(code);
+          applyStaticIconsAndLabels();
+          renderAll();
+        },
+      })),
+      rect.right,
+      rect.bottom + 6,
+      true
+    );
+  });
 
   $('setLoginToggle').addEventListener('click', () => {
     toggleLaunchAtLogin(!effectiveLaunchAtLogin());
@@ -1946,7 +2038,7 @@ function wireEvents() {
   });
   $('tsAiBtn').addEventListener('click', async () => {
     const prompt = buildAiPrompt('Tailscale host sharing', state.status?.networkError || '', $('statusText').textContent);
-    if (await copyText(prompt)) {
+    if (await sendPromptToAi(prompt)) {
       state.tsAiCopied = true;
       renderShareCards();
       setTimeout(() => {
@@ -1998,7 +2090,7 @@ function wireEvents() {
   });
   $('dirAiBtn').addEventListener('click', async () => {
     const prompt = buildAiPrompt('Direct Network (LAN / VPN)', state.status?.direct?.error || '', $('statusText').textContent);
-    if (await copyText(prompt)) {
+    if (await sendPromptToAi(prompt)) {
       state.dirAiCopied = true;
       renderShareCards();
       setTimeout(() => {
@@ -2100,8 +2192,26 @@ function wireEvents() {
     await fetchStatus();
   });
 
+  // Only text fields keep the web view's own context menu.
+  document.addEventListener('contextmenu', (ev) => {
+    if (!ev.target.closest?.('input')) ev.preventDefault();
+  });
+
   // Keyboard shortcuts
   document.addEventListener('keydown', (ev) => {
+    const mod = state.env.platform === 'macos' ? ev.metaKey : ev.ctrlKey;
+    const key = ev.key.toLowerCase();
+    if (ev.key === 'F5' || (mod && key === 'r')) {
+      ev.preventDefault();
+      fetchStatus();
+      discoverPeers();
+      return;
+    }
+    if (mod && key === 'c' && !$('mainPage').hidden && !state.activeModal && !ev.target.closest?.('input')) {
+      const copyBtn = $(state.shareTab === 'direct' ? 'dirCopyBtn' : 'tsCopyBtn');
+      if (copyBtn.offsetParent && !copyBtn.disabled) copyBtn.click();
+      return;
+    }
     if (ev.key !== 'Escape') return;
     if (!$('popupMenu').hidden) {
       closePopupMenu();
@@ -2121,15 +2231,17 @@ function wireEvents() {
 }
 
 async function init() {
-  applyStaticIconsAndLabels();
-  wireEvents();
-
   if (invoke) {
     try {
       state.env = await invoke('get_env_info');
     } catch {}
-    await refreshLocalSystemState();
   }
+  document.documentElement.dataset.platform = state.env.platform;
+  document.documentElement.lang = getLang();
+  setPlatform(state.env.platform);
+  applyStaticIconsAndLabels();
+  wireEvents();
+  await refreshLocalSystemState();
 
   await renderAll();
   fetchStatus();

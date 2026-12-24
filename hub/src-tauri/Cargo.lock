@@ -2734,6 +2734,8 @@ dependencies = [
 name = "tailremote-hub"
 version = "2.6.6"
 dependencies = [
+ "gtk",
+ "libc",
  "qrcode",
  "serde",
  "serde_json",

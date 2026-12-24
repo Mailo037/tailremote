@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -140,6 +140,16 @@
 
       <!-- MAIN HUB PAGE -->
       <section class="page" id="mainPage">
+        <!-- macOS only: shown while the host lacks Screen Recording or Accessibility -->
+        <div id="permSection" hidden>
+          <div class="section-row">
+            <h2 class="section-title" id="permTitle"></h2>
+          </div>
+          <div class="card list-card">
+            <div class="rows" id="permList"></div>
+          </div>
+        </div>
+
         <div class="section-row">
           <h2 class="section-title" id="shareSectionTitle">Diesen PC teilen</h2>
           <div class="seg-track seg-share" id="shareSeg" role="tablist">
@@ -249,10 +259,10 @@
                 <div class="device-name" id="setLangTitle">Sprache</div>
                 <div class="device-sub" id="setLangSub">Anzeigesprache dieser Oberfläche</div>
               </div>
-              <div class="role-switch" id="setLangSeg" role="radiogroup">
-                <button class="role-opt" data-lang="de" type="button" role="radio">Deutsch</button>
-                <button class="role-opt" data-lang="en" type="button" role="radio">English</button>
-              </div>
+              <button class="custom-select-btn setting-select" id="setLangBtn" type="button" aria-haspopup="menu">
+                <span class="custom-select-label" id="setLangValue"></span>
+                <span class="icon-slot" id="setLangChevron"></span>
+              </button>
             </div>
 
             <!-- Launch at login row -->
@@ -268,7 +278,7 @@
             </div>
 
             <!-- Remote unlock row -->
-            <div class="setting-row">
+            <div class="setting-row" id="setUnlockRow">
               <div class="icon-tile" id="setUnlockIcon"></div>
               <div class="device-info">
                 <div class="device-name" id="setUnlockTitle">Fernentsperrung</div>

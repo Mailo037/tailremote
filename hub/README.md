@@ -5,7 +5,28 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 ## Architecture
 
 - **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, updates, and the full **Viewer Access** (`Zugriff`) page.
-- **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to `http://127.0.0.1:17581`, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and provides the system tray.
+  - `ui/i18n/` holds one pack per language. Every pack needs the same keys; `tests/hub-ui.test.mjs` checks this. Write "PC" for the computer the Hub runs on: on macOS it is shown as "Mac".
+- **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to the local host, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and shows a tray icon when no host is installed next to it.
+  - `src/unix.rs`: one Hub at a time on macOS and Linux. A second launch raises the first window.
+  - `src/linux.rs`: remote-input guard, autostart through the `tailremote-host.service` user unit, viewer app windows, AI helper.
+  - `src/macos.rs`: finds and starts the app the Hub ships in, viewer app windows.
+  - `tauri.macos.conf.json` replaces the window settings on macOS to get the native window buttons.
+
+## Host connection
+
+The Hub talks to `127.0.0.1:17581`, or `7442` on Linux. Set `TAILREMOTE_PANEL_PORT` when the host uses another port.
+
+On macOS only the host app can change its login item, Remote Unlock, and privacy permissions, so the Hub asks it through local-only routes. Without a host that has them, the Hub shows the host's error.
+
+| Route | Body |
+| --- | --- |
+| `POST /api/settings` | `{"launchAtLogin": bool}` or `{"remoteUnlock": bool}`; answers `needsApproval: true` if the user must allow it in System Settings |
+| `POST /api/permissions` | `{"request": "screen"}` or `{"request": "control"}` |
+| `POST /api/peers/open` | `{"id": "<peer id>"}`; raises an open viewer window or opens a new one |
+
+## Remote viewers and the Hub window
+
+Remote viewers must not be able to click or type in the Hub. On Windows the host blocks this. On Linux the host marks each injected press in `$XDG_RUNTIME_DIR/tailremote-remote-input`, and the Hub drops presses that arrive within 500 ms of a mark.
 
 ## Run & Build
 

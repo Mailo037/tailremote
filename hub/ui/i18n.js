@@ -1,348 +1,76 @@
-const DICT = {
-  en: {
-    accessTitle: 'Access',
-    accessNew: 'New connections',
-    accessControl: 'Full control',
-    accessView: 'View only',
-    accessAsk: 'Ask first',
-    accessPending: 'Pending',
-    accessDeny: 'Deny',
-    accessKick: 'Disconnect',
-    accessBlock: 'Block',
-    accessBlocked: 'Blocked',
-    accessUnblock: 'Unblock',
-    accessConnected: 'Connected',
-    accessEmpty: 'No one is connected',
-    accessError: 'Could not change viewer access.',
-    accessBack: 'Back',
-    accessUnsupportedTitle: 'Host update required for Viewer Access',
-    accessUnsupportedText:
-      'Your running TailRemote host ({ver}) does not expose /api/access yet. Rebuild & restart the host from this repository to manage permissions, approval prompts, and blocked devices live.',
-    accessLegacySession: 'Active session (read-only view)',
-    statusStarting: 'Starting…',
-    statusOffline: 'Offline',
-    statusNoDisplay: 'No display',
-    statusReady: 'Ready',
-    statusLanOnly: 'LAN only',
-    statusConnectedFmt: '{n} connected',
-    shareTitle: 'Share This PC',
-    thisPc: 'This PC',
-    hintStarting: 'Starting the host…',
-    hintWaiting: 'Waiting for the TailRemote host on localhost…',
-    hintHostIncomplete: 'Host installation is missing Web assets — run Windows Setup to repair.',
-    startHostBtn: 'Start Host',
-    startingHostBtn: 'Starting…',
-    downloadSetupBtn: 'Download Setup',
-    updateDownloadBtn: 'Download Release',
-    hintScanOrCopy: 'Scan with your phone, or copy the link',
-    hintConnectingTs: 'Connecting to Tailscale…',
-    hintNoDisplay: 'Connect or enable a display to share this PC.',
-    tsHttpsRequired: 'Enable HTTPS Certificates in Tailscale Admin',
-    tsOpenConsole: 'Open Console',
-    tsStateOn: 'Tailscale on',
-    tsStateOff: 'Tailscale off',
-    tsStateMissing: 'Not installed',
-    tsStateSignIn: 'Signed out',
-    tsStateStarting: 'Connecting…',
-    tsOffHint: 'Not reachable over Tailscale right now',
-    tsTurnOnFailed: 'Could not turn on Tailscale. Try the Tailscale app.',
-    tsTurnOn: 'Turn on Tailscale',
-    tsInstall: 'Install Tailscale',
-    tsSignIn: 'Sign in to Tailscale',
-    tsTurningOn: 'Turning on…',
-    copyLink: 'Copy Link',
-    copied: 'Copied',
-    copyAi: 'Copy for AI',
-    copiedAi: 'Copied · Paste to AI',
-    directTitle: 'Direct Network',
-    directSubInactive: 'Also allow Wi-Fi, EasyTier, NetBird, or WireGuard',
-    directSubActive: 'All interfaces active · choose an address to share',
-    directNoIface: 'No active network interface found',
-    directPortTitle: 'Direct Network Port',
-    directPortHint: '1024–65535 (excluding 7443 and 17581)',
-    directPortInvalid: 'Port must be between 1024 and 65535 (excluding 7443 and 17581).',
-    directResetTip: 'Reset share link and passcode',
-    directTokenReset: 'Share link and passcode reset',
-    apply: 'Apply',
-    cancel: 'Cancel',
-    save: 'Save',
-    reset: 'Reset',
-    close: 'Close',
-    devicesTitle: 'My Devices',
-    devicesLooking: 'Looking for devices…',
-    devicesEmpty: 'No other devices yet. Open TailRemote on another computer.',
-    devicesFailed: 'Could not load devices.',
-    online: 'Online',
-    offline: 'Offline',
-    controllingThisPc: 'Controlling this PC',
-    connect: 'Connect',
-    show: 'Show',
-    wake: 'Wake',
-    waking: 'Waking…',
-    wakeSent: 'Wake packet sent via {host}',
-    wakeFailed: 'Wake failed',
-    editDevice: 'Edit device',
-    remoteUnlock: 'Remote unlock',
-    remoteUnlockTip: 'Allow streaming and unlocking the lock screen and UAC prompts',
-    launchAtLogin: 'Launch at login',
-    updateTitle: 'Updates',
-    updateCheckBtn: 'Check for Updates',
-    updateChecking: 'Checking for updates…',
-    updateUpToDate: 'TailRemote {ver} is currently the latest version.',
-    updateUpToDateShort: 'Up to date',
-    updateAvailShort: 'v{ver} available',
-    updateAvailable: 'Update available: v{ver}',
-    updateDownloading: 'Downloading update…',
-    updateDownloadingPct: 'Downloading update… {pct}%',
-    updateVerifying: 'Verifying update…',
-    updateInstalling: 'Installing update…',
-    updateNow: 'Update Now',
-    updateCheckFailed: 'Could not check for updates.',
-    updateErrorShort: 'Error',
-    justNow: 'just now',
-    minAgo: '{n}m ago',
-    hrAgo: '{n}h ago',
-    dayAgo: '{n}d ago',
-    iconDesktop: 'Desktop',
-    iconLaptop: 'Laptop',
-    iconGaming: 'Gaming',
-    iconServer: 'Server',
-    iconTerminal: 'Terminal',
-    iconHome: 'Home',
-    iconWork: 'Work',
-    iconTv: 'TV',
-    iconCloud: 'Cloud',
-    iconPhone: 'Mobile',
-    iconStudio: 'Media',
-    iconCustom: 'Custom image',
-    qrTitle: 'Scan with your phone',
-    setupBtn: 'Setup',
-    onboardSkip: 'Skip',
-    onboardBack: 'Back',
-    onboardNext: 'Continue',
-    onboardFinish: 'Get started',
-    onboardTitle0: 'Welcome to TailRemote',
-    onboardSub0: 'Fast, private remote desktop over Tailscale or LAN — up to 120 fps in any browser.',
-    onboardTitle1: 'Choose how to connect',
-    onboardSub1: 'Use Tailscale for encrypted remote access anywhere, or turn on Direct Network for LAN and custom VPNs.',
-    onboardTitle2: 'Set viewer access',
-    onboardSub2: 'Choose what new devices are allowed to do when connecting to this PC.',
-    onboardHostRow: 'TailRemote Host',
-    onboardHostOk: 'Connected to {name}',
-    onboardHostWait: 'Waiting for local host on port {port}…',
-    onboardDisplayRow: 'Displays',
-    onboardDisplayOk: '{n} display(s) ready',
-    onboardDisplayNone: 'No active display detected',
-    onboardUnlockRow: 'Remote unlock',
-    onboardUnlockOn: 'System service active',
-    onboardUnlockOff: 'User mode (no lock screen unlock)',
-    onboardPermRow: 'macOS Permissions',
-    onboardPermOk: 'Screen Recording & Accessibility granted',
-    onboardPermMissing: 'Grant Screen Recording & Accessibility in System Settings',
-    onboardOk: 'Ready',
-    onboardWait: 'Waiting',
-    onboardOptional: 'Optional',
-    onboardModeControlDesc: 'New viewers can control mouse, keyboard, clipboard, and files immediately.',
-    onboardModeViewDesc: 'New viewers can only watch the screen and hear audio. Input and transfers stay blocked.',
-    onboardModeAskDesc: 'Every new viewer waits until you approve or deny the request in Access.',
-    onboardLoginSub: 'Keep the TailRemote host running automatically in the background.',
-    settingsTitle: 'Settings',
-    settingsGeneral: 'General',
-    settingsLanguage: 'Language',
-    settingsLanguageSub: 'Interface language for this app',
-    settingsSetup: 'Setup',
-    settingsOnboarding: 'Setup guide',
-    settingsOnboardingSub: 'Re-run the initial connection and access walkthrough',
-    settingsOnboardingBtn: 'Open',
-  },
-  de: {
-    accessTitle: 'Zugriff',
-    accessNew: 'Neue Verbindungen',
-    accessControl: 'Vollzugriff',
-    accessView: 'Nur zuschauen',
-    accessAsk: 'Erst fragen',
-    accessPending: 'Wartet',
-    accessDeny: 'Ablehnen',
-    accessKick: 'Trennen',
-    accessBlock: 'Sperren',
-    accessBlocked: 'Gesperrt',
-    accessUnblock: 'Entsperren',
-    accessConnected: 'Verbunden',
-    accessEmpty: 'Niemand ist verbunden',
-    accessError: 'Die Zugriffsrechte konnten nicht geändert werden.',
-    accessBack: 'Zurück',
-    accessUnsupportedTitle: 'Host-Update für Zugriffsverwaltung nötig',
-    accessUnsupportedText:
-      'Dein laufender TailRemote-Host ({ver}) unterstützt /api/access noch nicht. Baue und starte den Host aus diesem Repo neu, um Geräte-Berechtigungen, Anfragen und Sperrungen live zu steuern.',
-    accessLegacySession: 'Aktive Sitzung (nur Anzeige)',
-    statusStarting: 'Startet…',
-    statusOffline: 'Offline',
-    statusNoDisplay: 'Kein Bildschirm',
-    statusReady: 'Bereit',
-    statusLanOnly: 'Nur LAN',
-    statusConnectedFmt: '{n} verbunden',
-    shareTitle: 'Diesen PC teilen',
-    thisPc: 'Dieser PC',
-    hintStarting: 'Host wird gestartet…',
-    hintWaiting: 'Warten auf TailRemote-Host auf localhost…',
-    hintHostIncomplete: 'Host-Installation unvollständig (Web-Ordner fehlt) – bitte Windows-Setup ausführen.',
-    startHostBtn: 'Host starten',
-    startingHostBtn: 'Startet…',
-    downloadSetupBtn: 'Setup herunterladen',
-    updateDownloadBtn: 'Release herunterladen',
-    hintScanOrCopy: 'Mit dem Smartphone scannen oder Link kopieren',
-    hintConnectingTs: 'Verbindung zu Tailscale…',
-    hintNoDisplay: 'Schließe einen Bildschirm an, um diesen PC zu teilen.',
-    tsHttpsRequired: 'HTTPS-Zertifikate in der Tailscale-Konsole aktivieren',
-    tsOpenConsole: 'Konsole öffnen',
-    tsStateOn: 'Tailscale an',
-    tsStateOff: 'Tailscale aus',
-    tsStateMissing: 'Nicht installiert',
-    tsStateSignIn: 'Abgemeldet',
-    tsStateStarting: 'Verbindet…',
-    tsOffHint: 'Gerade nicht über Tailscale erreichbar',
-    tsTurnOnFailed: 'Einschalten fehlgeschlagen. Versuch es in der Tailscale-App.',
-    tsTurnOn: 'Tailscale einschalten',
-    tsInstall: 'Tailscale installieren',
-    tsSignIn: 'Bei Tailscale anmelden',
-    tsTurningOn: 'Wird eingeschaltet…',
-    copyLink: 'Link kopieren',
-    copied: 'Kopiert',
-    copyAi: 'Für KI kopieren',
-    copiedAi: 'Kopiert · In KI einfügen',
-    directTitle: 'Direktes Netzwerk',
-    directSubInactive: 'Auch WLAN, EasyTier, NetBird oder WireGuard erlauben',
-    directSubActive: 'Alle Schnittstellen aktiv · Adresse zum Teilen wählen',
-    directNoIface: 'Keine aktive Netzwerkschnittstelle gefunden',
-    directPortTitle: 'Port für direktes Netzwerk',
-    directPortHint: '1024–65535 (außer 7443 und 17581)',
-    directPortInvalid: 'Port muss zwischen 1024 und 65535 liegen (außer 7443 und 17581).',
-    directResetTip: 'Link und Zugriffstoken zurücksetzen',
-    directTokenReset: 'Link und Zugriffstoken zurückgesetzt',
-    apply: 'Übernehmen',
-    cancel: 'Abbrechen',
-    save: 'Speichern',
-    reset: 'Zurücksetzen',
-    close: 'Schließen',
-    devicesTitle: 'Meine Geräte',
-    devicesLooking: 'Suche nach Geräten…',
-    devicesEmpty: 'Noch keine weiteren Geräte. Öffne TailRemote auf einem anderen Computer.',
-    devicesFailed: 'Geräte konnten nicht geladen werden.',
-    online: 'Online',
-    offline: 'Offline',
-    controllingThisPc: 'Steuert diesen PC',
-    connect: 'Verbinden',
-    show: 'Anzeigen',
-    wake: 'Aufwecken',
-    waking: 'Wecke auf…',
-    wakeSent: 'Wecksignal über {host} gesendet',
-    wakeFailed: 'Aufwecken fehlgeschlagen',
-    editDevice: 'Gerät bearbeiten',
-    remoteUnlock: 'Fernentsperrung',
-    remoteUnlockTip: 'Streaming und Entsperren auf dem Sperrbildschirm und bei UAC erlauben',
-    launchAtLogin: 'Mit System starten',
-    updateTitle: 'Updates',
-    updateCheckBtn: 'Nach Updates suchen',
-    updateChecking: 'Suche nach Updates…',
-    updateUpToDate: 'TailRemote {ver} ist bereits die neueste Version.',
-    updateUpToDateShort: 'Aktuell',
-    updateAvailShort: 'v{ver} verfügbar',
-    updateAvailable: 'Update verfügbar: v{ver}',
-    updateDownloading: 'Update wird heruntergeladen…',
-    updateDownloadingPct: 'Update wird heruntergeladen… {pct}%',
-    updateVerifying: 'Update wird überprüft…',
-    updateInstalling: 'Update wird installiert…',
-    updateNow: 'Jetzt aktualisieren',
-    updateCheckFailed: 'Update-Prüfung fehlgeschlagen.',
-    updateErrorShort: 'Fehler',
-    justNow: 'gerade eben',
-    minAgo: 'vor {n} Min.',
-    hrAgo: 'vor {n} Std.',
-    dayAgo: 'vor {n} T.',
-    iconDesktop: 'Desktop',
-    iconLaptop: 'Laptop',
-    iconGaming: 'Gaming',
-    iconServer: 'Server',
-    iconTerminal: 'Terminal',
-    iconHome: 'Zuhause',
-    iconWork: 'Arbeit',
-    iconTv: 'Fernseher',
-    iconCloud: 'Cloud',
-    iconPhone: 'Mobil',
-    iconStudio: 'Medien',
-    iconCustom: 'Eigenes Bild',
-    qrTitle: 'Mit dem Smartphone scannen',
-    setupBtn: 'Setup',
-    onboardSkip: 'Überspringen',
-    onboardBack: 'Zurück',
-    onboardNext: 'Weiter',
-    onboardFinish: 'Loslegen',
-    onboardTitle0: 'Willkommen bei TailRemote',
-    onboardSub0: 'Schneller, privater Remote-Desktop über Tailscale oder LAN – bis 120 fps in jedem Browser.',
-    onboardTitle1: 'Verbindung einrichten',
-    onboardSub1: 'Nutze Tailscale für verschlüsselten Fernzugriff von überall oder aktiviere Direktes Netzwerk für WLAN & VPN.',
-    onboardTitle2: 'Zugriffsrechte festlegen',
-    onboardSub2: 'Bestimme, was neue Geräte beim Verbinden auf diesem PC dürfen.',
-    onboardHostRow: 'TailRemote-Host',
-    onboardHostOk: 'Verbunden mit {name}',
-    onboardHostWait: 'Warte auf lokalen Host auf Port {port}…',
-    onboardDisplayRow: 'Bildschirme',
-    onboardDisplayOk: '{n} Bildschirm(e) erkannt',
-    onboardDisplayNone: 'Kein aktiver Bildschirm erkannt',
-    onboardUnlockRow: 'Fernentsperrung',
-    onboardUnlockOn: 'Systemdienst aktiv',
-    onboardUnlockOff: 'Benutzermodus (kein Sperrbildschirm-Unlock)',
-    onboardPermRow: 'macOS-Berechtigungen',
-    onboardPermOk: 'Bildschirmaufnahme & Bedienungshilfen erlaubt',
-    onboardPermMissing: 'In den Systemeinstellungen freigeben',
-    onboardOk: 'Bereit',
-    onboardWait: 'Wartet',
-    onboardOptional: 'Optional',
-    onboardModeControlDesc: 'Neue Geräte können Maus, Tastatur, Zwischenablage und Dateien sofort steuern.',
-    onboardModeViewDesc: 'Neue Geräte können nur zuschauen und Audio hören. Eingaben und Transfers bleiben blockiert.',
-    onboardModeAskDesc: 'Jedes neue Gerät wartet, bis du die Anfrage unter Zugriff erlaubst oder ablehnst.',
-    onboardLoginSub: 'TailRemote-Host automatisch im Hintergrund starten.',
-    settingsTitle: 'Einstellungen',
-    settingsGeneral: 'Allgemein',
-    settingsLanguage: 'Sprache',
-    settingsLanguageSub: 'Anzeigesprache dieser Oberfläche',
-    settingsSetup: 'Einrichtung',
-    settingsOnboarding: 'Einrichtungsassistent',
-    settingsOnboardingSub: 'Verbindungs- und Zugriffs-Onboarding erneut durchgehen',
-    settingsOnboardingBtn: 'Öffnen',
-  },
-};
+import de from './i18n/de.js';
+import en from './i18n/en.js';
+import es from './i18n/es.js';
+import fr from './i18n/fr.js';
+import ja from './i18n/ja.js';
+import ko from './i18n/ko.js';
+import pt from './i18n/pt.js';
+import zhHans from './i18n/zh-Hans.js';
+import zhHant from './i18n/zh-Hant.js';
+
+export const PACKS = { en, 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, de, fr, es, pt };
+
+export const LANGUAGES = [
+  ['en', 'English'],
+  ['zh-Hans', '简体中文'],
+  ['zh-Hant', '繁體中文'],
+  ['ja', '日本語'],
+  ['ko', '한국어'],
+  ['de', 'Deutsch'],
+  ['fr', 'Français'],
+  ['es', 'Español'],
+  ['pt', 'Português'],
+];
 
 const STORAGE_LANG = 'tailremote.hub.lang';
 
-let currentLang = (() => {
+let platform = '';
+
+/** Best pack for a BCP 47 tag such as `de-AT` or `zh-TW`. */
+export function matchLanguage(tag) {
+  const lower = String(tag || '').toLowerCase();
+  if (/^zh\b/.test(lower)) return /\b(hant|tw|hk|mo)\b/.test(lower) ? 'zh-Hant' : 'zh-Hans';
+  const base = lower.split('-')[0];
+  return Object.hasOwn(PACKS, base) ? base : 'en';
+}
+
+function loadChoice() {
   try {
     const saved = localStorage.getItem(STORAGE_LANG);
-    if (saved && DICT[saved]) return saved;
+    if (saved && Object.hasOwn(PACKS, saved)) return saved;
   } catch {}
-  return (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
-})();
+  return 'system';
+}
+
+let choice = loadChoice();
+
+/** The user's pick: a language code, or `system`. */
+export function getLangChoice() {
+  return choice;
+}
 
 export function getLang() {
-  return currentLang;
+  return choice === 'system' ? matchLanguage(globalThis.navigator?.language) : choice;
 }
 
 export function setLang(code) {
-  if (!DICT[code]) return;
-  currentLang = code;
-  document.documentElement.lang = code;
+  if (code !== 'system' && !Object.hasOwn(PACKS, code)) return;
+  choice = code;
   try {
-    localStorage.setItem(STORAGE_LANG, code);
+    if (code === 'system') localStorage.removeItem(STORAGE_LANG);
+    else localStorage.setItem(STORAGE_LANG, code);
   } catch {}
+  document.documentElement.lang = getLang();
 }
 
-export function toggleLang() {
-  setLang(currentLang === 'de' ? 'en' : 'de');
-  return currentLang;
+export function setPlatform(name) {
+  platform = name;
 }
 
 export function t(key, vars) {
-  let str = DICT[currentLang]?.[key] ?? DICT.en[key] ?? key;
+  let str = PACKS[getLang()][key] ?? en[key] ?? key;
+  // The packs always say "PC" for the computer the Hub runs on.
+  if (platform === 'macos') str = str.replace(/\bPC\b/g, 'Mac');
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       str = str.replaceAll(`{${k}}`, String(v));

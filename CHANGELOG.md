@@ -8,6 +8,11 @@ Each release section is the single source of truth for GitHub Release notes (ext
 ### Highlights
 - **Viewers can no longer operate TailRemote itself**: Clicks and typing from a remote viewer are ignored in the TailRemote window, tray menu, and installer, so nobody can raise their own access, remove others, or quit the host from a session. Someone at the computer can use them as before.
 
+### Hub
+- **Ready for macOS and Linux**: The Hub now finds, starts, and autostarts the host on macOS and Linux, opens only once, opens viewers in their own browser window, and ignores clicks and typing from remote viewers on Linux. It is not part of the macOS and Linux packages yet.
+- **All nine languages**: The Hub now offers the same languages as the web viewer and follows the system language by default.
+- **macOS permissions**: Missing Screen Recording and Accessibility permissions are shown with an Allow button.
+
 ## v2.6.6 (2026-12-24)
 
 > Fixes Remote Unlock setup on some Windows PCs and the Android app version.
