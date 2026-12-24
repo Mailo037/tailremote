@@ -240,8 +240,14 @@ int main() {
         adv.stop();
         CHECK(!adv.isAdvertising());
 
-        ResolveResult afterCtx{};
-        CHECK(!resolveInstance(expectedInstance, afterCtx));
+        // Windows may answer from its cache for a moment after the service is withdrawn.
+        bool stillResolves = true;
+        for (int attempt = 0; attempt < 10 && stillResolves; ++attempt) {
+            if (attempt > 0) Sleep(500);
+            ResolveResult afterCtx{};
+            stillResolves = resolveInstance(expectedInstance, afterCtx);
+        }
+        CHECK(!stillResolves);
 
         const std::string serveUrl = "https://win-box.tail1234.ts.net:7443";
         auto tsProps = buildDirectMdnsTxtProperties("Workstation", "192.168.1.42", 7443, "https", serveUrl);
