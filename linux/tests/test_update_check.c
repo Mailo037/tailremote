@@ -732,12 +732,16 @@ static void test_terminal_launch_fallthrough(void) {
     char *saved_path = orig_path ? strdup(orig_path) : NULL;
     CHECK(setenv("PATH", tmpdir, 1) == 0);
 
-    CHECK(!tr_update_launch_terminal("2.2.0", NULL, NULL));
+    /* A trusted package URL, so this also works on Arch. */
+    const char *pkg = "https://github.com/Mailo037/tailremote/releases/download/v2.2.0/package";
+    CHECK(!tr_update_launch_terminal("2.2.0", pkg, TEST_SHA));
 
     char foot_script[384];
     snprintf(foot_script, sizeof(foot_script), "#!/bin/sh\n: > '%s'\nexit 0\n", marker_path);
     write_exec_script(foot_path, foot_script);
-    CHECK(tr_update_launch_terminal("2.2.0", NULL, NULL));
+    CHECK(!tr_update_launch_terminal("2.2.0", pkg, NULL));
+    CHECK(access(marker_path, F_OK) != 0);
+    CHECK(tr_update_launch_terminal("2.2.0", pkg, TEST_SHA));
     bool launched = false;
     for (int i = 0; i < 100; ++i) {
         if (access(marker_path, F_OK) == 0) {
