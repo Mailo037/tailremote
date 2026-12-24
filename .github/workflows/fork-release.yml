@@ -1,3 +1,5 @@
+# Publishes a release only when TAILREMOTE_VERSION in windows/CMakeLists.txt has no tag yet,
+# or when started by hand with a version. Other pushes to main stop after the first job.
 name: Release All Platforms
 
 on:
@@ -7,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Optional release version (e.g. 2.1.0). Leave empty for <base>.0, then <base>.<run>'
+        description: 'Release this version (e.g. 2.7.0). Leave empty to use the one in windows/CMakeLists.txt'
         required: false
         default: ''
 
@@ -26,6 +28,7 @@ jobs:
     name: Compute Release Version
     runs-on: ubuntu-latest
     outputs:
+      release: ${{ steps.v.outputs.release }}
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
       version_code: ${{ steps.v.outputs.version_code }}
@@ -39,15 +42,18 @@ jobs:
           if [[ -n "${INPUT_VERSION}" ]]; then
             VERSION="${INPUT_VERSION#v}"
           else
-            FULL=$(grep -oE 'TAILREMOTE_VERSION\s+"[0-9]+\.[0-9]+\.[0-9]+' windows/CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || echo "2.0.0")
-            BASE=$(printf '%s' "${FULL}" | grep -oE '^[0-9]+\.[0-9]+' || echo "2.0")
-            # Use the exact version from CMakeLists.txt if not tagged yet, otherwise bump patch with run number.
-            if git ls-remote --exit-code --tags origin "refs/tags/v${FULL}" >/dev/null; then
-              VERSION="${BASE}.${GITHUB_RUN_NUMBER}"
-            else
-              VERSION="${FULL}"
-            fi
+            VERSION=$(sed -nE 's/.*TAILREMOTE_VERSION[[:space:]]+"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' windows/CMakeLists.txt | head -n 1)
           fi
+          [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid version '${VERSION}'"; exit 1; }
+          # Exit code 2 means the tag does not exist. Anything else but 0 is a real error.
+          STATUS=0
+          git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null || STATUS=$?
+          case "${STATUS}" in
+            0) RELEASE=false; echo "::notice::v${VERSION} is already released. Change the version to publish a new one." ;;
+            2) RELEASE=true ;;
+            *) echo "::error::Could not read the release tags"; exit 1 ;;
+          esac
+          echo "release=${RELEASE}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
           echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
@@ -55,6 +61,7 @@ jobs:
   build-android:
     name: Build Android APK
     needs: meta
+    if: needs.meta.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +100,7 @@ jobs:
   build-hub-windows:
     name: Build Tauri Hub Windows x64 (.exe)
     needs: meta
+    if: needs.meta.outputs.release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,6 +131,7 @@ jobs:
   build-windows:
     name: Build Windows x64 (.exe & .zip)
     needs: [meta, build-hub-windows]
+    if: needs.meta.outputs.release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -169,6 +178,7 @@ jobs:
   build-macos:
     name: Build macOS arm64 (.dmg & .zip)
     needs: meta
+    if: needs.meta.outputs.release == 'true'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -220,6 +230,7 @@ jobs:
   build-linux:
     name: Build Linux .deb (${{ matrix.arch }})
     needs: meta
+    if: needs.meta.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -276,6 +287,7 @@ jobs:
     name: Publish GitHub Release
     # macOS is attached afterwards: hosted Mac runners can be unavailable for a long time.
     needs: [meta, build-android, build-windows, build-linux]
+    if: needs.meta.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -327,6 +339,7 @@ jobs:
   attach-macos:
     name: Attach macOS files to the release
     needs: [meta, build-macos, publish]
+    if: needs.meta.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
