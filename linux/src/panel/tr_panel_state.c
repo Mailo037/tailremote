@@ -1,4 +1,5 @@
 #include "tr_panel_state.h"
+#include "tr_panel_ts_turnon.h"
 #include "tr_capture.h"
 #include "tr_json.h"
 #include "tr_proc.h"
@@ -569,18 +570,25 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
 
     if (fuzz_mode) {
         if (st->peer_count == 0) populate_mock_peers(st);
-    } else if (!st->host_running || !st->hostname[0] || !st->url[0]) {
-        /* Query live Tailscale status for fallback URL/hostname */
+    } else {
         tr_ts_status_t ts;
-        if (tr_tailscale_query(&ts, TR_TS_DEFAULT_HTTPS_PORT) == 0) {
-            if (!st->hostname[0] && ts.hostname[0]) {
-                snprintf(st->hostname, sizeof(st->hostname), "%s", ts.hostname);
+        char ts_bin[PATH_MAX];
+        st->ts_state = tr_panel_ts_probe(tr_tailscale_bin_path(ts_bin, sizeof(ts_bin)) ? ts_bin : NULL, &ts, NULL);
+        if (st->ts_state == TR_TS_STATE_MISSING && st->host_running && st->url[0] && !st->network_error[0]) {
+            st->ts_state = TR_TS_STATE_UNKNOWN; /* the host reaches Tailscale, so it is there */
+        }
+        if (!st->host_running || !st->hostname[0] || !st->url[0]) {
+            /* Fallback URL/hostname while the host does not report them */
+            if (ts.running) {
+                if (!st->hostname[0] && ts.hostname[0]) {
+                    snprintf(st->hostname, sizeof(st->hostname), "%s", ts.hostname);
+                }
+                if (!st->url[0] && ts.url[0]) {
+                    snprintf(st->url, sizeof(st->url), "%s", ts.url);
+                }
+            } else if (!st->network_error[0] && ts.error[0]) {
+                snprintf(st->network_error, sizeof(st->network_error), "%s", ts.error);
             }
-            if (!st->url[0] && ts.url[0]) {
-                snprintf(st->url, sizeof(st->url), "%s", ts.url);
-            }
-        } else if (!st->network_error[0] && ts.error[0]) {
-            snprintf(st->network_error, sizeof(st->network_error), "%s", ts.error);
         }
     }
 
@@ -596,6 +604,15 @@ void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
     if (src->url[0]) snprintf(dst->url, sizeof(dst->url), "%s", src->url);
     if (src->version[0]) snprintf(dst->version, sizeof(dst->version), "%s", src->version);
     snprintf(dst->network_error, sizeof(dst->network_error), "%s", src->network_error);
+
+    /* A single failed status call says nothing about the connection; keep the last known state. */
+    if (src->ts_state != TR_TS_STATE_UNKNOWN && !dst->ts_turning_on) {
+        bool came_on = src->ts_state == TR_TS_STATE_ON && dst->ts_state != TR_TS_STATE_ON &&
+                       dst->ts_state != TR_TS_STATE_UNKNOWN;
+        if (came_on) dst->ts_settle_until_ms = tr_panel_monotonic_ms() + 30000;
+        dst->ts_state = src->ts_state;
+        if (dst->ts_state == TR_TS_STATE_ON) dst->ts_turn_on_failed = false;
+    }
 
     dst->host_running = src->host_running;
     dst->display_count = src->display_count;

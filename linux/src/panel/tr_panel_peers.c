@@ -369,18 +369,19 @@ void tr_panel_poll_peer_probe_result(tr_wl_panel_t *p) {
             merge_probed_peers(&p->state, fresh, fresh_count);
             if (p->pressed.kind == TR_HIT_PEER_ACTION ||
                 p->pressed.kind == TR_HIT_PEER_NAME ||
+                p->pressed.kind == TR_HIT_PEER_MORE ||
                 p->pressed.kind == TR_HIT_PEER_ROW) {
                 p->pressed.kind = TR_HIT_NONE;
                 p->pressed.peer_index = -1;
             }
             if (p->hovered.kind == TR_HIT_PEER_ACTION ||
                 p->hovered.kind == TR_HIT_PEER_NAME ||
+                p->hovered.kind == TR_HIT_PEER_MORE ||
                 p->hovered.kind == TR_HIT_PEER_ROW) {
                 p->hovered.kind = TR_HIT_NONE;
                 p->hovered.peer_index = -1;
             }
-            double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.peer_count);
-            if (p->scroll_y > max_sc) p->scroll_y = max_sc;
+            tr_panel_relayout(p); /* the card is as high as its rows */
         }
         p->next_probe_ms = tr_panel_monotonic_ms() + 8000;
         p->dirty = true;

@@ -36,14 +36,19 @@ typedef struct {
     char authority[280];    /* "<dns>:7443" */
     char url[300];          /* "https://<dns>:7443" */
     char error[256];
+    char auth_url[512];     /* sign-in page while Tailscale waits for the browser */
     tr_ts_peer_t peers[TR_TS_MAX_PEERS];
     size_t peer_count;
 } tr_ts_status_t;
 
 bool tr_tailscale_is_installed(void);
+/* Absolute path of the trusted tailscale CLI. Returns false if it is not installed. */
+bool tr_tailscale_bin_path(char *out, size_t cap);
 
 /* Query `tailscale status --json` and populate *out. Returns 0 if running, -1 otherwise. */
 int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port);
+/* Same with an explicit CLI path; NULL reports a missing CLI. */
+int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_t *out, uint16_t https_port);
 
 int64_t tr_parse_rfc3339_utc(const char *s);
 

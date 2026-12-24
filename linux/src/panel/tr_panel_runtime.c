@@ -1,115 +1,9 @@
+#include "tr_panel_image.h"
 #include "tr_panel_internal.h"
 
-#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static bool load_sym(void *handle, void *dst_fn_ptr, const char *name) {
-    void *sym = dlsym(handle, name);
-    if (!sym) return false;
-    memcpy(dst_fn_ptr, &sym, sizeof(sym));
-    return true;
-}
-
-bool tr_panel_gfx_load(tr_gfx_t *g) {
-    memset(g, 0, sizeof(*g));
-    g->h_cairo = dlopen("libcairo.so.2", RTLD_LAZY | RTLD_LOCAL);
-    if (!g->h_cairo) {
-        return false;
-    }
-
-    bool ok = true;
-    ok &= load_sym(g->h_cairo, &g->image_surface_create, "cairo_image_surface_create");
-    ok &= load_sym(g->h_cairo, &g->image_surface_create_for_data, "cairo_image_surface_create_for_data");
-    ok &= load_sym(g->h_cairo, &g->surface_destroy, "cairo_surface_destroy");
-    ok &= load_sym(g->h_cairo, &g->surface_flush, "cairo_surface_flush");
-    ok &= load_sym(g->h_cairo, &g->surface_write_to_png, "cairo_surface_write_to_png");
-    ok &= load_sym(g->h_cairo, &g->create, "cairo_create");
-    ok &= load_sym(g->h_cairo, &g->destroy, "cairo_destroy");
-    ok &= load_sym(g->h_cairo, &g->save, "cairo_save");
-    ok &= load_sym(g->h_cairo, &g->restore, "cairo_restore");
-    ok &= load_sym(g->h_cairo, &g->scale, "cairo_scale");
-    ok &= load_sym(g->h_cairo, &g->translate, "cairo_translate");
-    ok &= load_sym(g->h_cairo, &g->set_source_rgba, "cairo_set_source_rgba");
-    ok &= load_sym(g->h_cairo, &g->set_source_rgb, "cairo_set_source_rgb");
-    ok &= load_sym(g->h_cairo, &g->pattern_create_linear, "cairo_pattern_create_linear");
-    ok &= load_sym(g->h_cairo, &g->pattern_add_color_stop_rgba, "cairo_pattern_add_color_stop_rgba");
-    ok &= load_sym(g->h_cairo, &g->set_source, "cairo_set_source");
-    ok &= load_sym(g->h_cairo, &g->pattern_destroy, "cairo_pattern_destroy");
-    ok &= load_sym(g->h_cairo, &g->set_line_width, "cairo_set_line_width");
-    ok &= load_sym(g->h_cairo, &g->set_line_cap, "cairo_set_line_cap");
-    ok &= load_sym(g->h_cairo, &g->set_line_join, "cairo_set_line_join");
-    ok &= load_sym(g->h_cairo, &g->set_antialias, "cairo_set_antialias");
-    ok &= load_sym(g->h_cairo, &g->new_path, "cairo_new_path");
-    ok &= load_sym(g->h_cairo, &g->new_sub_path, "cairo_new_sub_path");
-    ok &= load_sym(g->h_cairo, &g->close_path, "cairo_close_path");
-    ok &= load_sym(g->h_cairo, &g->move_to, "cairo_move_to");
-    ok &= load_sym(g->h_cairo, &g->line_to, "cairo_line_to");
-    ok &= load_sym(g->h_cairo, &g->arc, "cairo_arc");
-    ok &= load_sym(g->h_cairo, &g->rectangle, "cairo_rectangle");
-    ok &= load_sym(g->h_cairo, &g->fill, "cairo_fill");
-    ok &= load_sym(g->h_cairo, &g->fill_preserve, "cairo_fill_preserve");
-    ok &= load_sym(g->h_cairo, &g->stroke, "cairo_stroke");
-    ok &= load_sym(g->h_cairo, &g->clip, "cairo_clip");
-    ok &= load_sym(g->h_cairo, &g->paint, "cairo_paint");
-    ok &= load_sym(g->h_cairo, &g->select_font_face, "cairo_select_font_face");
-    ok &= load_sym(g->h_cairo, &g->set_font_size, "cairo_set_font_size");
-    ok &= load_sym(g->h_cairo, &g->show_text, "cairo_show_text");
-    ok &= load_sym(g->h_cairo, &g->text_extents, "cairo_text_extents");
-    if (!ok) {
-        dlclose(g->h_cairo);
-        g->h_cairo = NULL;
-        return false;
-    }
-
-    /* Optional PangoCairo text rendering and ellipsis */
-    g->h_pangocairo = dlopen("libpangocairo-1.0.so.0", RTLD_LAZY | RTLD_LOCAL);
-    g->h_pango = dlopen("libpango-1.0.so.0", RTLD_LAZY | RTLD_LOCAL);
-    g->h_gobject = dlopen("libgobject-2.0.so.0", RTLD_LAZY | RTLD_LOCAL);
-    if (g->h_pangocairo && g->h_pango && g->h_gobject) {
-        bool pok = true;
-        pok &= load_sym(g->h_pangocairo, &g->pango_cairo_create_layout, "pango_cairo_create_layout");
-        pok &= load_sym(g->h_pangocairo, &g->pango_cairo_show_layout, "pango_cairo_show_layout");
-        pok &= load_sym(g->h_pango, &g->pango_font_description_new, "pango_font_description_new");
-        pok &= load_sym(g->h_pango, &g->pango_font_description_free, "pango_font_description_free");
-        pok &= load_sym(g->h_pango, &g->pango_font_description_set_family, "pango_font_description_set_family");
-        pok &= load_sym(g->h_pango, &g->pango_font_description_set_weight, "pango_font_description_set_weight");
-        pok &= load_sym(g->h_pango, &g->pango_font_description_set_absolute_size, "pango_font_description_set_absolute_size");
-        pok &= load_sym(g->h_pango, &g->pango_layout_set_font_description, "pango_layout_set_font_description");
-        pok &= load_sym(g->h_pango, &g->pango_layout_set_text, "pango_layout_set_text");
-        pok &= load_sym(g->h_pango, &g->pango_layout_set_width, "pango_layout_set_width");
-        (void)load_sym(g->h_pango, &g->pango_layout_set_wrap, "pango_layout_set_wrap");
-        pok &= load_sym(g->h_pango, &g->pango_layout_set_ellipsize, "pango_layout_set_ellipsize");
-        pok &= load_sym(g->h_pango, &g->pango_layout_set_alignment, "pango_layout_set_alignment");
-        pok &= load_sym(g->h_pango, &g->pango_layout_set_single_paragraph_mode, "pango_layout_set_single_paragraph_mode");
-        pok &= load_sym(g->h_pango, &g->pango_layout_get_pixel_size, "pango_layout_get_pixel_size");
-        pok &= load_sym(g->h_gobject, &g->g_object_unref, "g_object_unref");
-        g->has_pango = pok;
-    }
-
-    /* Optional libwayland-cursor for hand/default pointer feedback */
-    g->h_wlcursor = dlopen("libwayland-cursor.so.0", RTLD_LAZY | RTLD_LOCAL);
-    if (g->h_wlcursor) {
-        bool cok = true;
-        cok &= load_sym(g->h_wlcursor, &g->wl_cursor_theme_load, "wl_cursor_theme_load");
-        cok &= load_sym(g->h_wlcursor, &g->wl_cursor_theme_destroy, "wl_cursor_theme_destroy");
-        cok &= load_sym(g->h_wlcursor, &g->wl_cursor_theme_get_cursor, "wl_cursor_theme_get_cursor");
-        cok &= load_sym(g->h_wlcursor, &g->wl_cursor_image_get_buffer, "wl_cursor_image_get_buffer");
-        g->has_wlcursor = cok;
-    }
-
-    return true;
-}
-
-void tr_panel_gfx_unload(tr_gfx_t *g) {
-    if (g->h_wlcursor) dlclose(g->h_wlcursor);
-    if (g->h_pangocairo) dlclose(g->h_pangocairo);
-    if (g->h_pango) dlclose(g->h_pango);
-    if (g->h_gobject) dlclose(g->h_gobject);
-    if (g->h_cairo) dlclose(g->h_cairo);
-    memset(g, 0, sizeof(*g));
-}
 
 int tr_panel_render_preview(const tr_panel_config_t *cfg) {
     if (!cfg || !cfg->render_preview_path || !cfg->render_preview_path[0]) {
@@ -124,14 +18,18 @@ int tr_panel_render_preview(const tr_panel_config_t *cfg) {
     }
 
     int scale = (cfg->preview_scale >= 1 && cfg->preview_scale <= 4) ? cfg->preview_scale : 2;
-    int w = TR_PANEL_DEFAULT_W;
-    int h = TR_PANEL_DEFAULT_H;
 
     tr_omarchy_theme_t theme;
     tr_panel_load_theme(cfg->theme_path, &theme);
     if (cfg->theme_path && cfg->theme_path[0] && !theme.detected) {
         fprintf(stderr, "Warning: failed to parse theme file '%s', using default dark palette.\n",
                 cfg->theme_path);
+    }
+
+    const char *light_env = getenv("TAILREMOTE_PREVIEW_LIGHT");
+    if (light_env && light_env[0] && light_env[0] != '0') {
+        const tr_portal_appearance_t light = { .has_color_scheme = true, .color_scheme = 2 };
+        tr_panel_theme_from_portal(TR_DESKTOP_GNOME, &light, &theme);
     }
 
     tr_palette_t pal;
@@ -145,7 +43,32 @@ int tr_panel_render_preview(const tr_panel_config_t *cfg) {
         st.shadow_pad = TR_SHADOW_PAD;
     }
 
+    tr_panel_apply_preview_env(&st);
+    const char *image_env = getenv("TAILREMOTE_PREVIEW_IMAGE");
+    if (image_env && image_env[0] && st.peer_count > 0) {
+        (void)tr_device_customs_put(st.devices, tr_panel_peer_key(&st.peers[0]), "", NULL, NULL,
+                                    tr_panel_image_load(&gfx, image_env));
+    }
+    int w = 0, h = 0;
+    tr_panel_preferred_size(&st, &w, &h);
+    const char *width_env = getenv("TAILREMOTE_PREVIEW_WIDTH");
+    if (width_env && atoi(width_env) >= TR_PANEL_MIN_W && atoi(width_env) <= 4096) w = atoi(width_env);
+
     tr_layout_t layout;
+    tr_panel_compute_layout(w, h, &st, &layout);
+    const char *hover_env = getenv("TAILREMOTE_PREVIEW_HOVER");
+    const char *menu_env = getenv("TAILREMOTE_PREVIEW_MENU");
+    const char *editor_env = getenv("TAILREMOTE_PREVIEW_EDITOR");
+    tr_hit_t hovered = { TR_HIT_NONE, -1 };
+    if (hover_env && hover_env[0]) hovered = (tr_hit_t){ TR_HIT_PEER_ROW, atoi(hover_env) };
+    if (menu_env && menu_env[0]) {
+        tr_panel_open_menu_at_button(&st, &layout, atoi(menu_env), 0.0);
+        hovered.kind = TR_HIT_MENU_ITEM;
+    }
+    if (editor_env && editor_env[0] && (size_t)atoi(editor_env) < st.peer_count) {
+        tr_panel_open_editor(&st, &st.peers[atoi(editor_env)]);
+        hovered.kind = TR_HIT_EDITOR_ICON;
+    }
     tr_panel_compute_layout(w, h, &st, &layout);
 
     int surf_w = w + 2 * st.shadow_pad;
@@ -164,12 +87,14 @@ int tr_panel_render_preview(const tr_panel_config_t *cfg) {
     }
 
     tr_hit_t none = { TR_HIT_NONE, -1 };
-    tr_panel_render(&gfx, cr, (double)scale, (double)scale, &layout, &pal, &st, 0.0, none, none, tr_panel_monotonic_ms());
+    tr_panel_render(&gfx, cr, (double)scale, (double)scale, &layout, &pal, &st, 0.0, hovered, none, tr_panel_monotonic_ms());
     gfx.surface_flush(surf);
 
     int status = gfx.surface_write_to_png(surf, cfg->render_preview_path);
     gfx.destroy(cr);
     gfx.surface_destroy(surf);
+    tr_panel_close_editor(&st);
+    tr_device_customs_free(st.devices);
     tr_panel_gfx_unload(&gfx);
 
     if (status != TR_CAIRO_STATUS_SUCCESS) {
@@ -197,9 +122,60 @@ static void fuzz_click_rect(tr_wl_panel_t *p, tr_rect_t r) {
     tr_panel_inject_pointer_button(p, false);
 }
 
+/* Right-click a row or press its three dots, then use the menu and the editor. */
+static void fuzz_device_menu(tr_wl_panel_t *p, uint64_t *rng) {
+    if (p->state.peer_count == 0) return;
+    uint64_t r = fuzz_next(rng);
+    size_t idx = (size_t)(fuzz_next(rng) % p->state.peer_count);
+    tr_rect_t row = tr_panel_peer_row_rect(&p->layout, idx, p->scroll_y);
+    bool has_action = p->state.peers[idx].online || p->state.peers[idx].can_wake;
+    if (r & 1U) {
+        fuzz_click_rect(p, tr_panel_peer_more_btn_rect(&row, has_action));
+    } else {
+        double pad = (double)p->state.shadow_pad;
+        tr_panel_inject_pointer_motion(p, row.x + 20.0 + (double)(r >> 8 & 255U) + pad, row.y + 30.0 + pad);
+        tr_panel_inject_right_click(p);
+    }
+    if (!p->state.menu_open || (r & 2U)) return; /* sometimes leave it open for other input */
+    if (r & 4U) {
+        tr_panel_inject_keyboard_key(p, (r & 8U) ? 108U : 103U);
+        tr_panel_inject_keyboard_key(p, (r & 16U) ? TR_KEY_ENTER : TR_KEY_ESC);
+    } else if (p->layout.menu_item_count > 0) {
+        fuzz_click_rect(p, p->layout.menu_items[(r >> 16) % p->layout.menu_item_count]);
+    }
+}
+
+static void fuzz_device_editor(tr_wl_panel_t *p, uint64_t *rng) {
+    if (p->state.peer_count == 0) return;
+    if (!p->state.editor_open) {
+        size_t idx = (size_t)(fuzz_next(rng) % p->state.peer_count);
+        tr_rect_t row = tr_panel_peer_row_rect(&p->layout, idx, p->scroll_y);
+        bool has_action = p->state.peers[idx].online || p->state.peers[idx].can_wake;
+        fuzz_click_rect(p, tr_panel_peer_more_btn_rect(&row, has_action));
+        if (p->state.menu_open) fuzz_click_rect(p, p->layout.menu_items[p->layout.menu_item_count - 1]);
+    }
+    for (int i = 0; i < 90 && p->state.editor_open; ++i) {
+        uint64_t r = fuzz_next(rng);
+        static const uint32_t k_edit[] = { TR_KEY_BACKSPACE, 102, 105, 106, 107, 111 };
+        if ((r & 7U) == 0) tr_panel_inject_keyboard_key(p, k_edit[(r >> 8) % 6U]);
+        else               tr_panel_inject_keyboard_key(p, 2U + (uint32_t)((r >> 8) % 12U) + ((r & 8U) ? 14U : 0U));
+    }
+    if (!p->state.editor_open) return;
+    uint64_t r = fuzz_next(rng);
+    fuzz_click_rect(p, p->layout.editor_tiles[(r >> 8) % p->layout.editor_tile_count]);
+    switch (r % 6U) {
+    case 0: fuzz_click_rect(p, p->layout.editor_save); break;
+    case 1: fuzz_click_rect(p, p->layout.editor_cancel); break;
+    case 2: fuzz_click_rect(p, p->layout.editor_reset); break;
+    case 3: tr_panel_inject_keyboard_key(p, TR_KEY_ENTER); break;
+    case 4: tr_panel_inject_keyboard_key(p, TR_KEY_ESC); break;
+    default: break; /* stays open for the next steps */
+    }
+}
+
 void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
     uint64_t r = fuzz_next(rng);
-    switch (r % 10U) {
+    switch (r % 13U) {
     case 0:
         tr_panel_inject_pointer_motion(
             p,
@@ -256,6 +232,15 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
         break;
     case 8:
         fuzz_click_rect(p, (r & 16U) ? p->layout.footer_version : p->layout.launch_login_hit);
+        break;
+    case 10: fuzz_device_menu(p, rng); break;
+    case 11: fuzz_device_editor(p, rng); break;
+    case 12:
+        p->state.ts_state = (tr_ts_state_t)(fuzz_next(rng) % ((uint64_t)TR_TS_STATE_ON + 1U));
+        p->state.ts_turn_on_failed = (r & 32U) != 0;
+        tr_panel_relayout(p);
+        if (p->state.share_tab != TR_TAB_TAILSCALE) fuzz_click_rect(p, p->layout.tab_tailscale);
+        if (r & 16U) fuzz_click_rect(p, p->layout.copy_btn);
         break;
     default: {
         uint64_t sub = fuzz_next(rng) % 3U;

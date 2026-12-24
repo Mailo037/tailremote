@@ -145,6 +145,10 @@ bool tr_tailscale_is_installed(void) {
     return resolve_trusted_tailscale_bin(ts_bin, sizeof(ts_bin));
 }
 
+bool tr_tailscale_bin_path(char *out, size_t cap) {
+    return resolve_trusted_tailscale_bin(out, cap);
+}
+
 #ifdef TR_TAILSCALE_TEST_HOOKS
 #define TR_TS_TESTABLE
 #else
@@ -173,7 +177,7 @@ static void extract_ips(const tr_jv_t *ips_arr, char *ipv4, size_t v4_cap, char 
     }
 }
 
-TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_t *out, uint16_t https_port) {
+int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_t *out, uint16_t https_port) {
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
     if (https_port == 0) https_port = TR_TS_DEFAULT_HTTPS_PORT;
@@ -205,6 +209,7 @@ TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_
     const char *state = tr_jv_str(tr_jv_get(root, "BackendState"), "");
     snprintf(out->backend_state, sizeof(out->backend_state), "%s", state);
     out->running = (strcmp(state, "Running") == 0);
+    snprintf(out->auth_url, sizeof(out->auth_url), "%s", tr_jv_str(tr_jv_get(root, "AuthURL"), ""));
 
     const tr_jv_t *self = tr_jv_get(root, "Self");
     if (tr_jv_is_obj(self)) {

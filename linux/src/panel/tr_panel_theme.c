@@ -108,9 +108,9 @@ void tr_panel_theme_from_portal(tr_desktop_env_t desktop,
         }
     }
 
-    double bg_r = want_light ? (0xF5 / 255.0) : (0x12 / 255.0);
-    double bg_g = want_light ? (0xF6 / 255.0) : (0x13 / 255.0);
-    double bg_b = want_light ? (0xF8 / 255.0) : (0x16 / 255.0);
+    double bg_r = want_light ? (0xF6 / 255.0) : (0x0E / 255.0);
+    double bg_g = want_light ? (0xF6 / 255.0) : (0x0E / 255.0);
+    double bg_b = want_light ? (0xF8 / 255.0) : (0x0F / 255.0);
     bool use_accent = portal && portal->has_accent &&
                       portal_accent_valid(portal->accent_r, portal->accent_g, portal->accent_b,
                                           bg_r, bg_g, bg_b);
@@ -118,24 +118,24 @@ void tr_panel_theme_from_portal(tr_desktop_env_t desktop,
     if (want_light) {
         out->detected = true;
         snprintf(out->theme_name, sizeof(out->theme_name), "%s", "TailRemote Light");
-        snprintf(out->bg, sizeof(out->bg), "%s", "#F5F6F8");
-        snprintf(out->fg, sizeof(out->fg), "%s", "#111827");
-        snprintf(out->accent, sizeof(out->accent), "%s", "#1D6CE0");
-        snprintf(out->color1, sizeof(out->color1), "%s", "#DC2626");
+        snprintf(out->bg, sizeof(out->bg), "%s", "#F6F6F8");
+        snprintf(out->fg, sizeof(out->fg), "%s", "#141416");
+        snprintf(out->accent, sizeof(out->accent), "%s", "#4076CC");
+        snprintf(out->color1, sizeof(out->color1), "%s", "#E5686A");
         snprintf(out->color2, sizeof(out->color2), "%s", "#16A34A");
-        snprintf(out->color3, sizeof(out->color3), "%s", "#D97706");
+        snprintf(out->color3, sizeof(out->color3), "%s", "#CC8228");
         if (use_accent) {
             format_rgb_hex(portal->accent_r, portal->accent_g, portal->accent_b, out->accent);
         }
     } else if (use_accent) {
         out->detected = true;
         snprintf(out->theme_name, sizeof(out->theme_name), "%s", "TailRemote Dark");
-        snprintf(out->bg, sizeof(out->bg), "%s", "#121316");
-        snprintf(out->fg, sizeof(out->fg), "%s", "#F4F5F7");
+        snprintf(out->bg, sizeof(out->bg), "%s", "#0E0E0F");
+        snprintf(out->fg, sizeof(out->fg), "%s", "#F1F1F2");
         format_rgb_hex(portal->accent_r, portal->accent_g, portal->accent_b, out->accent);
-        snprintf(out->color1, sizeof(out->color1), "%s", "#EF4444");
+        snprintf(out->color1, sizeof(out->color1), "%s", "#E5686A");
         snprintf(out->color2, sizeof(out->color2), "%s", "#22C55E");
-        snprintf(out->color3, sizeof(out->color3), "%s", "#F59E0B");
+        snprintf(out->color3, sizeof(out->color3), "%s", "#E0B46A");
     }
 }
 

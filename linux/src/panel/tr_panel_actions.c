@@ -223,7 +223,7 @@ static void action_ai_fix(tr_wl_panel_t *p) {
 }
 
 void tr_panel_action_copy_url(tr_wl_panel_t *p) {
-    if (!p->state.url[0]) {
+    if (tr_panel_share_mode(&p->state) != TR_SHARE_LINK) {
         tr_panel_show_toast(p, "No Share URL available", 1800);
         return;
     }
@@ -550,9 +550,7 @@ static void action_run_update(tr_wl_panel_t *p) {
     }
 }
 
-static void action_peer_copy_url(tr_wl_panel_t *p, int idx) {
-    if (idx < 0 || (size_t)idx >= p->state.peer_count) return;
-    tr_panel_peer_t *peer = &p->state.peers[idx];
+void tr_panel_action_copy_peer_url(tr_wl_panel_t *p, const tr_panel_peer_t *peer) {
     if (!peer->url[0]) return;
     pid_t pid = tr_omarchy_copy_text_spawn(peer->url);
     if (pid > 0) {
@@ -568,7 +566,11 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         p->state.port_err = false;
         p->dirty = true;
     }
+    if (tr_panel_device_click(p, hit)) return;
     switch (hit.kind) {
+    case TR_HIT_TS_ACTION:
+        tr_panel_action_tailscale(p);
+        break;
     case TR_HIT_CLOSE_BTN:
         p->running = false;
         break;
@@ -638,7 +640,9 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         action_toggle_launch_at_login(p);
         break;
     case TR_HIT_PEER_NAME:
-        action_peer_copy_url(p, hit.peer_index);
+        if (hit.peer_index >= 0 && (size_t)hit.peer_index < p->state.peer_count) {
+            tr_panel_action_copy_peer_url(p, &p->state.peers[hit.peer_index]);
+        }
         break;
     case TR_HIT_PEER_ACTION:
     case TR_HIT_PEER_ROW:

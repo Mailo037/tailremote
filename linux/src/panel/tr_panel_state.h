@@ -1,7 +1,9 @@
 #pragma once
 
 #include "MiniQr.h"
+#include "tr_device_custom.h"
 #include "tr_panel.h"
+#include "tr_panel_ts_state.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
 #include "wol/tr_wol.h"
@@ -51,6 +53,10 @@ typedef struct {
     char url[300];
     char version[64];
     char network_error[192];
+    tr_ts_state_t ts_state;
+    bool ts_turning_on;
+    bool ts_turn_on_failed;
+    int64_t ts_settle_until_ms; /* sharing may still start up after Tailscale was turned on */
     bool host_running;
     uint16_t host_port;
     int active_sessions;
@@ -103,6 +109,26 @@ typedef struct {
     int64_t copied_until_ms;
     char toast_text[128];
     int64_t toast_until_ms;
+
+    /* Names and icons this user gave to devices (owned by the panel, NULL in snapshots) */
+    tr_device_customs_t *devices;
+    bool has_image_picker;
+
+    /* Device menu. The peer is a copy because the list can refresh while the menu is open. */
+    bool menu_open;
+    tr_panel_peer_t menu_peer;
+    double menu_x;
+    double menu_y;
+    double menu_flip_y; /* bottom edge to use when the menu does not fit below menu_y */
+
+    /* Device editor */
+    bool editor_open;
+    tr_panel_peer_t editor_peer;
+    tr_text_edit_t editor_name;
+    int editor_icon; /* TR_DEVICE_ICON_COUNT = custom image */
+    bool editor_icon_touched;
+    bool editor_can_reset;
+    uint8_t *editor_image; /* owned */
 } tr_panel_state_t;
 
 int64_t tr_panel_monotonic_ms(void);
@@ -122,3 +148,20 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
 void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *src);
 void tr_panel_populate_preview_state(tr_panel_state_t *st);
 void tr_panel_apply_preview_update_sheet(tr_panel_state_t *st, bool force_open);
+
+/* Tailscale state and labels (tr_panel_ts_state.c) */
+bool tr_panel_ts_needs_action(const tr_panel_state_t *st);
+bool tr_panel_ts_is_on(const tr_panel_state_t *st);
+tr_share_mode_t tr_panel_share_mode(const tr_panel_state_t *st);
+const char *tr_panel_ts_state_label(const tr_panel_state_t *st);
+const char *tr_panel_ts_button_label(const tr_panel_state_t *st);
+const char *tr_panel_share_hint(const tr_panel_state_t *st, bool *out_warn);
+tr_title_status_t tr_panel_title_status(const tr_panel_state_t *st, char *out, size_t cap);
+
+/* Device names */
+const char *tr_panel_peer_label(const tr_panel_state_t *st, const tr_panel_peer_t *peer);
+const char *tr_panel_peer_key(const tr_panel_peer_t *peer);
+int tr_panel_find_peer(const tr_panel_state_t *st, const tr_panel_peer_t *peer);
+
+/* Apply TAILREMOTE_PREVIEW_* to a preview state (tr_panel_preview.c) */
+void tr_panel_apply_preview_env(tr_panel_state_t *st);

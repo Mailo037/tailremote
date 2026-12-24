@@ -449,6 +449,12 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     p.wd_omarchy = -1;
     p.wd_current = -1;
     p.wd_theme = -1;
+    p.repeat_rate = 25; /* until the compositor sends its own values */
+    p.repeat_delay = 600;
+    atomic_init(&p.ts_done, false);
+    atomic_init(&p.ts_cancel, false);
+    atomic_init(&p.picker_done, false);
+    atomic_init(&p.picker_cancel, false);
 
     if (!tr_panel_gfx_load(&p.gfx)) {
         fprintf(stderr, "TailRemote Hub UI requires libcairo.so.2 (install cairo + pango).\n");
@@ -465,6 +471,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
 
     tr_panel_load_theme(p.cfg.theme_path, &p.theme);
     tr_panel_build_palette(&p.theme, &p.pal);
+    tr_panel_load_devices(&p);
     p.state.has_ai_cli = tr_omarchy_detect_ai_cli(p.state.ai_cli_name, sizeof(p.state.ai_cli_name));
     if (p.cfg.fuzz_steps == 0 && tr_settings_load_share_tab_is_direct()) {
         p.state.share_tab = TR_TAB_DIRECT;
@@ -570,6 +577,11 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
                 any_active_timer = true;
             }
         }
+        if (p.state.ts_settle_until_ms > 0 &&
+            (now >= p.state.ts_settle_until_ms || tr_panel_share_mode(&p.state) == TR_SHARE_LINK)) {
+            p.state.ts_settle_until_ms = 0;
+            tr_panel_relayout(&p);
+        }
         for (size_t i = 0; i < p.state.peer_count; ++i) {
             tr_panel_peer_t *peer = &p.state.peers[i];
             if (peer->connecting_until_ms > 0) {
@@ -618,6 +630,9 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
         tr_panel_poll_wake_result(&p, now);
         tr_panel_poll_update_result(&p);
         tr_panel_poll_autostart_result(&p);
+        tr_panel_poll_tailscale_result(&p);
+        tr_panel_poll_image_picker(&p);
+        tr_panel_poll_key_repeat(&p, now);
 
         /* Harvest async peer probe results & kick periodic discovery */
         tr_panel_poll_peer_probe_result(&p);
@@ -668,7 +683,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
         }
 
         int timeout_ms = (p.cfg.fuzz_steps > 0 && p.configured) ? 5
-                       : (any_clip_pending ? 20
+                       : (any_clip_pending || p.repeat_key ? 20
                        : (any_active_timer || p.probe_thread_active || p.wake_thread_active ||
                           p.update_thread_active || p.refresh_thread_active ? 80 : 500));
 
@@ -723,6 +738,8 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     }
 
 cleanup:
+    tr_panel_cleanup_tailscale(&p);
+    tr_panel_cleanup_devices(&p);
     tr_panel_cleanup_pending_clips(&p);
     tr_panel_cleanup_refresh(&p);
     tr_panel_cleanup_autostart(&p);

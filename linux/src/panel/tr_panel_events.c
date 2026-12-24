@@ -8,16 +8,23 @@
 
 #include <math.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #include <wayland-client.h>
 
 #ifndef BTN_LEFT
 #define BTN_LEFT 0x110
 #endif
+#ifndef BTN_RIGHT
+#define BTN_RIGHT 0x111
+#endif
 
 static bool hit_is_interactive(tr_hit_t h) {
     return h.kind != TR_HIT_NONE && h.kind != TR_HIT_HEADER_DRAG &&
-           h.kind != TR_HIT_UPDATE_SHEET_CARD && h.kind != TR_HIT_UPDATE_SHEET_BACKDROP;
+           h.kind != TR_HIT_UPDATE_SHEET_CARD && h.kind != TR_HIT_UPDATE_SHEET_BACKDROP &&
+           h.kind != TR_HIT_MENU_CARD && h.kind != TR_HIT_MENU_BACKDROP &&
+           h.kind != TR_HIT_EDITOR_CARD && h.kind != TR_HIT_EDITOR_BACKDROP &&
+           h.kind != TR_HIT_EDITOR_FIELD;
 }
 
 static bool hit_equal(tr_hit_t a, tr_hit_t b) {
@@ -85,6 +92,14 @@ static void update_cursor_shape(tr_wl_panel_t *p, bool pointer_hand) {
                       (int32_t)(img->width / (uint32_t)active_cs),
                       (int32_t)(img->height / (uint32_t)active_cs));
     wl_surface_commit(p->cursor_surface);
+}
+
+void tr_panel_refresh_hover(tr_wl_panel_t *p) {
+    p->hovered = p->ptr_inside
+                     ? tr_panel_hit_test(&p->layout, &p->state, p->scroll_y, p->ptr_x, p->ptr_y)
+                     : (tr_hit_t){ TR_HIT_NONE, -1 };
+    update_cursor_shape(p, hit_is_interactive(p->hovered));
+    p->dirty = true;
 }
 
 void tr_panel_compute_buffer_size(int logical_w, int logical_h,
@@ -429,6 +444,19 @@ static void on_pointer_button(void *data, struct wl_pointer *pointer, uint32_t s
                               uint32_t time, uint32_t button, uint32_t state) {
     (void)pointer; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
+    if (button == BTN_RIGHT && state == WL_POINTER_BUTTON_STATE_PRESSED) {
+        if (p->state.menu_open) {
+            p->state.menu_open = false;
+            tr_panel_relayout(p);
+        }
+        tr_panel_refresh_hover(p);
+        if (p->hovered.kind == TR_HIT_PEER_ROW || p->hovered.kind == TR_HIT_PEER_NAME ||
+            p->hovered.kind == TR_HIT_PEER_ACTION || p->hovered.kind == TR_HIT_PEER_MORE) {
+            p->pressed = (tr_hit_t){ TR_HIT_NONE, -1 };
+            tr_panel_open_peer_menu(p, p->hovered.peer_index, true);
+        }
+        return;
+    }
     if (button != BTN_LEFT) return;
 
     if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
@@ -454,7 +482,7 @@ static void on_pointer_axis(void *data, struct wl_pointer *pointer, uint32_t tim
                             uint32_t axis, wl_fixed_t value) {
     (void)pointer; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
-    if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
+    if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL || p->state.menu_open || p->state.editor_open) return;
     double delta = wl_fixed_to_double(value) * 2.2;
     double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.peer_count);
     double ns = p->scroll_y + delta;
@@ -486,8 +514,17 @@ static const struct wl_pointer_listener g_pointer_listener = {
 
 static void on_keyboard_keymap(void *data, struct wl_keyboard *kbd, uint32_t format,
                                int32_t fd, uint32_t size) {
-    (void)data; (void)kbd; (void)format; (void)size;
-    if (fd >= 0) close(fd);
+    (void)kbd;
+    tr_wl_panel_t *p = (tr_wl_panel_t *)data;
+    if (fd < 0) return;
+    if (format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 && size > 0 && size <= TR_XKB_MAX_KEYMAP_BYTES) {
+        void *map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+        if (map != MAP_FAILED) {
+            (void)tr_panel_keyboard_set_keymap(&p->keymap, (const char *)map, size);
+            munmap(map, size);
+        }
+    }
+    close(fd);
 }
 
 static void on_keyboard_enter(void *data, struct wl_keyboard *kbd, uint32_t serial,
@@ -500,14 +537,17 @@ static void on_keyboard_leave(void *data, struct wl_keyboard *kbd, uint32_t seri
     (void)kbd; (void)serial; (void)surface;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     p->kbd_mods = 0;
+    p->repeat_key = 0;
+    tr_panel_keyboard_set_mods(&p->keymap, 0, 0, 0, 0);
 }
 
 static void on_keyboard_modifiers(void *data, struct wl_keyboard *kbd, uint32_t serial,
                                   uint32_t depressed, uint32_t latched, uint32_t locked,
                                   uint32_t group) {
-    (void)kbd; (void)serial; (void)latched; (void)locked; (void)group;
+    (void)kbd; (void)serial;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     p->kbd_mods = depressed;
+    tr_panel_keyboard_set_mods(&p->keymap, depressed, latched, locked, group);
 }
 
 static int keycode_to_digit(uint32_t key) {
@@ -523,7 +563,12 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
                             uint32_t time, uint32_t key, uint32_t state) {
     (void)kbd; (void)serial; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
-    if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
+    if (state != WL_KEYBOARD_KEY_STATE_PRESSED) {
+        if (key == p->repeat_key) p->repeat_key = 0;
+        return;
+    }
+    p->repeat_key = 0;
+    if (!(key == TR_KEY_Q && (p->kbd_mods & (0x04U | 0x40U))) && tr_panel_device_key(p, key)) return;
 
     if (p->state.port_editing) {
         if (key == TR_KEY_ESC) {
@@ -590,7 +635,10 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
 }
 
 static void on_keyboard_repeat_info(void *data, struct wl_keyboard *kbd, int32_t rate, int32_t delay) {
-    (void)data; (void)kbd; (void)rate; (void)delay;
+    (void)kbd;
+    tr_wl_panel_t *p = (tr_wl_panel_t *)data;
+    p->repeat_rate = rate;
+    p->repeat_delay = delay;
 }
 
 static const struct wl_keyboard_listener g_keyboard_listener = {
@@ -683,6 +731,11 @@ void tr_panel_inject_pointer_motion(tr_wl_panel_t *p, double sx, double sy) {
 void tr_panel_inject_pointer_button(tr_wl_panel_t *p, bool pressed) {
     on_pointer_button(p, p->pointer, 0, 0, BTN_LEFT,
                       pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
+}
+
+void tr_panel_inject_right_click(tr_wl_panel_t *p) {
+    on_pointer_button(p, p->pointer, 0, 0, BTN_RIGHT, WL_POINTER_BUTTON_STATE_PRESSED);
+    on_pointer_button(p, p->pointer, 0, 0, BTN_RIGHT, WL_POINTER_BUTTON_STATE_RELEASED);
 }
 
 void tr_panel_inject_pointer_axis(tr_wl_panel_t *p, double delta) {

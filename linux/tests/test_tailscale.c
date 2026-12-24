@@ -79,6 +79,17 @@ int main(void) {
     CHECK(st.peers[0].online);
     unlink(path);
 
+    /* 1b. Signed out: not running, but the sign-in page is reported */
+    const char *login_script =
+        "#!/bin/sh\n"
+        "echo '{\"BackendState\":\"NeedsLogin\",\"AuthURL\":\"https://login.tailscale.com/a/abc\"}'\n";
+    CHECK(write_script(tmpdir, "ts_login.sh", login_script, path, sizeof(path)) == 0);
+    CHECK(tr_tailscale_query_with_bin(path, &st, 7443) == -1);
+    CHECK(st.available && !st.running);
+    CHECK(strcmp(st.backend_state, "NeedsLogin") == 0);
+    CHECK(strcmp(st.auth_url, "https://login.tailscale.com/a/abc") == 0);
+    unlink(path);
+
     /* 2. Malformed stdout, exit 0 */
     const char *bad_json_script =
         "#!/bin/sh\n"

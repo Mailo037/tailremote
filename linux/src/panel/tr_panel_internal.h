@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tr_panel_keyboard.h"
+#include "tr_panel_ts_turnon.h"
 #include "tr_panel_view.h"
 
 #include <limits.h>
@@ -162,6 +164,28 @@ typedef struct {
         bool term_ok;
         char cli[32];
     } pending_ai_fix;
+
+    /* Async Tailscale turn-on worker; the result is valid once ts_done is set */
+    pthread_t ts_thread;
+    bool ts_thread_active;
+    atomic_bool ts_done;
+    atomic_bool ts_cancel;
+    tr_ts_turn_on_result_t ts_result;
+
+    /* Device names and icons, text input and custom image picker of the device editor */
+    tr_device_customs_t devices;
+    tr_panel_keyboard_t keymap;
+    int32_t repeat_rate; /* keys per second, 0 = off */
+    int32_t repeat_delay;
+    uint32_t repeat_key; /* 0 = none */
+    int64_t repeat_next_ms;
+    pthread_t picker_thread;
+    bool picker_active;
+    atomic_bool picker_done;
+    atomic_bool picker_cancel;
+    bool picker_failed;
+    uint8_t *picker_pixels;
+    char picker_key[256];
 } tr_wl_panel_t;
 
 void tr_panel_start_peer_probe_async(tr_wl_panel_t *p);
@@ -189,6 +213,24 @@ void tr_panel_relayout(tr_wl_panel_t *p);
 void tr_panel_sync_size_limits(tr_wl_panel_t *p);
 void tr_panel_action_commit_port_edit(tr_wl_panel_t *p);
 void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit);
+void tr_panel_action_peer_click(tr_wl_panel_t *p, int idx);
+void tr_panel_action_copy_peer_url(tr_wl_panel_t *p, const tr_panel_peer_t *peer);
+
+void tr_panel_wake_loop(tr_wl_panel_t *p);
+void tr_panel_action_tailscale(tr_wl_panel_t *p);
+void tr_panel_poll_tailscale_result(tr_wl_panel_t *p);
+void tr_panel_cleanup_tailscale(tr_wl_panel_t *p);
+
+void tr_panel_load_devices(tr_wl_panel_t *p);
+void tr_panel_open_peer_menu(tr_wl_panel_t *p, int peer_index, bool at_pointer);
+bool tr_panel_device_click(tr_wl_panel_t *p, tr_hit_t hit);
+/* Returns true if the menu or the editor used the key. */
+bool tr_panel_device_key(tr_wl_panel_t *p, uint32_t key);
+void tr_panel_poll_key_repeat(tr_wl_panel_t *p, int64_t now);
+void tr_panel_poll_image_picker(tr_wl_panel_t *p);
+void tr_panel_cleanup_devices(tr_wl_panel_t *p);
+/* Recompute what is under the pointer after the content moved. */
+void tr_panel_refresh_hover(tr_wl_panel_t *p);
 
 extern const struct xdg_surface_listener tr_panel_xdg_surface_listener;
 extern const struct xdg_toplevel_listener tr_panel_xdg_toplevel_listener;
@@ -215,6 +257,7 @@ void tr_panel_theme_watch_init(tr_wl_panel_t *p);
 void tr_panel_theme_watch_handle(tr_wl_panel_t *p);
 void tr_panel_inject_pointer_motion(tr_wl_panel_t *p, double sx, double sy);
 void tr_panel_inject_pointer_button(tr_wl_panel_t *p, bool pressed);
+void tr_panel_inject_right_click(tr_wl_panel_t *p);
 void tr_panel_inject_pointer_axis(tr_wl_panel_t *p, double delta);
 void tr_panel_inject_keyboard_key(tr_wl_panel_t *p, uint32_t key);
 void tr_panel_inject_toplevel_configure(tr_wl_panel_t *p, int32_t width, int32_t height);

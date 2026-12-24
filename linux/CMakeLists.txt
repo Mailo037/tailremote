@@ -178,8 +178,22 @@ set(TR_LINUX_SOURCES
   src/tr_audio_pipewire.c
   src/tr_omarchy.c
   src/panel/tr_panel_state.c
+  src/panel/tr_panel_ts_state.c
+  src/panel/tr_panel_ts_turnon.c
+  src/panel/tr_panel_ts_actions.c
+  src/panel/tr_panel_child.c
+  src/panel/tr_text_edit.c
+  src/panel/tr_device_custom.c
+  src/panel/tr_panel_icons.c
+  src/panel/tr_panel_image.c
+  src/panel/tr_panel_keyboard.c
+  src/panel/tr_panel_device_layout.c
+  src/panel/tr_panel_device_draw.c
+  src/panel/tr_panel_device_actions.c
+  src/panel/tr_panel_preview.c
   src/panel/tr_panel_peers.c
   src/panel/tr_panel_theme.c
+  src/panel/tr_panel_gfx.c
   src/panel/tr_panel_runtime.c
   src/panel/tr_panel_layout.c
   src/panel/tr_panel_draw.c
@@ -433,6 +447,44 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_tailscale COMMAND test_tailscale)
+
+  foreach(panel_test test_panel_devices test_panel_tailscale)
+    add_executable(${panel_test}
+      tests/${panel_test}.c
+      src/panel/tr_text_edit.c
+      src/panel/tr_device_custom.c
+      src/panel/tr_panel_ts_state.c
+      src/panel/tr_panel_ts_turnon.c
+      src/panel/tr_panel_child.c
+      src/panel/tr_panel_layout.c
+      src/panel/tr_panel_device_layout.c
+      src/panel/tr_panel_icons.c
+      src/panel/tr_panel_image.c
+      src/panel/tr_panel_draw.c
+      src/panel/tr_panel_gfx.c
+      src/panel/tr_panel_keyboard.c
+      src/input/tr_input_xkb.c
+      src/tr_settings.c
+      src/tr_tailscale.c
+      src/tr_json.c
+      src/tr_proc.c
+      src/util/tr_proc_spawn.c
+      "${TR_SHARED_DIR}/MiniQr.c"
+    )
+    target_include_directories(${panel_test} PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/include"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/panel"
+      "${TR_SHARED_DIR}"
+    )
+    target_compile_definitions(${panel_test} PRIVATE _GNU_SOURCE)
+    target_compile_options(${panel_test} PRIVATE
+      -Wall -Wextra -Werror
+      $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+    )
+    target_link_libraries(${panel_test} PRIVATE dl pthread m)
+    add_test(NAME ${panel_test} COMMAND ${panel_test})
+  endforeach()
 
   add_executable(test_serve_error_log
     tests/test_serve_error_log.c
