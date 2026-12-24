@@ -8,6 +8,8 @@
 #include <string.h>
 #include <unistd.h>
 
+#define TR_RELEASES_URL "https://github.com/Mailo037/tailremote/releases"
+
 typedef struct {
     int parts[4];
     int count;
@@ -215,8 +217,8 @@ static bool normalize_sha256_hex(const char *raw, char out[65]) {
 
 static bool is_trusted_pkg_url(const char *url) {
     if (!tr_update_is_safe_url(url)) return false;
-    return strncmp(url, "https://github.com/LewisOrton/tailremote/releases/download/", 59) == 0 ||
-           strncmp(url, "https://dl.tailremote.com/releases/", 35) == 0;
+    static const char prefix[] = TR_RELEASES_URL "/download/";
+    return strncmp(url, prefix, sizeof(prefix) - 1) == 0;
 }
 
 const char *tr_update_platform_key(void) {
@@ -273,7 +275,6 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
     }
 
     snprintf(out->latest, sizeof(out->latest), "%s", norm_ver);
-    out->available = current_version && tr_update_semver_is_newer(norm_ver, current_version);
 
     const char *notes = tr_jv_str(tr_jv_get(root, "notes"), NULL);
     if (notes && notes[0]) {
@@ -285,7 +286,7 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
         snprintf(out->release_url, sizeof(out->release_url), "%s", rel_url);
     } else {
         snprintf(out->release_url, sizeof(out->release_url),
-                 "https://github.com/LewisOrton/tailremote/releases/tag/v%s", norm_ver);
+                 TR_RELEASES_URL "/tag/v%s", norm_ver);
     }
 
     if (tr_jv_is_obj(linux_plat)) {
@@ -297,7 +298,7 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
         if (!pkg || !pkg[0]) {
             pkg = tr_jv_str(tr_jv_get(linux_plat, "url"), NULL);
         }
-        if (pkg && tr_update_is_safe_url(pkg)) {
+        if (pkg && is_trusted_pkg_url(pkg)) {
             snprintf(out->pkg_url, sizeof(out->pkg_url), "%s", pkg);
         }
         const char *sha = tr_jv_str(tr_jv_get(linux_plat, "sha256"), NULL);
@@ -305,6 +306,12 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
             (void)normalize_sha256_hex(sha, out->sha256);
         }
     }
+
+    /* Only offer what can be installed: a release may lack a package for this system. */
+    char command[1024];
+    out->available = current_version && tr_update_semver_is_newer(norm_ver, current_version) &&
+                     tr_update_format_command_for_platform(norm_ver, out->pkg_url, out->sha256,
+                                                           plat_key, command, sizeof(command));
 
     tr_json_free(root);
     return true;
@@ -338,28 +345,25 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
     } else if (is_deb) {
         const char *deb_arch = strcmp(plat, "linux-deb-arm64") == 0 ? "arm64" : "amd64";
         snprintf(url_buf, sizeof(url_buf),
-                 "https://github.com/LewisOrton/tailremote/releases/download/v%s/tailremote_%s_%s.deb",
+                 TR_RELEASES_URL "/download/v%s/tailremote_%s_%s.deb",
                  norm_ver, norm_ver, deb_arch);
     } else {
-        snprintf(url_buf, sizeof(url_buf),
-                 "https://github.com/LewisOrton/tailremote/releases/download/v%s/tailremote-%s-1-x86_64.pkg.tar.zst",
-                 norm_ver, norm_ver);
+        return false;
     }
 
     char sha_norm[65];
-    char sha_clause[144] = { 0 };
-    if (sha256 && normalize_sha256_hex(sha256, sha_norm)) {
-        snprintf(sha_clause, sizeof(sha_clause),
-                 "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c - && ",
-                 sha_norm);
-    }
+    char sha_clause[144];
+    if (!sha256 || !normalize_sha256_hex(sha256, sha_norm)) return false;
+    snprintf(sha_clause, sizeof(sha_clause),
+             "printf '%%s  %%s\\n' '%s' \"$f\" | sha256sum -c - && ",
+             sha_norm);
 
     int n = 0;
     if (is_deb) {
         const char *deb_arch = strcmp(plat, "linux-deb-arm64") == 0 ? "arm64" : "amd64";
         n = snprintf(out, cap,
                      "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
-                     "f=\"$d/tailremote-%s-%s.deb\"; curl -fsSL -o \"$f\" '%s' && "
+                     "f=\"$d/tailremote-%s-%s.deb\"; curl -fsSL --proto '=https' -o \"$f\" '%s' && "
                      "%ssudo apt-get install -y \"$f\" && "
                      "systemctl --user daemon-reload && "
                      "(! systemctl --user is-enabled --quiet tailremote-host.service || "
@@ -369,7 +373,7 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
     } else {
         n = snprintf(out, cap,
                      "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
-                     "f=\"$d/tailremote-%s-1-x86_64.pkg.tar.zst\"; curl -fsSL -o \"$f\" '%s' && "
+                     "f=\"$d/tailremote-%s-1-x86_64.pkg.tar.zst\"; curl -fsSL --proto '=https' -o \"$f\" '%s' && "
                      "%ssudo pacman -U \"$f\" && "
                      "systemctl --user daemon-reload && "
                      "(! systemctl --user is-enabled --quiet tailremote-host.service || "
@@ -478,6 +482,7 @@ bool tr_update_fetch(const char *current_version, const atomic_bool *stop_flag,
     const char *argv[] = {
         "curl",
         "-fsSL",
+        "--proto-redir", "=https",
         "--max-time", "8",
         "--connect-timeout", "5",
         "-H", "Accept: application/json",

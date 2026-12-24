@@ -77,7 +77,7 @@ enum TailRemoteCLI {
           tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
           tailremote --help                  Show this help message
 
-        Troubleshooting & agent guide: https://tailremote.com/SKILL.md
+        Troubleshooting & agent guide: https://raw.githubusercontent.com/Mailo037/tailremote/main/SKILL.md
         """)
     }
 
@@ -524,7 +524,7 @@ enum TailRemoteCLI {
         if !actions.isEmpty { printSectionC("\nAction required:", actions) }
         if !hints.isEmpty { printSectionC("\nHints:", hints) }
         if !actions.isEmpty || !hints.isEmpty {
-            puts("\nHelp:     https://tailremote.com/SKILL.md")
+            puts("\nHelp:     https://raw.githubusercontent.com/Mailo037/tailremote/main/SKILL.md")
         }
         return 0
     }

@@ -234,7 +234,7 @@ function buildAiPrompt(context, rawError, statusText) {
   const ver = state.status?.update?.current || '2.6.6';
   const plat = state.env.platform === 'macos' ? 'macOS' : state.env.platform === 'linux' ? 'Linux' : 'Windows';
   return [
-    'Troubleshoot this issue using https://tailremote.com/SKILL.md:',
+    'Troubleshoot this issue using https://raw.githubusercontent.com/Mailo037/tailremote/main/SKILL.md:',
     `Platform: ${plat}`,
     `Version: ${ver}`,
     `Context: ${redactTokens(context)}`,

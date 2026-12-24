@@ -29,7 +29,7 @@ jobs:
               body: [
                 "Thanks for your interest in **TailRemote**!",
                 "",
-                "TailRemote is open source with a clean-room codebase - to keep the native hosts minimal and maintain strict architectural consistency across macOS and Windows, external pull requests are closed automatically. No PRs, code patches, or implementations are needed; please open an [Issue](https://github.com/LewisOrton/tailremote/issues) instead with clear reproduction steps, minimal test cases, redacted `tailremote status` diagnostics, or design directions.",
+                "TailRemote is open source with a clean-room codebase - to keep the native hosts minimal and maintain strict architectural consistency across macOS and Windows, external pull requests are closed automatically. No PRs, code patches, or implementations are needed; please open an [Issue](https://github.com/Mailo037/tailremote/issues) instead with clear reproduction steps, minimal test cases, redacted `tailremote status` diagnostics, or design directions.",
               ].join("\n"),
             });
 

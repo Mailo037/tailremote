@@ -48,7 +48,7 @@ May work via standard Wayland protocols, without per-compositor guarantees:
 
 ## Requesting New Distros or Compositors
 
-To keep issues organized, please upvote or comment on the pinned **[Linux Support Tracking Issue (#1)](https://github.com/LewisOrton/tailremote/issues/1)** for additional distributions, package formats (`.rpm`, Nix, Flatpak), Wayland compositors, or architectures. Open a separate issue only for concrete bugs on **Tested & Supported** setups above.
+To keep issues organized, please use this fork's **[issues](https://github.com/Mailo037/tailremote/issues)** for additional distributions, package formats (`.rpm`, Nix, Flatpak), Wayland compositors, or architectures. Open a separate issue only for concrete bugs on **Tested & Supported** setups above.
 
 ## Build from source
 

@@ -395,19 +395,6 @@ bool isTrustedUpdatePublisher(const SignerIdentity& candidate, const SignerIdent
     const std::wstring candDisplay = trimWide(candidate.displayName);
     if (candOrg.empty() && candCn.empty() && candDisplay.empty()) return false;
 
-    static constexpr const wchar_t* kOfficialPublishers[] = {
-        L"SignPath Foundation",
-        L"Red Dawn Digital LLC",
-    };
-    for (const wchar_t* official : kOfficialPublishers) {
-        const std::wstring expected(official);
-        if (wideEqualsIgnoreCase(candOrg, expected) ||
-            wideEqualsIgnoreCase(candCn, expected) ||
-            wideEqualsIgnoreCase(candDisplay, expected)) {
-            return true;
-        }
-    }
-
     const std::wstring selfOrg = trimWide(installedSelf.organization);
     const std::wstring selfCn = trimWide(installedSelf.commonName);
     const std::wstring selfDisplay = trimWide(installedSelf.displayName);

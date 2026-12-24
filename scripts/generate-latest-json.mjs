@@ -1,90 +1,76 @@
 #!/usr/bin/env node
+// Writes the latest.json that the hosts read to find updates.
+// `--base` keeps the entries of an earlier file, so macOS can be added once its files are uploaded.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 
-function parseArgs(argv) {
-  const args = {};
-  for (let i = 2; i < argv.length; i++) {
-    const key = argv[i];
-    if (!key.startsWith('--')) continue;
-    const name = key.slice(2);
-    const next = argv[i + 1];
-    if (next !== undefined && !next.startsWith('--')) {
-      args[name] = next;
-      i++;
-    } else {
-      args[name] = true;
-    }
-  }
-  return args;
-}
+const MAX_NOTES_BYTES = 480; // The Linux host keeps 511 bytes.
 
-function sha256File(filePath) {
-  const hash = createHash('sha256');
-  hash.update(readFileSync(filePath));
-  return hash.digest('hex');
-}
-
-const args = parseArgs(process.argv);
-const version = String(args.version || '').replace(/^v/, '');
-const tag = args.tag || `v${version}`;
-const repo = args.repo || process.env.GITHUB_REPOSITORY || 'tailremote/tailremote';
-const artifactsDir = args['artifacts-dir'] || 'release-artifacts';
-const r2Base = (args['r2-base'] || 'https://dl.tailremote.com/releases').replace(/\/+$/, '');
-const outputPath = args.output || 'latest.json';
-const notes = (typeof args.notes === 'string' && args.notes.trim()) ||
-  (typeof args['notes-file'] === 'string' && existsSync(args['notes-file'])
-    ? readFileSync(args['notes-file'], 'utf8').trim() : '') ||
-  `TailRemote ${version}`;
-
-if (!version) {
-  console.error('Usage: generate-latest-json.mjs --version <x.y.z> --artifacts-dir <dir> [--repo <owner/repo>] [--output <path>]');
+const { values: args } = parseArgs({
+  options: {
+    version: { type: 'string' },
+    repo: { type: 'string', default: 'Mailo037/tailremote' },
+    'artifacts-dir': { type: 'string' },
+    platforms: { type: 'string' },
+    'notes-file': { type: 'string' },
+    base: { type: 'string' },
+    output: { type: 'string', default: 'latest.json' },
+  },
+});
+const version = (args.version || '').replace(/^v/, '');
+if (!/^\d+\.\d+\.\d+$/.test(version) || !args['artifacts-dir'] || !args.platforms) {
+  console.error('Usage: generate-latest-json.mjs --version <x.y.z> --artifacts-dir <dir> --platforms <key,key> ' +
+    '[--repo <owner/repo>] [--notes-file <file>] [--base <latest.json>] [--output <file>]');
   process.exit(1);
 }
 
-const files = existsSync(artifactsDir) ? readdirSync(artifactsDir) : [];
+const FILES = {
+  'windows-x64-setup': `TailRemote-${version}-windows-x64-setup.exe`,
+  'windows-x64': `TailRemote-${version}-windows-x64.zip`,
+  'linux-deb-amd64': `tailremote_${version}_amd64.deb`,
+  'linux-deb-arm64': `tailremote_${version}_arm64.deb`,
+  'macos-arm64': `TailRemote-${version}-macos-arm64.zip`,
+};
 
-const matchers = [
-  ['macos-arm64', (f) => f === `TailRemote-${version}-arm64.zip`],
-  ['macos-x86_64', (f) => f === `TailRemote-${version}-x86_64.zip`],
-  ['windows-x64-setup', (f) => f === `TailRemote-${version}-windows-x64-setup.exe`],
-  ['windows-x64', (f) => f === `TailRemote-${version}-windows-x64.zip`],
-  ['linux-arch-x86_64', (f) => /^tailremote-.*\.pkg\.tar\.zst$/.test(f)],
-];
+// The changelog summary, or the titles of its entries, as short plain text.
+function shortNotes(markdown) {
+  const summary = [...markdown.matchAll(/^> (.+)$/gm)].map((m) => m[1]);
+  const lines = summary.length ? summary : [...markdown.matchAll(/^- \*\*(.+?)\*\*/gm)].map((m) => m[1]);
+  let text = '';
+  for (const line of lines) {
+    const next = text ? `${text}\n${line}` : line;
+    if (Buffer.byteLength(next) > MAX_NOTES_BYTES) break;
+    text = next;
+  }
+  return text || `TailRemote ${version}`;
+}
 
-const required = [`TailRemote-${version}-arm64.zip`, `TailRemote-${version}-arm64.dmg`,
-  `TailRemote-${version}-windows-x64.zip`, `TailRemote-${version}-windows-x64-setup.exe`];
-const missing = required.filter(name => !files.includes(name));
-if (missing.length) throw new Error('Missing release artifacts: ' + missing.join(', '));
-const platforms = {};
-for (const [platformKey, match] of matchers) {
-  const filename = files.find(match);
-  if (!filename) continue;
-  const fullPath = join(artifactsDir, filename);
-  platforms[platformKey] = {
+const releases = `https://github.com/${args.repo}/releases`;
+let manifest = {
+  version,
+  pubDate: new Date().toISOString().slice(0, 10),
+  notes: shortNotes(args['notes-file'] && existsSync(args['notes-file']) ? readFileSync(args['notes-file'], 'utf8') : ''),
+  releaseUrl: `${releases}/tag/v${version}`,
+  platforms: {},
+};
+if (args.base) {
+  manifest = JSON.parse(readFileSync(args.base, 'utf8'));
+  if (manifest.version !== version) throw new Error(`${args.base} is for ${manifest.version}, not ${version}`);
+}
+
+for (const key of args.platforms.split(',')) {
+  const name = FILES[key];
+  if (!name) throw new Error(`Unknown platform: ${key}`);
+  const path = join(args['artifacts-dir'], name);
+  if (!existsSync(path)) throw new Error(`Missing release file: ${name}`);
+  manifest.platforms[key] = {
     version,
-    urls: [
-      `https://github.com/${repo}/releases/download/${tag}/${filename}`,
-      `${r2Base}/${tag}/${filename}`,
-    ],
-    sha256: sha256File(fullPath),
+    urls: [`${releases}/download/v${version}/${name}`],
+    sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
   };
 }
 
-let notesI18n = undefined;
-if (args['notes-i18n-file'] && existsSync(args['notes-i18n-file'])) {
-  notesI18n = JSON.parse(readFileSync(args['notes-i18n-file'], 'utf8'));
-}
-
-const manifest = {
-  version,
-  pubDate: new Date().toISOString().slice(0, 10),
-  notes,
-  ...(notesI18n ? { notesI18n } : {}),
-  platforms,
-};
-
-mkdirSync(dirname(outputPath), { recursive: true });
-writeFileSync(outputPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-console.log(`Generated ${outputPath} for v${version} with platforms: ${Object.keys(platforms).join(', ') || '(none)'}`);
+writeFileSync(args.output, JSON.stringify(manifest, null, 2) + '\n');
+console.log(`Wrote ${args.output} for v${version}: ${Object.keys(manifest.platforms).join(', ')}`);

@@ -193,7 +193,7 @@ int testServiceDirectoryTrust() {
 } // namespace
 
 int main() {
-    // 1. Updater publisher allowlist pinning
+    // 1. Updates must come from the publisher of the installed binary
     {
         const updater::SignerIdentity evSelf{L"Red Dawn Digital LLC", L"Red Dawn Digital LLC", L"Red Dawn Digital LLC"};
         const updater::SignerIdentity signPath{L"SignPath Foundation", L"SignPath Foundation", L"SignPath Foundation"};
@@ -202,8 +202,11 @@ int main() {
         const updater::SignerIdentity emptyId{};
 
         CHECK(updater::isTrustedUpdatePublisher(evSelf, evSelf));
-        CHECK(updater::isTrustedUpdatePublisher(signPath, evSelf));
-        CHECK(updater::isTrustedUpdatePublisher(evSelf, signPath));
+        CHECK(!updater::isTrustedUpdatePublisher(signPath, evSelf));
+        CHECK(!updater::isTrustedUpdatePublisher(evSelf, signPath));
+        CHECK(!updater::isTrustedUpdatePublisher(evSelf, customSelf));
+        CHECK(!updater::isTrustedUpdatePublisher(signPath, customSelf));
+        CHECK(!updater::isTrustedUpdatePublisher(evSelf, emptyId));
         CHECK(updater::isTrustedUpdatePublisher(customSelf, customSelf));
         CHECK(updater::isTrustedUpdatePublisher(updater::SignerIdentity{L"Custom Dev Org", L"New CN", L"New CN"}, customSelf));
         CHECK(updater::isTrustedUpdatePublisher(updater::SignerIdentity{L"Other Org", L"Custom Dev CN", L"Custom Dev CN"}, customSelf));

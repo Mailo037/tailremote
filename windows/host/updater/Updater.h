@@ -7,7 +7,7 @@
 
 namespace tv::updater {
 
-inline constexpr const wchar_t* kManifestUrl = L"https://updates.tailremote.com/latest.json";
+inline constexpr const wchar_t* kManifestUrl = L"https://github.com/Mailo037/tailremote/releases/latest/download/latest.json";
 
 struct UpdateInfo {
     std::string version;
@@ -114,7 +114,7 @@ bool isAuthenticodeSigned(const std::wstring& filePath);
 // Extracts the Authenticode signer subject fields from a signed PE file.
 SignerIdentity queryAuthenticodeSigner(const std::wstring& filePath);
 
-// Returns true if the candidate signer matches an official release publisher or the installed binary's signer.
+// Returns true if the candidate signer matches the installed binary's signer.
 bool isTrustedUpdatePublisher(const SignerIdentity& candidate, const SignerIdentity& installedSelf);
 
 // Returns true if the path has an executable payload extension (.exe, .com, .dll).
@@ -123,7 +123,7 @@ bool isExecutablePayloadPath(const std::wstring& filePath);
 // Verifies WinVerifyTrust signature and publisher pinning for an update binary.
 bool verifyTrustedUpdateBinary(const std::wstring& filePath, const SignerIdentity& installedSelf);
 
-// Checks https://updates.tailremote.com/latest.json for an update.
+// Checks https://github.com/Mailo037/tailremote/releases/latest/download/latest.json for an update.
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::string& skippedVersion,
                             const std::wstring& manifestUrlOverride = L"");

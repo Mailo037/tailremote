@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define TR_UPDATE_DEFAULT_URL "https://updates.tailremote.com/latest.json"
+#define TR_UPDATE_DEFAULT_URL "https://github.com/Mailo037/tailremote/releases/latest/download/latest.json"
 
 typedef struct {
     bool available;
@@ -43,7 +43,8 @@ bool tr_update_parse_manifest_for_platform(const char *json, size_t json_len,
                                            const char *platform_key,
                                            tr_update_info_t *out);
 
-/* Format the package upgrade command for an available update. */
+/* Format the package upgrade command for an available update. Fails without a valid SHA-256,
+ * and on Arch without a trusted package URL, because the fork publishes no Arch package. */
 bool tr_update_format_command(const char *latest_version, const char *pkg_url,
                               const char *sha256, char *out, size_t cap);
 

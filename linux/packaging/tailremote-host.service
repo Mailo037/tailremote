@@ -1,6 +1,6 @@
 [Unit]
 Description=TailRemote Host
-Documentation=https://github.com/LewisOrton/tailremote
+Documentation=https://github.com/Mailo037/tailremote
 After=graphical-session.target pipewire.service wireplumber.service
 PartOf=graphical-session.target
 StartLimitIntervalSec=60

@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Documentation & FAQ
-    url: https://tailremote.com/docs
+    url: https://github.com/Mailo037/tailremote#readme
     about: Setup guides, troubleshooting, and Tailscale / LAN configuration

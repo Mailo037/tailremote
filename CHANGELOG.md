@@ -8,6 +8,10 @@ Each release section is the single source of truth for GitHub Release notes (ext
 ### Highlights
 - **Viewers can no longer operate TailRemote itself**: Clicks and typing from a remote viewer are ignored in the TailRemote window, tray menu, and installer, so nobody can raise their own access, remove others, or quit the host from a session. Someone at the computer can use them as before.
 
+### Updates
+- **Updates come from this fork**: All hosts now look for updates in the releases of `Mailo037/tailremote` instead of the original project. The apps no longer download translations from the original project either. Help links point to this fork.
+- **Stricter update checks**: Update checks follow redirects only over HTTPS. Linux no longer offers an update without a SHA-256 checksum or without a package for the system, and signed Windows builds only accept updates from their own publisher.
+
 ### Hub
 - **The same window on Linux**: The Linux packages now include the Hub, and `tailremote` opens it. If the Hub is missing or cannot start, the previous built-in window opens instead; `tailremote panel --native` always opens that one. The host itself still runs without a desktop. The packages now need WebKitGTK 4.1 and GTK 3.
 - **The same window on macOS**: TailRemote.app now contains the Hub and opens it from the menu bar, the Dock, and Finder. If the Hub is missing or does not start, the previous built-in window opens instead. Viewer access, Launch at Login, Remote Unlock, and permissions work from the Hub, and remote viewers cannot click or type in it.

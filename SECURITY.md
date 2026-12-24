@@ -1,6 +1,6 @@
 # Security Policy
 
-> **Note:** This is an unofficial fork. The release and reporting links below belong to the original project.
+> **Note:** This is an unofficial fork of [TailRemote by Lewis Orton](https://github.com/LewisOrton/tailremote). Please do not report problems that only affect this fork to the original project.
 
 ## Security Model
 
@@ -19,13 +19,13 @@ The following are intentional design boundaries and are not treated as security 
 - **Direct Mode transport and short codes**: Direct Mode is for trusted LAN/VPN networks only (plain HTTP signaling with a 6-character code and per-source exponential backoff).
 - **Authorized viewer actions**: Once a viewer is authorized to control the remote desktop, normal desktop actions (such as file uploads, clipboard sync, or triggering an official signed host update) are expected behavior, not privilege escalation.
 - **Personal file transfers**: Files transferred between your own devices intentionally omit forced Mark-of-the-Web or quarantine attributes.
-- **Update checks and unsigned test builds**: Periodic update checks contact `https://updates.tailremote.com/latest.json` (no analytics or user tracking). Self-built or unsigned development builds intentionally skip release signature pinning.
+- **Update checks and unsigned test builds**: Periodic update checks request `latest.json` from this fork's [latest GitHub release](https://github.com/Mailo037/tailremote/releases/latest) (no analytics or user tracking), and follow redirects only over HTTPS. Every download must match its SHA-256 checksum. A signed Windows build also requires a valid signature from the same publisher, and a macOS build signed with a Team ID requires the same Team ID. Unsigned builds skip the publisher check.
 - **Unverified static/automated scans**: Reports must include a concrete, reproducible proof of concept against a running current release rather than unverified static-analysis or automated checklist output.
 
 ## Release Integrity & Privacy
 
-- Official published releases on `github.com/LewisOrton/tailremote/releases` are built directly from public source on GitHub-hosted Actions runners and ship with SHA-256 checksums (`SHA256SUMS.txt`), GitHub build provenance attestations, and OS code signatures (Apple Developer ID signing and notarization on macOS; Authenticode EV on Windows when signing is configured; unsigned CI or fork builds are for testing only).
-- TailRemote collects zero telemetry, analytics, or user data (aside from standard HTTPS requests to `https://updates.tailremote.com/latest.json` when checking for updates). All video, audio, and input stays peer-to-peer on your own network.
+- Releases on `github.com/Mailo037/tailremote/releases` are built from public source on GitHub-hosted Actions runners and ship with SHA-256 checksums (`SHA256SUMS.txt`). They have no verified publisher: the macOS app is signed ad hoc and not notarized, and the Windows files have no Authenticode signature.
+- TailRemote collects zero telemetry, analytics, or user data (aside from standard HTTPS requests to GitHub for update checks and web viewer translations). All video, audio, and input stays peer-to-peer on your own network.
 
 ## Supported Versions
 
@@ -40,20 +40,17 @@ Security fixes are released for the latest version of TailRemote.
 
 - **Do not attach `.dmp` process/memory dumps or public cloud-drive dump links to public GitHub issues**, as memory dumps may contain private paths, clipboard contents, or session data.
 - For public bug reports, share only redacted `tailremote status` output, `Copy for AI` diagnostics, or plain-text stack traces.
-- If a raw crash dump is requested for investigation, send it privately to **`hello@lewiso.com`** (prefer minimal thread/stack minidumps over full memory dumps). Dumps are deleted immediately after investigation.
 
 ## Reporting a Vulnerability
 
-**Please do not report security vulnerabilities through public GitHub issues.**
+**Please do not post vulnerability details in public.**
 
-Instead, use **[GitHub Private Vulnerability Reporting (Security Advisories)](https://github.com/LewisOrton/tailremote/security/advisories/new)** to send a private report directly to Lewis Orton.
+Contact [Mailo037](https://github.com/Mailo037), who maintains this fork, and ask for a private channel. If the problem also exists in the original TailRemote, use its [private vulnerability reporting](https://github.com/LewisOrton/tailremote/security/advisories/new).
 
 Please include:
 - A clear description of the vulnerability and potential impact
 - Steps to reproduce or a minimal proof of concept
 - Affected platform (macOS, Windows, Linux / Omarchy, or Web viewer) and TailRemote version
-
-I aim to acknowledge reports within 48 hours and coordinate a fix before public disclosure.
 
 ## Security Acknowledgments
 

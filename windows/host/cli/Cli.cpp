@@ -97,7 +97,7 @@ void printHelp() {
         "  tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
         "  tailremote --help                  Show this help message\n"
         "\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
+        "Troubleshooting & agent guide: https://raw.githubusercontent.com/Mailo037/tailremote/main/SKILL.md\n",
         stdout);
     std::fflush(stdout);
 }

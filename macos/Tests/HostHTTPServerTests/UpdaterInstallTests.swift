@@ -15,6 +15,23 @@ extension UpdaterMenuTests {
         XCTAssertFalse(SemVer.isNewer("garbage", than: "2.0.0"))
     }
 
+    func testRedirectsStayOnHTTPS() {
+        XCTAssertEqual(AppUpdater.manifestURL.scheme, "https")
+        XCTAssertTrue(HTTPSRedirectGuard.allows(URL(string: "https://release-assets.githubusercontent.com/a")))
+        XCTAssertFalse(HTTPSRedirectGuard.allows(URL(string: "http://github.com/a")))
+        XCTAssertFalse(HTTPSRedirectGuard.allows(URL(string: "file:///etc/hosts")))
+        XCTAssertFalse(HTTPSRedirectGuard.allows(nil))
+    }
+
+    func testMissingManifestStaysQuietForAutomaticChecks() async {
+        let missing = makeTestUpdater(executableURL: fixtureRoot
+            .appendingPathComponent("Applications/TailRemote.app/Contents/MacOS/TailRemote"))
+        StubUpdaterURLProtocol.installHandler { _, proto in proto.respond(status: 404) }
+        await missing.checkForUpdates(manual: false, showAlerts: true)
+        XCTAssertEqual(missing.state, .idle)
+        XCTAssertNil(missing.availableRelease)
+    }
+
     func testExecutableSymlinkResolutionAndEqualVersionRejection() async throws {
         let fm = FileManager.default
         let realAppsDir = fixtureRoot.appendingPathComponent("RealApps", isDirectory: true)
@@ -102,7 +119,7 @@ extension UpdaterMenuTests {
         let fakeRelease = UpdateRelease(
             version: "99.0.0",
             notes: "",
-            urls: [URL(string: "https://updates.tailremote.com/downloads/TailRemote-99.0.0.zip")!],
+            urls: [URL(string: "https://github.com/Mailo037/tailremote/releases/download/v99.0.0/TailRemote-99.0.0.zip")!],
             sha256: String(repeating: "a", count: 64)
         )
         standaloneUpdater.install(release: fakeRelease)

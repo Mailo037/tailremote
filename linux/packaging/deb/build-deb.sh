@@ -140,7 +140,7 @@ install -dm755 "${STAGE_DIR}/usr/share/doc/tailremote"
 cat > "${STAGE_DIR}/usr/share/doc/tailremote/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tailremote
-Source: https://github.com/LewisOrton/tailremote
+Source: https://github.com/Mailo037/tailremote
 
 Files: *
 Copyright: 2025-2026 Lewis Orton
@@ -195,7 +195,7 @@ Section: net
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: Lewis Orton <hello@lewiso.com>
-Homepage: https://tailremote.com
+Homepage: https://github.com/Mailo037/tailremote
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${DEPENDS}
 Recommends: ${RECOMMENDS}

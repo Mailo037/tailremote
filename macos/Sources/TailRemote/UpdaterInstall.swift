@@ -1,6 +1,20 @@
 import CommonCrypto
 import Foundation
 
+/// The manifest and the downloads redirect on GitHub. Follow them only over HTTPS.
+final class HTTPSRedirectGuard: NSObject, URLSessionTaskDelegate {
+    static func allows(_ url: URL?) -> Bool { url?.scheme?.lowercased() == "https" }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        Self.allows(request.url) ? request : nil
+    }
+}
+
 extension AppUpdater {
 
     // MARK: - Networking & Verification
@@ -11,7 +25,7 @@ extension AppUpdater {
         let config = makeSessionConfiguration()
         config.timeoutIntervalForRequest = 10
         config.timeoutIntervalForResource = 15
-        let session = URLSession(configuration: config)
+        let session = URLSession(configuration: config, delegate: HTTPSRedirectGuard(), delegateQueue: nil)
         var request = URLRequest(url: Self.manifestURL)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let task = session.dataTask(with: request) { data, response, error in
@@ -97,7 +111,7 @@ extension AppUpdater {
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 300
         let state = ProgressState()
-        let session = URLSession(configuration: config)
+        let session = URLSession(configuration: config, delegate: HTTPSRedirectGuard(), delegateQueue: nil)
         let task = session.downloadTask(with: url) { location, response, error in
             state.lock.withLock {
                 state.observation?.invalidate()
