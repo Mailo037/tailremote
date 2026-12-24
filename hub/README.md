@@ -16,17 +16,21 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 
 The Hub talks to `127.0.0.1:17581`, or `7442` on Linux. Set `TAILREMOTE_PANEL_PORT` when the host uses another port.
 
-On macOS only the host app can change its login item, Remote Unlock, and privacy permissions, so the Hub asks it through local-only routes. Without a host that has them, the Hub shows the host's error.
+On macOS only the host app can change its login item, Remote Unlock, and privacy permissions, so the Hub asks it through local-only routes. Hosts without these routes answer with an error, which the Hub shows.
 
 | Route | Body |
 | --- | --- |
 | `POST /api/settings` | `{"launchAtLogin": bool}` or `{"remoteUnlock": bool}`; answers `needsApproval: true` if the user must allow it in System Settings |
 | `POST /api/permissions` | `{"request": "screen"}` or `{"request": "control"}` |
-| `POST /api/peers/open` | `{"id": "<peer id>"}`; raises an open viewer window or opens a new one |
+| `POST /api/peers/open` | `{"id": "<peer id>", "name": "<device name>"}`; raises an open viewer window or opens a new one |
 
 ## Remote viewers and the Hub window
 
-Remote viewers must not be able to click or type in the Hub. On Windows the host blocks this. On Linux the host marks each injected press in `$XDG_RUNTIME_DIR/tailremote-remote-input`, and the Hub drops presses that arrive within 500 ms of a mark. GTK repeats held keys by itself, so a dropped key stays dropped until it is released.
+Remote viewers must not be able to click or type in the Hub. On Windows and macOS the host blocks this, on macOS by the Hub's bundle id `com.tailremote.hub`. On Linux the host marks each injected press in `$XDG_RUNTIME_DIR/tailremote-remote-input`, and the Hub drops presses that arrive within 500 ms of a mark. GTK repeats held keys by itself, so a dropped key stays dropped until it is released.
+
+## macOS app
+
+`macos/build.sh` builds the Hub, puts it at `TailRemote.app/Contents/Helpers/TailRemoteHub.app`, and signs it before the app. The app opens it as its window, closes it on quit, and falls back to the built-in window if it is missing or not running one second after the start. `TAILREMOTE_SKIP_HUB=1` builds the app without it.
 
 ## Linux packages
 

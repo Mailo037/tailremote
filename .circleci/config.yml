@@ -173,6 +173,16 @@ jobs:
             npm install --prefix /tmp/esbuild --no-save --ignore-scripts esbuild@0.28.2
             export ESBUILD_PATH=/tmp/esbuild/node_modules/@esbuild/darwin-arm64/bin/esbuild
             TAILREMOTE_UI_TEST=0 ./macos/build.sh --release
+      - run:
+          name: Check the Hub in the app bundle
+          command: ./tests/macos/check_hub_bundle.sh macos/.build/TailRemote.app
+      - run:
+          name: Open the app and its Hub
+          command: |
+            mkdir -p /tmp/shots
+            SCREENSHOT=/tmp/shots/hub.png ./tests/macos/check_hub_bundle.sh macos/.build/TailRemote.app --launch
+      - store_artifacts:
+          path: /tmp/shots
 
 workflows:
   checks:

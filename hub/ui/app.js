@@ -1646,7 +1646,7 @@ async function connectPeer(peer) {
   if (!url || !invoke) return;
   // The macOS host brings an open viewer window to the front instead of opening a second one.
   if (state.env.platform === 'macos' && state.reachable && peer.id) {
-    const res = await hostApi('POST', '/api/peers/open', { id: peer.id }, 8000);
+    const res = await hostApi('POST', '/api/peers/open', { id: peer.id, name: peer.name }, 8000);
     if (res.ok) return;
   }
   try {

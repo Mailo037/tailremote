@@ -6,12 +6,14 @@ final class PlatformStatusCache: @unchecked Sendable {
     struct Snapshot: Sendable {
         let screenRecording: Bool
         let launchAtLogin: Bool
+        let remoteUnlock: Bool
     }
 
     static let shared = PlatformStatusCache {
         Snapshot(
             screenRecording: CGPreflightScreenCaptureAccess(),
-            launchAtLogin: SMAppService.mainApp.status == .enabled
+            launchAtLogin: SMAppService.mainApp.status == .enabled,
+            remoteUnlock: PrivilegedDaemonService.service.status == .enabled
         )
     }
 

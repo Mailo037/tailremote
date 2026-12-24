@@ -139,6 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             authorizeTransfer: { [host] request in await host.permitsViewer(request) },
             localKeyURL: localKeyURL
         )
+        host.onOpenPeer = { [weak self] id, name in self?.openPeer(id: id, fallbackTitle: name) }
+        host.syncTailnet = { [weak self] in await self?.syncTailnetStatus() }
+        host.recentPeers = { [weak self] in self?.recent ?? [:] }
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
             Task {
@@ -255,6 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !uiTestMode, let server {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
         }
+        // The Hub belongs to this app. An update also replaces its files.
+        if !uiTestMode { HubApp.quit() }
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -640,7 +645,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             self.openingPeerIDs.removeAll { $0 == id }
                             return
                         }
-                        self.recent[id] = matchedPeer?.hostName ?? ""
+                        self.recent[id] = matchedPeer?.hostName ?? self.recent[id] ?? ""
                         self.hubModel?.setPeerViewing(id: id, viewing: true)
                         let cooldown: TimeInterval = openResult.focusedExisting ? 0.5 : 3.0
                         DispatchQueue.main.asyncAfter(deadline: .now() + cooldown) { [weak self] in
@@ -664,7 +669,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showMainWindow(refreshPeers: true)
     }
 
+    /// Opens the Hub, or the built-in window if the Hub is missing or does not start.
     func showMainWindow(refreshPeers: Bool) {
+        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+        if UITestHarness.isEnabled(CommandLine.arguments) {
+            showBuiltInWindow(refreshPeers: refreshPeers)
+            return
+        }
+        #endif
+        guard let hub = HubApp.bundledURL else {
+            showBuiltInWindow(refreshPeers: refreshPeers)
+            return
+        }
+        HubApp.open(hub) { [weak self] opened in
+            if !opened { self?.showBuiltInWindow(refreshPeers: refreshPeers) }
+        }
+    }
+
+    private func showBuiltInWindow(refreshPeers: Bool) {
         if mainWindow == nil {
             let model = HubViewModel(
                 host: host,

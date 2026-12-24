@@ -60,7 +60,7 @@ extension HostController {
     func buildStatusPayload(_ req: HostRequest, sessions: [[String: Any]], system: PlatformStatusCache.Snapshot) -> [String: Any] {
         let localLANs = WakeOnLAN.activeLANInterfaces()
         var status: [String: Any] = [
-            "name": deviceName,
+            "name": deviceName, "deviceType": Self.localDeviceType,
             "platform": "macos", "viewerAccess": true,
             "url": access?.url.absoluteString as Any,
             "sameDevice": isSameDeviceRequest(req),
@@ -68,6 +68,7 @@ extension HostController {
             "screenRecording": system.screenRecording,
             "accessibility": AXIsProcessTrusted(),
             "launchAtLogin": system.launchAtLogin,
+            "remoteUnlock": system.remoteUnlock,
             "connections": media.sessionCount, "sessions": sessions,
             "displays": displays.list(),
             "codecs": media.supportedCodecs, "localSettings": req.local,
@@ -79,6 +80,7 @@ extension HostController {
             let wakeable = wakeablePeersPayload(localLANs: localLANs)
             if !wakeable.isEmpty { status["wakeablePeers"] = wakeable }
         }
+        if req.local { status.merge(localAccessPayload()) { _, new in new } }
         if let error = media.lastSessionError { status["lastSessionError"] = error }
         return status
     }

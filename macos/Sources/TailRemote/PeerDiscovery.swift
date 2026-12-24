@@ -466,11 +466,12 @@ enum PeerDiscovery {
 
     static func discoverJSONPayload(
         nodes: [TSAccess.Node],
+        recent: [String: String] = [:],
         wolCacheURL: URL = SettingsStore.defaultURL
     ) async throws -> [[String: Any]] {
         guard !nodes.isEmpty else { return [] }
         let peers: [DesktopPeer] = try await withCheckedThrowingContinuation { cont in
-            discover(recent: [:], nodes: nodes, wolCacheURL: wolCacheURL) { result in
+            discover(recent: recent, nodes: nodes, wolCacheURL: wolCacheURL) { result in
                 cont.resume(with: result)
             }
         }

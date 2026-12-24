@@ -35,6 +35,13 @@ final class HostController {
     }
     var deviceName: String { Host.current().localizedName ?? "Mac" }
     var access: TSAccess?
+    // Used by the Hub window through local-only routes.
+    var services = HubViewModel.ServiceHooks()
+    var requestPermission: @MainActor (String) -> Bool = PlatformPermissions.request
+    var onOpenPeer: (@MainActor (_ id: String, _ name: String) -> Void)?
+    /// Reconnects to Tailscale if needed, like opening the built-in window does.
+    var syncTailnet: (@MainActor () async -> Void)?
+    var recentPeers: @MainActor () -> [String: String] = { [:] }
     var peersDiscoverer: (@Sendable ([TSAccess.Node]) async throws -> [[String: Any]])?
     var networkError: String?
     var displayError: String?
@@ -250,6 +257,9 @@ final class HostController {
                 && !tr_peer_switch(req.direct, req.method, req.path, req.viewerKey) && !permitsViewer(req) {
                 return .error("Viewer access required", status: 403, code: "access-denied")
             }
+            if let hubPayload = try await handleHubRoute(req) {
+                return try .json(hubPayload)
+            }
             if let syncPayload = try handleSyncRoute(req) {
                 return try .json(syncPayload)
             }
@@ -261,6 +271,7 @@ final class HostController {
                 response = buildStatusPayload(req, sessions: sessions, system: system)
             case ("GET", "/api/peers"):
                 guard !req.direct else { throw PlatformError("Tailnet access required.", status: 403) }
+                if req.local { await syncTailnet?() }
                 guard let access, access.online else {
                     response = [[String: Any]]()
                     break
@@ -268,7 +279,9 @@ final class HostController {
                 if let peersDiscoverer {
                     response = try await peersDiscoverer(access.peers)
                 } else {
-                    response = try await PeerDiscovery.discoverJSONPayload(nodes: access.peers)
+                    response = try await PeerDiscovery.discoverJSONPayload(
+                        nodes: access.peers, recent: req.local ? recentPeers() : [:]
+                    )
                 }
             case ("POST", "/api/wake"):
                 response = try await handleWake(req)

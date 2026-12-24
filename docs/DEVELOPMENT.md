@@ -7,7 +7,7 @@ This document covers building TailRemote from source, signing/notarizing macOS r
 ## Build from Source
 
 ### macOS
-Requires Xcode Command Line Tools (Swift 5.10+) on Apple Silicon (macOS 13.0+):
+Requires Xcode Command Line Tools (Swift 5.10+) and Rust on Apple Silicon (macOS 13.0+). Rust builds the Hub window; set `TAILREMOTE_SKIP_HUB=1` to build without it and use the built-in window.
 
 ```sh
 ./macos/install.sh
