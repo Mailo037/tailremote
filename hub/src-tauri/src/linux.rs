@@ -12,7 +12,8 @@ use std::process::{Command, Stdio};
 
 const HOST_UNIT: &str = "tailremote-host.service";
 
-// Same window as TR_REMOTE_INPUT_WINDOW_MS in linux/src/util/tr_remote_input.c.
+// Covers compositor latency. Both users share one pointer, so a local click this soon after a
+// remote one is unlikely. The host writes the mark in linux/src/util/tr_remote_input.c.
 const REMOTE_INPUT_WINDOW_MS: u64 = 500;
 
 fn monotonic_ms() -> u64 {

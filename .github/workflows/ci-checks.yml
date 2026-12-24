@@ -29,9 +29,6 @@ concurrency:
   group: ci-checks-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  ESBUILD_VERSION: '0.28.2'
-
 jobs:
   changes:
     name: Detect Changed Paths
@@ -236,6 +233,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    env:
+      ESBUILD_VERSION: '0.28.2'
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -322,6 +321,8 @@ jobs:
       needs.changes.outputs.macos == 'true' &&
       (github.repository != 'LewisOrton/tailremote-dev' || github.event_name == 'workflow_dispatch')
     runs-on: macos-15
+    env:
+      ESBUILD_VERSION: '0.28.2'
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

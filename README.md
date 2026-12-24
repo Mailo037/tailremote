@@ -80,6 +80,10 @@ Open **Access** in TailRemote and choose what happens when someone new connects.
 
 Viewers cannot click or type in TailRemote's own windows, even with full control. Full control still covers the rest of the computer, including the terminal and task manager. Choose **View only** or **Ask first** for people you do not fully trust.
 
+## Updates
+
+TailRemote looks for new versions in the releases of this fork. Version 2.6.6 and older still ask the original project, so install the next version once by hand. On Arch Linux you build the package yourself, so there are no automatic updates.
+
 ## Command line
 
 ```sh
