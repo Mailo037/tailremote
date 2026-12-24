@@ -1,3 +1,5 @@
+> **Note:** This translation describes the original TailRemote by Lewis Orton. Sizes, downloads and features differ in this fork. See the [English README](../../README.md).
+
 <div align="center">
 
 <br />

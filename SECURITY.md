@@ -1,5 +1,7 @@
 # Security Policy
 
+> **Note:** This is an unofficial fork. The release and reporting links below belong to the original project.
+
 ## Security Model
 
 TailRemote is designed around peer-to-peer, end-to-end encrypted remote access:

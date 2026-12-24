@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-TailRemote is a lightweight (~0.5 MB) native remote desktop host for macOS, Windows, and Linux (Wayland) paired with a zero-dependency vanilla ES module web viewer in `web/`.
+TailRemote is an unofficial fork of LewisOrton/tailremote: a lightweight native remote desktop host for macOS, Windows, and Linux (Wayland) paired with a zero-dependency vanilla ES module web viewer in `web/`.
 
 - **Visual Design System**: See [DESIGN.md](DESIGN.md). Always follow its token palette, corner radii, icon treatment, motion rules, and anti-clutter rules when editing `web/`.
 - **Build, Packaging & Testing**: See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Keep [README.md](README.md) focused on the product description for end users.
