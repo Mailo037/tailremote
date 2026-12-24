@@ -140,6 +140,7 @@ Source: https://github.com/Mailo037/tailremote
 
 Files: *
 Copyright: 2025-2026 Lewis Orton
+           2026 Mailo037
 License: AGPL-3.0-only
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU Affero General Public License version 3
@@ -185,7 +186,7 @@ Version: ${VERSION}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
-Maintainer: Lewis Orton <hello@lewiso.com>
+Maintainer: Mailo037 <159426964+Mailo037@users.noreply.github.com>
 Homepage: https://github.com/Mailo037/tailremote
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${DEPENDS}

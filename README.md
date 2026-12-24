@@ -12,6 +12,10 @@ An unofficial fork of [TailRemote by Lewis Orton](https://github.com/LewisOrton/
 
 **[Download](https://github.com/Mailo037/tailremote/releases/latest)** &nbsp;·&nbsp; **[Changelog](CHANGELOG.md)** &nbsp;·&nbsp; **[Original project](https://github.com/LewisOrton/tailremote)**
 
+<sub>
+<b>English</b> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.pt.md">Português</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a>
+</sub>
+
 </div>
 
 <br />

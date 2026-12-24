@@ -1,185 +1,110 @@
-> **Note:** This translation describes the original TailRemote by Lewis Orton. Sizes, downloads and features differ in this fork. See the [English README](../../README.md).
-
 <div align="center">
 
 <br />
 
 <img src="../assets/logo.png" width="88" height="88" alt="TailRemote" />
 
-# TailRemote
+# TailRemote (Fork)
 
-**Der schnellste Remote-Desktop. Nativer 0,5-MB-Host (macOS · Windows · Linux) über Tailscale & LAN.**
+**Sieh und steuere deinen Computer aus jedem Browser, über Tailscale oder dein lokales Netzwerk.**
 
-**[Native Apps: iPad, Android, Desktop & Steam Deck (über Steam) · TestFlight beitreten →](https://tailremote.com/de/apps)**
+Ein inoffizieller Fork von [TailRemote von Lewis Orton](https://github.com/LewisOrton/tailremote), mit einem gemeinsamen Desktop-Fenster, Zugriffskontrolle für Zuschauer und einer Android-App.
 
-**[Website](https://tailremote.com/de)** &nbsp;·&nbsp; **[Docs](https://tailremote.com/de/docs)** &nbsp;·&nbsp; **[#1 Benchmark](https://tailremote.com/blog/fastest-remote-desktop-benchmark)** &nbsp;·&nbsp; **[Mac-Benchmark](https://tailremote.com/blog/best-remote-desktop-for-mac-benchmark)** &nbsp;·&nbsp; **[Unterstützen](https://buymeacoffee.com/lewisorton)**
-
-<sub>
-<a href="../../README.md">English</a> ·
-<a href="README.zh-CN.md">简体中文</a> ·
-<a href="README.zh-TW.md">繁體中文</a> ·
-<a href="README.ja.md">日本語</a> ·
-<a href="README.ko.md">한국어</a> ·
-<b>Deutsch</b> ·
-<a href="README.fr.md">Français</a> ·
-<a href="README.es.md">Español</a> ·
-<a href="README.pt.md">Português</a>
-</sub>
-
-<br /><br />
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/hero-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/hero-light.svg" />
-  <img src="../assets/hero-dark.svg" width="900" alt="TailRemote: nativer Host unter 0,5 MB für macOS, Windows und Linux (Wayland), streamt 120fps Hardware-HEVC per P2P WebRTC in jeden Browser" />
-</picture>
-
-</div>
-
-<br />
-
-> Jeder moderne Browser dekodiert bereits Hardware-HEVC über WebRTC. Deine Geräte teilen sich bereits einen verschlüsselten WireGuard-Tunnel. Dennoch verlangen Remote-Desktop-Tools immer noch 100 MB große Electron-Clients, Cloud-Konten und Drittanbieter-Relays.
->
-> **TailRemote ist der fehlende native 0,5-MB-Host.** Installiere ihn auf macOS, Windows oder Linux (Wayland), öffne einen Link oder scanne den QR-Code auf einem Computer, iPad oder Smartphone, und dein Bildschirm ist sofort da - mit bis zu 120fps, Peer-to-Peer.
-
-<br />
-
-## Schnellstart
-
-Lass es von deinem KI-Agenten installieren:
-
-```text
-Lies https://tailremote.com/SKILL.md und installiere TailRemote auf diesem Rechner.
-```
-
-Oder auf dem traditionellen Weg:
-
-| Plattform | Voraussetzungen | Direkter Download |
-| :--- | :--- | :--- |
-| **macOS** | macOS 13.0+ (Apple Silicon) | [TailRemote-arm64.dmg](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-arm64.dmg) (0,57 MB) · [R2-Mirror](https://dl.tailremote.com/releases/latest/TailRemote-arm64.dmg) |
-| **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0,53 MB) · [Portable .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2-Mirror](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
-| **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0,30 MB) · [Support-Matrix](../../linux/README.md) |
-
-1. **Host installieren** - unter macOS **TailRemote.app** in `/Applications` ziehen und **Bildschirmaufnahme** sowie **Bedienungshilfen** erlauben; unter Windows das Installationsprogramm ausführen (siehe [windows/README.md](../../windows/README.md)); unter Linux (Wayland) das `.pkg.tar.zst`- oder `.deb`-Paket installieren und `tailremote-host.service` aktivieren (vollständige Support-Matrix in [linux/README.md](../../linux/README.md)).
-2. **HTTPS-Zertifikate** („HTTPS Certificates“) in deiner [Tailscale Admin Console](https://login.tailscale.com/admin/dns) aktivieren - oder TailRemote in den **LAN / VPN**-Modus für lokale Netze, Headscale, NetBird, ZeroTier oder eigenes WireGuard schalten.
-3. **Verbinden:** Öffne `https://<your-machine>.ts.net:7443` im Browser oder scanne den QR-Code in TailRemote - ohne TailRemote-Viewer-App (im Tailscale-Modus muss das Gerät im Tailnet sein; im LAN-/VPN-Modus direkt öffnen).
-
-> **Restriktive Tailscale-Grants / Firewalls:** Die Web-UI nutzt `tcp:7443`, während WebRTC-Medien dynamisches Peer-to-Peer-UDP (`udp:*`) verwenden. Erlaube beides vom Viewer zum Host, damit ICE nicht bei `checking` hängen bleibt.
-
-<br />
-
-## Vergleich
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/compare-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/compare-light.svg" />
-  <img src="../assets/compare-dark.svg" width="800" alt="Funktionsvergleich von TailRemote mit TeamViewer, RustDesk, Parsec und Moonlight + Sunshine" />
-</picture>
-</div>
-
-<details>
-<summary>Vollständige Vergleichstabelle anzeigen</summary>
-
-| | **TailRemote** | TeamViewer | RustDesk | Parsec | Moonlight + Sunshine |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Browser-Viewer (keine Viewer-App)** | **Jeder Browser** | Kostenpflichtig / Konto | Pro / Vorschau | Chromium (Windows-Hosts) | Nein |
-| **Host-Größe** | **~0.5 MB** (macOS / Win / Linux) | 65–200 MB | 26–89 MB | 50–120 MB installiert (3–5 MB Downloader) | 10–43 MB (Sunshine) |
-| **Kein Konto / keine Paywall** | **Ja** (AGPL-3.0, P2P) | Kostenpflichtig / Popups | **Ja** (Self-Host) | Konto / Warp kostenpflichtig | **Ja** |
-| **120fps Hardware-HEVC** | **Ja** | Nein (max. 60fps) | **Ja** | **Ja** | **Ja** |
-| **Virtueller Bildschirm + Anpassung** | **Ja** (macOS / Win / Linux) | Kostenpflichtig / begrenzt | Nur Windows | Windows (Extras kostenpflichtig) | Externes VDD |
-| **Fernentsperrung (Sperre / UAC)** | **Ja** | **Ja** | **Ja** | **Ja** | **Ja** |
-| **Agent-freundlich** | **Ja** (CLI + `SKILL.md`) | Nein | Nein | Nein | Nein |
-| **Linux-Host** | **Ja** (Wayland · [Matrix](../../linux/README.md)) | **Ja** | **Ja** | Nur Client | **Ja** |
-| **HDR10-Streaming** | **Ja** (Windows) | Nein | Nein | Nein | **Ja** |
-| **Spontaner Support (ohne VPN)** | Nein | **Ja** | **Ja** | Konto | Nein |
-| **4:4:4-Chroma** | Nein (4:2:0) | Nein | **Ja** | Kostenpflichtig (Warp) | **Ja** |
-| **Gamepad** | Nein | Nein | Nein | **Ja** | **Ja** |
-
-</details>
-
-<br />
-
-## Unter der Haube
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/arch-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/arch-light.svg" />
-  <img src="../assets/arch-dark.svg" width="900" alt="TailRemote Zero-Relay-P2P-Architektur: Jeder Browser verbindet sich direkt per WebRTC DTLS/SRTP über Tailscale WireGuard oder LAN mit dem macOS-, Windows- oder Linux-Host ohne Cloud-Server" />
-</picture>
-<br /><br />
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/stack-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/stack-light.svg" />
-  <img src="../assets/stack-dark.svg" width="900" alt="TailRemote nativer Stack ohne Framework: ScreenCaptureKit, DXGI und Wayland/PipeWire, VideoToolbox, NVENC/AMF/QSV und VA-API Hardware-HEVC sowie eigenes TailRTC ohne Electron oder Qt" />
-</picture>
-</div>
-
-<br />
-
-- **Eigene reine C-WebRTC-Engine (`TailRTC`)** - Ersetzt Googles mehrere MB großes `libwebrtc` durch einen schlanken C11-Stack ([`tailrtc/`](../../tailrtc/README.md)) mit Hardware-HEVC/H.264-Video (`VideoToolbox`, NVENC, AMF, QuickSync, VA-API), Opus-Audio (Apple `AudioToolbox` auf macOS, integriertes `TailOpus` auf Windows & Linux), Überlastkontrolle und Datenkanälen. Verkleinert die signierte macOS `.dmg` auf **`0,57 MB`**.
-- **Native Hosts ohne Frameworks** - Direkt gegen OS-APIs geschrieben: reines AppKit + `Network.framework` auf macOS, reines Win32/Direct2D + Winsock2 auf Windows (`0,53 MB` Installer) sowie eine native C11-Wayland-Hub-UI, PipeWire-Audio, Wayland-/Portal-Capture & -Eingabe, Zwischenablage, automatisches Display-Aufwecken & Ruhezustandssperre und Wake-on-LAN unter Linux ([linux/README.md](../../linux/README.md)). Kein WebView, kein FFmpeg, keine externen DLLs.
-- **Für Desktop und Touch gebaut** - Öffnet auf macOS und Windows rahmenlose Desktop-Fenster bzw. unter Linux die native Wayland-Hub-UI; auf Smartphones und Tablets bietet TailRemote einen flüssigen lokalen Cursor, schwebende Touch-Steuerung mit einhändigem Halten-und-Ziehen, OS-abhängige Modifikatortasten (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), die Stream-Modi **`Maxxing`** / **`Datensparmodus`** sowie 3-Zonen-Drag-and-Drop (**Downloads**, **Desktop**, **Zwischenablage**).
-- **Virtuelle Bildschirme & Fernentsperrung** - Native HiDPI-Retina-Bildschirme auf Headless-Macs, 1-Klick-Installation des Open-Source-VDD auf Windows mit SHA-256-Prüfung, native virtuelle Bildschirme unter Linux (Hyprland, Sway, GNOME und KDE Plasma 6) sowie ein winziger lokaler `SMAppService`-LaunchDaemon / Windows-Dienst für Sperrbildschirm- und UAC-Eingaben.
-
-<br />
-
-## CLI & KI-Agenten
-
-macOS, Windows und Linux liefern eine `tailremote`-CLI mit klarer Klartext-Ausgabe für Menschen und KI-Agenten mit (Details in [SKILL.md](../../SKILL.md)):
-
-```sh
-tailremote start                                           # Host lautlos starten & URL ausgeben (Linux: tailremote up)
-tailremote status                                          # URL, Displays, Berechtigungen, Sitzungen & Peers
-tailremote wake <peer|mac>                                 # Schlafenden Peer per LAN oder Tailnet-Relay wecken (macOS / Windows)
-tailremote display add --width 1920 --height 1080 --hidpi  # 2x HiDPI virtuelles Display anlegen (macOS)
-tailremote stop                                            # Host stoppen (Linux: systemctl --user stop tailremote-host.service)
-```
-
-<details>
-<summary><b>Aus dem Quellcode bauen &amp; Entwicklung</b></summary>
-
-<br />
-
-```sh
-# macOS (Swift 5.10+ / Xcode Command Line Tools)
-./macos/install.sh
-open ~/Applications/TailRemote.app
-
-# Windows (CMake 3.24+ / Visual Studio 2022 Build Tools)
-.\windows\build.ps1 -Architecture x64
-
-# Linux (CMake + Ninja + Wayland + PipeWire + OpenSSL)
-cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build linux/build
-```
-
-Anleitungen für Apple-Notarisierung (`macos/release.sh`), Benchmarks und E2E-Tests findest du in **[docs/DEVELOPMENT.md](../DEVELOPMENT.md)**.
-
-</details>
-
-<br />
-
-## Philosophie
-
-TailRemote ist ein **meinungsstarkes Open-Source-Projekt** (ohne externe Code-Beiträge), das im Clean-Room-Ansatz gepflegt wird; externe Pull Requests sowie vorgeschlagene Code-Patches oder Implementierungen werden weder benötigt noch angenommen (externe PRs werden automatisch geschlossen). Wirklich hilfreich ist ein [Issue](https://github.com/LewisOrton/tailremote/issues) mit klaren Fehlerberichten samt Reproduktionsschritten, Testfällen, Diagnosedaten aus der Praxis (einschließlich `tailremote status`) oder Feature- und Design-Ideen.
-
-<br />
-
-## Unterstützen
-
-Wenn TailRemote dir ein kostenpflichtiges Remote-Desktop-Abo erspart hat, unterstütze gerne die Weiterentwicklung:
-
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20TailRemote-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=000000)](https://buymeacoffee.com/lewisorton)
-
----
-
-<div align="center">
+**[Download](https://github.com/Mailo037/tailremote/releases/latest)** &nbsp;·&nbsp; **[Änderungsprotokoll](../../CHANGELOG.md)** &nbsp;·&nbsp; **[Originalprojekt](https://github.com/LewisOrton/tailremote)**
 
 <sub>
-Lizenziert unter <a href="../../LICENSE">AGPL-3.0</a> · <a href="../../SECURITY.md">Sicherheit</a> · <a href="../../THIRD_PARTY_LICENSES.md">Drittanbieter-Lizenzen</a> · Keine Verbindung zu Tailscale Inc.<br />
-Entwickelt von <a href="https://lewiso.com/about">Lewis Orton</a> · <a href="https://buymeacoffee.com/lewisorton">Unterstützen</a>
+<a href="../../README.md">English</a> · <b>Deutsch</b> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </sub>
 
 </div>
+
+<br />
+
+Installiere TailRemote auf dem Computer, den du steuern willst. Öffne dann seinen Link oder scanne seinen QR-Code auf einem anderen Computer, Tablet oder Smartphone. Bild und Ton gehen direkt zwischen den beiden Geräten hin und her, ohne TailRemote-Konto und ohne Cloud-Server dazwischen.
+
+## Was dieser Fork neu bringt
+
+Dieser Fork basiert auf TailRemote 2.4.0.
+
+- **Ein Desktop-Fenster:** Der Hub hat unter Windows, macOS und Linux das gleiche Design und den gleichen Code. Die Windows-Versionen enthalten ihn schon. macOS und Linux bekommen ihn mit der nächsten Version.
+- **Zugriff für Zuschauer:** Wähle zwischen Vollzugriff, Nur zuschauen und Erst fragen. Du kannst einen Zuschauer jederzeit ändern oder trennen.
+- **Android-App:** Computer speichern, QR-Codes scannen, sehen, wer online ist, und die App direkt in der App aktualisieren.
+- **Neues Viewer-Design:** ruhiges Grau und Schwarz, mit einer Werkzeugleiste, die du verschieben oder an jeden Rand andocken kannst.
+- **Eigene Gerätenamen und Symbole:** Gib jedem Computer einen Namen, ein Symbol oder dein eigenes Bild.
+
+Der schnelle Kern für Video, Audio und Netzwerk stammt aus dem Originalprojekt.
+
+## Download
+
+Die Dateien findest du in der [neuesten Version](https://github.com/Mailo037/tailremote/releases/latest).
+
+| System | Braucht | Datei | Größe |
+| :--- | :--- | :--- | ---: |
+| **Windows** | Windows 10 oder 11 (x64) | `windows-x64-setup.exe` oder die portable `.zip` | 2,3 MB |
+| **macOS** | macOS 13 oder neuer, Apple Silicon | `macos-arm64.dmg` | 0,8 MB |
+| **Linux** | Ubuntu 24.04+ oder Debian mit Wayland (amd64, arm64) | `.deb` | 0,3 MB |
+| **Android** (nur Viewer) | Android 8 oder neuer | `android.apk` | 0,1 MB |
+
+Die Größen stammen von den Versionen 2.6.5 und 2.6.6. Die Downloads für macOS und Linux werden größer, sobald sie den Hub enthalten.
+
+Die Version 2.6.6 hat keine Datei für macOS. Nimm auf einem Mac [2.6.5](https://github.com/Mailo037/tailremote/releases/tag/v2.6.5), bis die nächste Version da ist.
+
+## Erste Schritte
+
+1. **Installiere den Host** auf dem Computer, den du steuern willst.
+   - **Windows:** Führe die Setup-Datei aus.
+   - **macOS:** Zieh TailRemote in den Ordner „Programme“ und erlaube dann **Bildschirmaufnahme** und **Bedienungshilfen**.
+   - **Linux:** Installiere die `.deb` und führe `systemctl --user enable --now tailremote-host.service` aus. Welche Desktops unterstützt werden, steht in [linux/README.md](../../linux/README.md).
+2. **Wähle eine Verbindung.**
+   - **Tailscale:** Aktiviere HTTPS-Zertifikate in der [Tailscale-Admin-Konsole](https://login.tailscale.com/admin/dns). Beide Geräte brauchen Zugang zu deinem Tailnet.
+   - **LAN / VPN:** Stell TailRemote auf diesen Modus für dein Heimnetz, Headscale, NetBird, ZeroTier oder WireGuard.
+3. **Verbinde dich.** Öffne den Link, den TailRemote anzeigt, oder scanne den QR-Code. Jeder moderne Browser funktioniert.
+
+Wenn die Verbindung bei strengen Tailscale-Regeln oder einer Firewall hängen bleibt, erlaube `tcp:7443` und `udp:*` vom Viewer zum Host.
+
+## Was es kann
+
+- Den Bildschirm mit Hardware-HEVC oder H.264 streamen, mit bis zu 120 fps
+- Den Ton des Computers abspielen
+- Die Zwischenablage teilen und Dateien per Drag-and-drop senden
+- Touch-Steuerung für Smartphones und Tablets
+- Virtuelle Bildschirme hinzufügen, auch für Computer ohne Monitor
+- Schlafende Computer über das Netzwerk aufwecken
+- Den Sperrbildschirm unter Windows und macOS aus der Ferne entsperren
+
+Manche Funktionen hängen von deinem System und deiner Grafikkarte ab.
+
+## Bestimme, wer was darf
+
+Öffne in TailRemote **Zugriff** und wähle, was passiert, wenn sich jemand Neues verbindet.
+
+- **Vollzugriff:** Die Person kann den Computer benutzen. Das ist nach der Installation eingestellt.
+- **Nur zuschauen:** Sie kann zusehen und zuhören. Maus, Tastatur, Zwischenablage, Dateien und Bildschirmeinstellungen sind gesperrt.
+- **Erst fragen:** Du gibst jeden neuen Zuschauer frei. Vergleiche die Anfragenummer, bevor du zustimmst. Anfragen verfallen nach 90 Sekunden.
+
+Zuschauer können in den eigenen Fenstern von TailRemote nicht klicken oder tippen, auch nicht mit Vollzugriff. Vollzugriff umfasst trotzdem den Rest des Computers, auch das Terminal und den Task-Manager. Wähle **Nur zuschauen** oder **Erst fragen** für Leute, denen du nicht ganz vertraust.
+
+## Updates
+
+TailRemote sucht in den Releases dieses Forks nach neuen Versionen. Version 2.6.6 und älter fragen noch beim Originalprojekt nach, installiere die nächste Version deshalb einmal von Hand. Unter Arch Linux baust du das Paket selbst, daher gibt es dort keine automatischen Updates.
+
+## Befehlszeile
+
+```sh
+tailremote status              # Adresse, Bildschirme und Geräte anzeigen
+tailremote start               # Host starten (Linux: tailremote up)
+tailremote stop                # Host stoppen (Linux: systemctl --user stop tailremote-host.service)
+tailremote wake <device>       # Schlafenden Computer aufwecken
+```
+
+## Selbst bauen
+
+Siehe [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) für den Host, [hub/README.md](../../hub/README.md) für das Desktop-Fenster und [tailrtc/README.md](../../tailrtc/README.md) für die Videoverbindung.
+
+## Danksagung und Lizenz
+
+TailRemote wurde von [Lewis Orton](https://github.com/LewisOrton) erschaffen. Dieser Fork wird von [Mailo037](https://github.com/Mailo037) gepflegt und steht in keiner Verbindung zum Originalprojekt oder zu Tailscale Inc. Bitte melde Probleme mit diesem Fork nicht beim Originalprojekt.
+
+Die ursprünglichen Benchmarks, die Website und die nativen Apps findest du auf [tailremote.com](https://tailremote.com). Sie beschreiben die Originalversion, nicht diesen Fork.
+
+Lizenziert unter [AGPL-3.0](../../LICENSE), wie das Original. Siehe auch [Lizenzen von Drittanbietern](../../THIRD_PARTY_LICENSES.md) und [Sicherheit](../../SECURITY.md).

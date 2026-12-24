@@ -1,185 +1,110 @@
-> **Note:** This translation describes the original TailRemote by Lewis Orton. Sizes, downloads and features differ in this fork. See the [English README](../../README.md).
-
 <div align="center">
 
 <br />
 
 <img src="../assets/logo.png" width="88" height="88" alt="TailRemote" />
 
-# TailRemote
+# TailRemote（分支版）
 
-**最快的远程桌面。0.5 MB 原生被控端（macOS · Windows · Linux），支持 Tailscale 与局域网直连。**
+**通过 Tailscale 或局域网，用任意浏览器查看和控制你的电脑。**
 
-**[原生客户端：iPad、Android、桌面端与 Steam Deck（经由 Steam）· 报名 TestFlight →](https://tailremote.com/zh/apps)**
+这是 [Lewis Orton 的 TailRemote](https://github.com/LewisOrton/tailremote) 的非官方分支，提供统一的桌面窗口、观看者访问控制和 Android 应用。
 
-**[官网](https://tailremote.com/zh)** &nbsp;·&nbsp; **[文档](https://tailremote.com/zh/docs)** &nbsp;·&nbsp; **[对比 UU 远程](https://tailremote.com/zh/compare/uu-remote)** &nbsp;·&nbsp; **[实测第一](https://tailremote.com/blog/fastest-remote-desktop-benchmark)** &nbsp;·&nbsp; **[Mac 评测](https://tailremote.com/blog/best-remote-desktop-for-mac-benchmark)** &nbsp;·&nbsp; **[赞助](https://buymeacoffee.com/lewisorton)**
-
-<sub>
-<a href="../../README.md">English</a> ·
-<b>简体中文</b> ·
-<a href="README.zh-TW.md">繁體中文</a> ·
-<a href="README.ja.md">日本語</a> ·
-<a href="README.ko.md">한국어</a> ·
-<a href="README.de.md">Deutsch</a> ·
-<a href="README.fr.md">Français</a> ·
-<a href="README.es.md">Español</a> ·
-<a href="README.pt.md">Português</a>
-</sub>
-
-<br /><br />
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/hero-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/hero-light.svg" />
-  <img src="../assets/hero-dark.svg" width="900" alt="TailRemote: 小于 0.5 MB 的 macOS、Windows 与 Linux (Wayland) 原生被控端，通过 P2P WebRTC 向任意浏览器串流 120fps 硬件 HEVC" />
-</picture>
-
-</div>
-
-<br />
-
-> 现代浏览器早已原生支持 WebRTC 硬件 HEVC 解码，你的设备之间也早已有了加密的 WireGuard 隧道。但远程桌面软件依然要求你安装上百 MB 的 Electron 客户端、注册云端账号、经过第三方中转服务器。
->
-> **TailRemote 就是那块缺失的 0.5 MB 原生被控端。** 在 macOS、Windows 或 Linux (Wayland) 上安装后，用任意电脑、iPad 或手机浏览器打开链接或扫码即可直连，最高 120fps，端到端 P2P。
-
-<br />
-
-## 快速开始
-
-让你的 Agent 自动安装：
-
-```text
-请阅读 https://tailremote.com/SKILL.zh.md 并在这台电脑上安装 TailRemote。
-```
-
-或者，如果你更习惯传统方式：
-
-| 平台 | 系统要求 | 直接下载 |
-| :--- | :--- | :--- |
-| **macOS** | macOS 13.0+ (Apple Silicon) | [TailRemote-arm64.dmg](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-arm64.dmg) (0.57 MB) · [R2 镜像](https://dl.tailremote.com/releases/latest/TailRemote-arm64.dmg) |
-| **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.53 MB) · [便携版 .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 镜像](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
-| **Linux** | Wayland · Arch (x86_64) · Ubuntu / Debian (amd64 / arm64) | [Arch `.pkg.tar.zst` & Ubuntu/Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0.30 MB) · [支持矩阵](../../linux/README.md) |
-
-1. **安装被控端**：macOS 将 **TailRemote.app** 拖入 `/Applications` 并授予**屏幕录制**与**辅助功能**权限；Windows 运行单文件安装程序（详见 [windows/README.md](../../windows/README.md)）；Linux (Wayland) 安装 `.pkg.tar.zst` 或 `.deb` 包并启用 `tailremote-host.service`（完整支持矩阵见 [linux/README.md](../../linux/README.md)）。
-2. **开启 HTTPS 证书**：在 [Tailscale 控制台](https://login.tailscale.com/admin/dns) 开启 HTTPS 证书；或切换为**局域网 / VPN** 模式，兼容本地局域网、Headscale、NetBird、ZeroTier 或自建 WireGuard。
-3. **打开即连**：在任意浏览器访问 `https://<你的主机名>.ts.net:7443`，或直接扫描 TailRemote 窗口中的二维码；无需安装 TailRemote 控制端（Tailscale 模式需控制设备已接入 tailnet，局域网 / VPN 模式直接打开）。
-
-> **严格的 Tailscale 权限 / 防火墙：** Web 界面使用 `tcp:7443`，WebRTC 媒体使用临时点对点 UDP（`udp:*`）。请同时放行控制端到被控端的这两个通道，避免 ICE 卡在 `checking`。
-
-<br />
-
-## 对比
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/compare-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/compare-light.svg" />
-  <img src="../assets/compare-dark.svg" width="800" alt="TailRemote 与 TeamViewer、RustDesk、Parsec 和 Moonlight + Sunshine 的功能对比" />
-</picture>
-</div>
-
-<details>
-<summary>查看完整文字对比表</summary>
-
-| | **TailRemote** | TeamViewer | RustDesk | Parsec | Moonlight + Sunshine |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **浏览器控制端（免装应用）** | **任意浏览器** | 付费 / 需账号 | Pro / 预览 | Chromium（Windows 被控端） | 不支持 |
-| **被控端体积** | **~0.5 MB** (macOS / Win / Linux) | 65–200 MB | 26–89 MB | 安装后 50–120 MB（下载器 3–5 MB） | 10–43 MB (Sunshine) |
-| **无需账号 / 无付费墙** | **支持** (AGPL-3.0, P2P) | 付费 / 弹窗 | **支持** (自建) | 需账号 / Warp 付费 | **支持** |
-| **120fps 硬件 HEVC** | **支持** | 不支持 (最高 60fps) | **支持** | **支持** | **支持** |
-| **虚拟显示器 + 分辨率匹配** | **支持** (macOS / Win / Linux) | 付费 / 受限 | 仅 Windows | Windows（额外功能付费） | 外部 VDD |
-| **远程解锁（锁屏 / UAC）** | **支持** | **支持** | **支持** | **支持** | **支持** |
-| **Agent 友好** | **支持** (CLI + `SKILL.md`) | 不支持 | 不支持 | 不支持 | 不支持 |
-| **Linux 被控端** | **支持** (Wayland · [支持矩阵](../../linux/README.md)) | **支持** | **支持** | 仅客户端 | **支持** |
-| **HDR10 串流** | **支持** (Windows) | 不支持 | 不支持 | 不支持 | **支持** |
-| **临时远程协助（无需 VPN）** | 不支持 | **支持** | **支持** | 需账号 | 不支持 |
-| **4:4:4 色度** | 不支持 (4:2:0) | 不支持 | **支持** | 付费（Warp） | **支持** |
-| **手柄** | 不支持 | 不支持 | 不支持 | **支持** | **支持** |
-
-</details>
-
-<br />
-
-## 技术架构
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/arch-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/arch-light.svg" />
-  <img src="../assets/arch-dark.svg" width="900" alt="TailRemote 零中转 P2P 架构：任意浏览器通过 Tailscale WireGuard 或局域网以 WebRTC DTLS/SRTP 直连 macOS、Windows 或 Linux 被控端，无需云端中转服务器" />
-</picture>
-<br /><br />
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/stack-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="../assets/stack-light.svg" />
-  <img src="../assets/stack-dark.svg" width="900" alt="TailRemote 无框架原生软件架构：采用 ScreenCaptureKit、DXGI 与 Wayland/PipeWire 抓屏，VideoToolbox、NVENC/AMF/QSV 与 VA-API 硬件 HEVC 编码及自研 TailRTC，不依赖 Electron 或 Qt" />
-</picture>
-</div>
-
-<br />
-
-- **自研纯 C WebRTC 引擎（`TailRTC`）**：以精巧的 C11 协议栈（[`tailrtc/`](../../tailrtc/README.md)）替代庞大的 Google `libwebrtc`，支持硬件 HEVC/H.264 视频（`VideoToolbox`、NVENC、AMF、QuickSync、VA-API）、Opus 音频（macOS 使用 Apple `AudioToolbox`，Windows 与 Linux 使用内置 `TailOpus`）、拥塞控制与数据通道，将签名后的 macOS `.dmg` 压到 **`0.57 MB`**。
-- **零框架原生被控端**：直接基于操作系统原生 API 编写：macOS 为纯 AppKit + `Network.framework`，Windows 为纯 Win32/Direct2D + Winsock2（`0.53 MB` 安装器），Linux 为纯 C11 原生 Wayland Hub 界面、PipeWire 音频、Wayland/Portal 抓屏与输入、剪贴板、自动亮屏与防休眠以及网络唤醒（Wake-on-LAN，详见 [linux/README.md](../../linux/README.md)）。无 WebView、无 FFmpeg、无第三方运行时 DLL。
-- **为桌面与触控而生**：macOS 与 Windows 自动以无边框独立应用窗口打开，Linux 提供原生 Wayland Hub 界面；手机与平板端提供流畅本地光标、支持单手按住滑动拖拽的悬浮触控栏、随系统自适应的修饰键（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**拉满** / **省流** 串流模式以及三区拖拽文件传输（**下载**、**桌面**、**剪贴板**）。
-- **虚拟显示器与远程解锁**：无显示器 Mac 原生创建 HiDPI Retina 虚拟屏，Windows 一键安装开源虚拟显示器驱动（带 SHA-256 校验），Linux 原生支持虚拟显示器（Hyprland、Sway、GNOME 与 KDE Plasma 6），并通过仅监听本地的轻量后台服务（`SMAppService` / Windows 服务）支持锁屏与 UAC 远程输入。
-
-<br />
-
-## CLI 与 AI Agent 自动化
-
-macOS、Windows 和 Linux 均内置纯文本输出的 `tailremote` CLI，方便人与 AI Agent 直接读取（完整 Agent 指引见 [SKILL.md](../../SKILL.md)）：
-
-```sh
-tailremote start                                           # 静默启动被控端并输出访问链接 (Linux: tailremote up)
-tailremote status                                          # 查询链接、显示器、权限、会话与在线节点
-tailremote wake <peer|mac>                                 # 通过局域网或 Tailnet 中继唤醒休眠节点 (macOS / Windows)
-tailremote display add --width 1920 --height 1080 --hidpi  # 创建 2x HiDPI 虚拟显示器 (macOS)
-tailremote stop                                            # 停止被控端 (Linux: systemctl --user stop tailremote-host.service)
-```
-
-<details>
-<summary><b>从源码构建与开发</b></summary>
-
-<br />
-
-```sh
-# macOS (Swift 5.10+ / Xcode Command Line Tools)
-./macos/install.sh
-open ~/Applications/TailRemote.app
-
-# Windows (CMake 3.24+ / Visual Studio 2022 Build Tools)
-.\windows\build.ps1 -Architecture x64
-
-# Linux (CMake + Ninja + Wayland + PipeWire + OpenSSL)
-cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build linux/build
-```
-
-Apple 公证（`macos/release.sh`）、基准测试与端到端测试指南见 **[docs/DEVELOPMENT.md](../DEVELOPMENT.md)**。
-
-</details>
-
-<br />
-
-## 理念
-
-TailRemote 是一个**独立维护的开源项目**（开放源码，不接受外部贡献），代码库由作者严格把控与维护，因此不需要也不接受外部 Pull Request 以及代码补丁或实现建议（外部 PR 会自动关闭）。真正有帮助的参与方式是提交 [Issue](https://github.com/LewisOrton/tailremote/issues)，提供清晰的 Bug 报告与复现步骤、测试用例、真实环境诊断信息（如 `tailremote status`）或功能与设计方向建议。
-
-<br />
-
-## 赞助支持
-
-如果 TailRemote 帮你省下了远控会员费或解决了痛点，欢迎请作者喝杯咖啡，支持后续开发：
-
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20TailRemote-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=000000)](https://buymeacoffee.com/lewisorton)
-
----
-
-<div align="center">
+**[下载](https://github.com/Mailo037/tailremote/releases/latest)** &nbsp;·&nbsp; **[更新日志](../../CHANGELOG.md)** &nbsp;·&nbsp; **[原项目](https://github.com/LewisOrton/tailremote)**
 
 <sub>
-基于 <a href="../../LICENSE">AGPL-3.0</a> 协议开源 · <a href="../../SECURITY.md">安全策略</a> · <a href="../../THIRD_PARTY_LICENSES.md">第三方许可</a> · 与 Tailscale Inc. 无隶属关系<br />
-由 <a href="https://lewiso.com/about">Lewis Orton</a> 构建 · <a href="https://buymeacoffee.com/lewisorton">赞助支持</a>
+<a href="../../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a>
 </sub>
 
 </div>
+
+<br />
+
+在你想控制的电脑上安装 TailRemote。然后在另一台电脑、平板或手机上打开它的链接，或扫描它的二维码。画面和声音在两台设备之间直接传输，无需 TailRemote 账号，中间也没有云服务器。
+
+## 本分支新增了什么
+
+本分支从 TailRemote 2.4.0 开始。
+
+- **统一的桌面窗口**：Hub 在 Windows、macOS 和 Linux 上使用相同的设计和代码。Windows 版本已经包含它。macOS 和 Linux 将在下一个版本中获得。
+- **观看者权限**：可选择完全控制、仅查看或先询问。你随时可以更改某位观看者的权限或断开其连接。
+- **Android 应用**：保存你的电脑、扫描二维码、查看谁在线，并在应用内更新应用。
+- **全新的观看端设计**：沉稳的灰色和黑色，工具栏可以移动或停靠到任意边缘。
+- **自定义设备名称和图标**：为每台电脑选择名称、图标或你自己的图片。
+
+快速的视频、音频和网络核心来自原项目。
+
+## 下载
+
+从[最新版本](https://github.com/Mailo037/tailremote/releases/latest)获取文件。
+
+| 系统 | 要求 | 文件 | 大小 |
+| :--- | :--- | :--- | ---: |
+| **Windows** | Windows 10 或 11 (x64) | `windows-x64-setup.exe`，或便携版 `.zip` | 2.3 MB |
+| **macOS** | macOS 13 或更高版本，Apple Silicon | `macos-arm64.dmg` | 0.8 MB |
+| **Linux** | Ubuntu 24.04+ 或使用 Wayland 的 Debian (amd64, arm64) | `.deb` | 0.3 MB |
+| **Android**（仅观看端） | Android 8 或更高版本 | `android.apk` | 0.1 MB |
+
+以上大小来自 2.6.5 和 2.6.6 版本。macOS 和 Linux 的下载包在包含 Hub 后会变大。
+
+2.6.6 版本没有 macOS 文件。在下一个版本发布前，Mac 上请使用 [2.6.5](https://github.com/Mailo037/tailremote/releases/tag/v2.6.5)。
+
+## 开始使用
+
+1. 在你想控制的电脑上**安装主机端**。
+   - **Windows**：运行安装文件。
+   - **macOS**：将 TailRemote 拖到“应用程序”，然后允许**屏幕录制**和**辅助功能**。
+   - **Linux**：安装 `.deb` 并运行 `systemctl --user enable --now tailremote-host.service`。支持的桌面环境见 [linux/README.md](../../linux/README.md)。
+2. **选择连接方式。**
+   - **Tailscale**：在 [Tailscale 管理控制台](https://login.tailscale.com/admin/dns)中开启 HTTPS 证书。两台设备都需要能访问你的 tailnet。
+   - **LAN / VPN**：对于家庭网络、Headscale、NetBird、ZeroTier 或 WireGuard，请将 TailRemote 切换到此模式。
+3. **连接**。打开 TailRemote 中显示的链接，或扫描二维码。任何现代浏览器都可以。
+
+如果因为严格的 Tailscale 规则或防火墙导致连接卡住，请放行从观看端到主机的 `tcp:7443` 和 `udp:*`。
+
+## 功能
+
+- 使用硬件 HEVC 或 H.264 传输屏幕画面，最高 120 fps
+- 播放电脑的声音
+- 共享剪贴板，通过拖放发送文件
+- 适用于手机和平板的触控操作
+- 添加虚拟显示器，没有显示器的电脑也可以
+- 通过网络唤醒睡眠中的电脑
+- 在 Windows 和 macOS 上远程解锁锁屏
+
+部分功能取决于你的系统和显卡。
+
+## 决定谁能做什么
+
+在 TailRemote 中打开**访问权限**，选择有新用户连接时如何处理。
+
+- **完全控制**：对方可以使用电脑。这是安装后的默认设置。
+- **仅查看**：对方可以观看和收听。鼠标、键盘、剪贴板、文件和显示设置会被阻止。
+- **先询问**：每位新观看者都需要你批准。接受前请核对请求编号。请求在 90 秒后过期。
+
+即使拥有完全控制权限，观看者也无法在 TailRemote 自身的窗口中点击或输入。但完全控制仍涵盖电脑的其他部分，包括终端和任务管理器。对于你不完全信任的人，请选择**仅查看**或**先询问**。
+
+## 更新
+
+TailRemote 从本分支的发布页面查找新版本。2.6.6 及更早版本仍会向原项目查询，因此请手动安装一次下一个版本。在 Arch Linux 上需要自己构建软件包，因此没有自动更新。
+
+## 命令行
+
+```sh
+tailremote status              # 显示地址、显示器和设备
+tailremote start               # 启动主机端 (Linux: tailremote up)
+tailremote stop                # 停止主机端 (Linux: systemctl --user stop tailremote-host.service)
+tailremote wake <device>       # 唤醒睡眠中的电脑
+```
+
+## 自行构建
+
+主机端见 [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md)，桌面窗口见 [hub/README.md](../../hub/README.md)，视频连接见 [tailrtc/README.md](../../tailrtc/README.md)。
+
+## 致谢与许可证
+
+TailRemote 由 [Lewis Orton](https://github.com/LewisOrton) 创建。本分支由 [Mailo037](https://github.com/Mailo037) 维护，与原项目及 Tailscale Inc. 均无关联。请不要向原项目报告本分支的问题。
+
+原版的基准测试、网站和原生应用可在 [tailremote.com](https://tailremote.com) 找到。它们描述的是原版，而不是本分支。
+
+与原项目一样采用 [AGPL-3.0](../../LICENSE) 许可证。另见[第三方许可证](../../THIRD_PARTY_LICENSES.md)和[安全说明](../../SECURITY.md)。
