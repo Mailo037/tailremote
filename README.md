@@ -40,14 +40,12 @@ Get the files from the [latest release](https://github.com/Mailo037/tailremote/r
 
 | System | Needs | File | Size |
 | :--- | :--- | :--- | ---: |
-| **Windows** | Windows 10 or 11 (x64) | `windows-x64-setup.exe`, or the portable `.zip` | 2.3 MB |
-| **macOS** | macOS 13 or newer, Apple Silicon | `macos-arm64.dmg` | 0.8 MB |
-| **Linux** | Ubuntu 24.04+ or Debian with Wayland (amd64, arm64) | `.deb` | 0.3 MB |
+| **Windows** | Windows 10 or 11 (x64) | `windows-x64-setup.exe`, or the portable `.zip` | 2.5 MB |
+| **macOS** | macOS 13 or newer, Apple Silicon | `macos-arm64.dmg` | 4.0 MB |
+| **Linux** | Ubuntu 24.04+ or Debian with Wayland (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android** (viewer only) | Android 8 or newer | `android.apk` | 0.1 MB |
 
-Sizes are from versions 2.6.5 and 2.6.6. The macOS and Linux downloads will grow once they include the Hub.
-
-Release 2.6.6 has no macOS file. Use [2.6.5](https://github.com/Mailo037/tailremote/releases/tag/v2.6.5) on a Mac until the next release.
+Sizes are from version 2.7.0.
 
 ## Get started
 

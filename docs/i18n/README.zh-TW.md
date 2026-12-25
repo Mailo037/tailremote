@@ -40,14 +40,12 @@
 
 | 系統 | 需求 | 檔案 | 大小 |
 | :--- | :--- | :--- | ---: |
-| **Windows** | Windows 10 或 11 (x64) | `windows-x64-setup.exe`，或免安裝版 `.zip` | 2.3 MB |
-| **macOS** | macOS 13 或更新版本，Apple Silicon | `macos-arm64.dmg` | 0.8 MB |
-| **Linux** | Ubuntu 24.04+ 或使用 Wayland 的 Debian (amd64, arm64) | `.deb` | 0.3 MB |
+| **Windows** | Windows 10 或 11 (x64) | `windows-x64-setup.exe`，或免安裝版 `.zip` | 2.5 MB |
+| **macOS** | macOS 13 或更新版本，Apple Silicon | `macos-arm64.dmg` | 4.0 MB |
+| **Linux** | Ubuntu 24.04+ 或使用 Wayland 的 Debian (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android**（僅觀看端） | Android 8 或更新版本 | `android.apk` | 0.1 MB |
 
-以上大小來自 2.6.5 和 2.6.6 版本。macOS 和 Linux 的下載檔在包含 Hub 之後會變大。
-
-2.6.6 版本沒有 macOS 檔案。在下一個版本推出前，Mac 上請使用 [2.6.5](https://github.com/Mailo037/tailremote/releases/tag/v2.6.5)。
+以上大小來自 2.7.0 版本。
 
 ## 開始使用
 

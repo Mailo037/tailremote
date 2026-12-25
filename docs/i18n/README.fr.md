@@ -40,14 +40,12 @@ Récupérez les fichiers dans la [dernière version](https://github.com/Mailo037
 
 | Système | Nécessite | Fichier | Taille |
 | :--- | :--- | :--- | ---: |
-| **Windows** | Windows 10 ou 11 (x64) | `windows-x64-setup.exe`, ou le `.zip` portable | 2,3 MB |
-| **macOS** | macOS 13 ou plus récent, Apple Silicon | `macos-arm64.dmg` | 0,8 MB |
-| **Linux** | Ubuntu 24.04+ ou Debian avec Wayland (amd64, arm64) | `.deb` | 0,3 MB |
+| **Windows** | Windows 10 ou 11 (x64) | `windows-x64-setup.exe`, ou le `.zip` portable | 2,5 MB |
+| **macOS** | macOS 13 ou plus récent, Apple Silicon | `macos-arm64.dmg` | 4,0 MB |
+| **Linux** | Ubuntu 24.04+ ou Debian avec Wayland (amd64, arm64) | `.deb` | 2,4 MB |
 | **Android** (visualiseur seul) | Android 8 ou plus récent | `android.apk` | 0,1 MB |
 
-Les tailles viennent des versions 2.6.5 et 2.6.6. Les téléchargements macOS et Linux grossiront quand ils incluront le Hub.
-
-La version 2.6.6 n’a pas de fichier macOS. Sur Mac, utilisez la [2.6.5](https://github.com/Mailo037/tailremote/releases/tag/v2.6.5) jusqu’à la prochaine version.
+Les tailles viennent de la version 2.7.0.
 
 ## Premiers pas
 

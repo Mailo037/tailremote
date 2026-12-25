@@ -40,14 +40,12 @@
 
 | システム | 必要な環境 | ファイル | サイズ |
 | :--- | :--- | :--- | ---: |
-| **Windows** | Windows 10 または 11 (x64) | `windows-x64-setup.exe`、またはポータブル版の `.zip` | 2.3 MB |
-| **macOS** | macOS 13 以降、Apple Silicon | `macos-arm64.dmg` | 0.8 MB |
-| **Linux** | Ubuntu 24.04+ または Debian と Wayland (amd64, arm64) | `.deb` | 0.3 MB |
+| **Windows** | Windows 10 または 11 (x64) | `windows-x64-setup.exe`、またはポータブル版の `.zip` | 2.5 MB |
+| **macOS** | macOS 13 以降、Apple Silicon | `macos-arm64.dmg` | 4.0 MB |
+| **Linux** | Ubuntu 24.04+ または Debian と Wayland (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android** (ビューアのみ) | Android 8 以降 | `android.apk` | 0.1 MB |
 
-サイズはバージョン 2.6.5 と 2.6.6 のものです。macOS と Linux のダウンロードは、Hub が含まれるようになると大きくなります。
-
-リリース 2.6.6 には macOS 用のファイルがありません。次のリリースまで、Mac では [2.6.5](https://github.com/Mailo037/tailremote/releases/tag/v2.6.5) を使ってください。
+サイズはバージョン 2.7.0 のものです。
 
 ## はじめに
 
