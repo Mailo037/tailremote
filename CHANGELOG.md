@@ -9,7 +9,7 @@ Each release section is the single source of truth for GitHub Release notes (ext
 
 ### Fixes
 - **Silent setup on Windows with a separate administrator account**: After `/VERYSILENT`, TailRemote started under the account that approved the prompt. The signed-in user could then no longer reach the host, and the Hub kept waiting for it. It now starts for the signed-in user.
-- **Install again right after an uninstall on Windows**: The uninstaller marked `TailRemote.exe` for deletion at the next restart. If TailRemote was installed again before that, Windows could delete the new file. The uninstaller no longer does this, and setup clears such marks left by older versions.
+- **Install again right after an uninstall on Windows**: The uninstaller left `TailRemote.exe` behind and marked it for deletion at the next restart. Setup then refused the folder because it was not empty, and Windows could later delete a new installation. The uninstaller now removes everything, and setup clears what older versions left behind.
 
 ## v2.7.0 (2026-12-25)
 

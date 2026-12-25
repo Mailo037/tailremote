@@ -391,6 +391,13 @@ int main() {
             CHECK(kept && *kept == pending({other, L"", other, target}));
             auto none = installer::withoutPendingDeletes(pending({del, L"", del, L""}), {exe});
             CHECK(none && none->empty());
+            // The way Windows 11 writes it.
+            auto counted = installer::withoutPendingDeletes(pending({L"*1" + other, L"", L"*12" + del, L""}), {exe});
+            CHECK(counted && *counted == pending({L"*1" + other, L""}));
+            CHECK(installer::isUninstallLeftover(L"tailremote.exe"));
+            CHECK(installer::isUninstallLeftover(L"TailRemote.exe.removed-123"));
+            CHECK(!installer::isUninstallLeftover(L"TailRemoteHub.exe"));
+            CHECK(!installer::isUninstallLeftover(L"notes.txt"));
             // A rename of the file, a longer name, or unreadable data is left alone.
             CHECK(!installer::withoutPendingDeletes(pending({del, target}), {exe}));
             CHECK(!installer::withoutPendingDeletes(pending({del + L".removed-1", L""}), {exe}));
@@ -435,7 +442,7 @@ int main() {
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
         CHECK(CreateProcessW(psExe.c_str(), liveCleanup.commandLine.data(), nullptr, nullptr, FALSE,
-                             CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                             installer::kDeferredCleanupFlags,
                              liveCleanup.environmentBlock.data(), stage.c_str(), &si, &pi) != 0);
         DWORD waitRc = WaitForSingleObject(pi.hProcess, 15000);
         DWORD exitCode = 1;

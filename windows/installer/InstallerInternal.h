@@ -98,6 +98,16 @@ inline DeferredUninstallCleanup buildDeferredUninstallCleanup(
     return out;
 }
 
+// PowerShell needs a console, even a hidden one. With DETACHED_PROCESS it ends at once without doing anything.
+inline constexpr DWORD kDeferredCleanupFlags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT;
+
+// Files an uninstall can leave behind until the cleanup or the next restart.
+inline bool isUninstallLeftover(const std::wstring &name) {
+    constexpr const wchar_t *kRemoved = L"TailRemote.exe.removed-";
+    return _wcsicmp(name.c_str(), L"TailRemote.exe") == 0 || _wcsicmp(name.c_str(), L"Uninstall.exe") == 0 ||
+           _wcsnicmp(name.c_str(), kRemoved, wcslen(kRemoved)) == 0;
+}
+
 // Takes the raw data of the PendingFileRenameOperations registry value (pairs of source and destination,
 // where an empty destination means "delete at the next restart") and drops the deletions of `paths`.
 // Everything else stays as it is. Returns nothing if there is nothing to drop or the data looks odd.
@@ -122,6 +132,11 @@ inline std::optional<std::vector<wchar_t>> withoutPendingDeletes(const std::vect
     bool dropped = false;
     for (size_t i = 0; i < items.size(); i += 2) {
         const wchar_t *source = items[i].c_str();
+        // Newer Windows versions write "*1\??\C:\..." instead of "\??\C:\...".
+        if (*source == L'*') {
+            ++source;
+            while (*source >= L'0' && *source <= L'9') ++source;
+        }
         if (wcsncmp(source, L"\\??\\", 4) == 0) source += 4;
         const bool drop = items[i + 1].empty() && std::any_of(paths.begin(), paths.end(), [&](const auto &path) {
             return !path.empty() && _wcsicmp(source, path.c_str()) == 0;

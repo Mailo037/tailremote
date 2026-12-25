@@ -87,6 +87,15 @@ static bool isRegisteredInstallDir(const std::wstring &candidate) {
     return false;
 }
 
+static bool hasOnlyUninstallLeftovers(const std::wstring &dir) {
+    bool only = true;
+    const bool listed = fs::forEachDirEntry(dir, [&](const fs::DirEntry &entry) {
+        only = entry.isRegularFile() && !entry.isReparsePoint() && isUninstallLeftover(entry.name);
+        return only;
+    });
+    return listed && only;
+}
+
 bool isSafeInstallDir(const std::wstring &dir, std::wstring &errOut) {
     if (dir.empty() || !fs::isAbsolute(dir)) {
         errOut = L"Please choose a valid install folder.";
@@ -104,6 +113,7 @@ bool isSafeInstallDir(const std::wstring &dir, std::wstring &errOut) {
     }
     if (fs::isEmptyDir(norm)) return true;
     if (isRegisteredInstallDir(norm)) return true;
+    if (hasOnlyUninstallLeftovers(norm)) return true;
     errOut = L"Selected folder is not empty. Choose an empty folder or the existing TailRemote folder.";
     return false;
 }
@@ -694,7 +704,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
         if (CreateProcessW(psExe.c_str(), cleanup.commandLine.data(), nullptr, nullptr, FALSE,
-                           DETACHED_PROCESS | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                           kDeferredCleanupFlags,
                            cleanup.environmentBlock.data(), nullptr, &si, &pi)) {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
