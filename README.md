@@ -91,7 +91,7 @@ When Windows asks for approval, TailRemote can show the prompt on your other com
 1. On the PC that asks, open **Notifications** and choose the devices that may answer. Turn on **Remote unlock** as well.
 2. On the other computers, open **Notifications** and turn on **Notify me on this PC**. In the Android app, open **Requests** and turn on the PC.
 
-Your computers need Tailscale for this. The Android app also works without it, in the same Wi-Fi or LAN as a Windows PC: switch TailRemote on the PC to **LAN / VPN**, scan the QR code with the app, open **Requests** in the app, and then allow the phone on the PC under **Notifications**. The QR code contains the key of the PC, so nobody else in the network can read or change what the phone sends. Updating the PC from the phone works the same way.
+Your computers need Tailscale for this. The Android app also works without it, in the same Wi-Fi or LAN as a Windows PC: switch TailRemote on the PC to **LAN / VPN**, scan the QR code with the app, open **Requests** in the app, and then allow the phone on the PC under **Notifications**. The QR code contains the key of the PC, so nobody else in the network can read or change your replies. Updating the PC from the phone works the same way.
 
 Choose only your own devices: they can then approve changes to the whole PC. Allow a prompt only if you started it yourself.
 
