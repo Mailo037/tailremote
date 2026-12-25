@@ -1,7 +1,10 @@
+mod alerts;
+mod cli;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod peer;
 #[cfg(unix)]
 mod unix;
 
@@ -142,6 +145,69 @@ struct HostResponse {
     error: Option<String>,
 }
 
+/// Asks the local host and waits for the answer.
+fn host_request_sync(method: &str, path: &str, body: Option<&str>, timeout_ms: u64) -> HostResponse {
+    if !path.starts_with('/') {
+        return HostResponse {
+            ok: false,
+            status: 0,
+            body: String::new(),
+            discovery_complete: None,
+            error: Some("Path must start with '/'".into()),
+        };
+    }
+
+    let port = api_port();
+    let origin = format!("http://127.0.0.1:{port}");
+    let url = format!("{origin}{path}");
+    let read_timeout = Duration::from_millis(timeout_ms.clamp(500, 35_000));
+
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(2))
+        .timeout_read(read_timeout)
+        .timeout_write(Duration::from_secs(3))
+        .build();
+
+    let mut req = agent.request(method, &url).set("Origin", &origin);
+    if let Some((key, _)) = read_local_key() {
+        req = req.set("X-TailRemote-Local", &key);
+    }
+
+    let result = match body {
+        Some(payload) if !payload.is_empty() => req
+            .set("Content-Type", "application/json")
+            .send_string(payload),
+        _ => req.call(),
+    };
+
+    let parse_resp = |resp: ureq::Response| {
+        let status = resp.status();
+        let discovery_complete = resp
+            .header("X-Discovery-Complete")
+            .map(|v| v.trim() != "0");
+        let text = resp.into_string().unwrap_or_default();
+        HostResponse {
+            ok: (200..300).contains(&status),
+            status,
+            body: text,
+            discovery_complete,
+            error: None,
+        }
+    };
+
+    match result {
+        Ok(resp) => parse_resp(resp),
+        Err(ureq::Error::Status(_, resp)) => parse_resp(resp),
+        Err(ureq::Error::Transport(t)) => HostResponse {
+            ok: false,
+            status: 0,
+            body: String::new(),
+            discovery_complete: None,
+            error: Some(t.to_string()),
+        },
+    }
+}
+
 #[tauri::command]
 async fn host_request(
     method: String,
@@ -150,74 +216,10 @@ async fn host_request(
     timeout_ms: Option<u64>,
 ) -> HostResponse {
     tauri::async_runtime::spawn_blocking(move || {
-        if !path.starts_with('/') {
-            return HostResponse {
-                ok: false,
-                status: 0,
-                body: String::new(),
-                discovery_complete: None,
-                error: Some("Path must start with '/'".into()),
-            };
-        }
-
-        let port = api_port();
-        let origin = format!("http://127.0.0.1:{port}");
-        let url = format!("{origin}{path}");
-        let read_timeout = Duration::from_millis(timeout_ms.unwrap_or(6000).clamp(500, 35_000));
-
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(2))
-            .timeout_read(read_timeout)
-            .timeout_write(Duration::from_secs(3))
-            .build();
-
-        let mut req = agent.request(&method, &url).set("Origin", &origin);
-        if let Some((key, _)) = read_local_key() {
-            req = req.set("X-TailRemote-Local", &key);
-        }
-
-        let result = match body {
-            Some(payload) if !payload.is_empty() => req
-                .set("Content-Type", "application/json")
-                .send_string(&payload),
-            _ => req.call(),
-        };
-
-        let parse_resp = |resp: ureq::Response| {
-            let status = resp.status();
-            let discovery_complete = resp
-                .header("X-Discovery-Complete")
-                .map(|v| v.trim() != "0");
-            let text = resp.into_string().unwrap_or_default();
-            HostResponse {
-                ok: (200..300).contains(&status),
-                status,
-                body: text,
-                discovery_complete,
-                error: None,
-            }
-        };
-
-        match result {
-            Ok(resp) => parse_resp(resp),
-            Err(ureq::Error::Status(_, resp)) => parse_resp(resp),
-            Err(ureq::Error::Transport(t)) => HostResponse {
-                ok: false,
-                status: 0,
-                body: String::new(),
-                discovery_complete: None,
-                error: Some(t.to_string()),
-            },
-        }
+        host_request_sync(&method, &path, body.as_deref(), timeout_ms.unwrap_or(6000))
     })
     .await
-    .unwrap_or_else(|e| HostResponse {
-        ok: false,
-        status: 0,
-        body: String::new(),
-        discovery_complete: None,
-        error: Some(e.to_string()),
-    })
+    .unwrap_or_else(|e| peer::failure(e.to_string()))
 }
 
 #[tauri::command]
@@ -430,6 +432,14 @@ fn find_chromium_browser() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 
+/// Starts a program that outlives this one. It must not hold on to the output of `tailremote connect`.
+#[cfg(target_os = "windows")]
+fn spawn_quiet(cmd: &mut Command) -> std::io::Result<()> {
+    use std::process::Stdio;
+    cmd.creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.spawn().map(|_| ())
+}
+
 fn open_url_sync(url: &str, app_mode: bool) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("Only http/https URLs are allowed".into());
@@ -441,16 +451,14 @@ fn open_url_sync(url: &str, app_mode: bool) -> Result<(), String> {
             if let Some(browser) = find_chromium_browser() {
                 let mut cmd = Command::new(browser);
                 cmd.arg(format!("--app={url}"));
-                cmd.creation_flags(CREATE_NO_WINDOW);
-                if cmd.spawn().is_ok() {
+                if spawn_quiet(&mut cmd).is_ok() {
                     return Ok(());
                 }
             }
         }
         let mut cmd = Command::new("rundll32.exe");
         cmd.args(["url.dll,FileProtocolHandler", url]);
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+        spawn_quiet(&mut cmd).map_err(|e| e.to_string())
     }
 
     #[cfg(unix)]
@@ -878,105 +886,7 @@ struct OfflineUpdateResult {
 
 #[tauri::command]
 async fn check_github_update(current_version: Option<String>) -> OfflineUpdateResult {
-    tauri::async_runtime::spawn_blocking(move || {
-        let current = current_version
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
-        let api_url = "https://api.github.com/repos/Mailo037/tailremote/releases/latest";
-
-        let raw_json: Result<String, String> = {
-            #[cfg(target_os = "windows")]
-            {
-                let script = format!(
-                    "$ProgressPreference='SilentlyContinue'; $r = Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='TailRemote-Hub/{current}';'Accept'='application/vnd.github+json'}} -Uri '{api_url}' -TimeoutSec 10; $r.Content"
-                );
-                let mut cmd = Command::new("powershell.exe");
-                cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
-                cmd.creation_flags(CREATE_NO_WINDOW);
-                match cmd.output() {
-                    Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
-                    Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
-                    Err(e) => Err(e.to_string()),
-                }
-            }
-            #[cfg(not(target_os = "windows"))]
-            {
-                let mut cmd = Command::new("curl");
-                cmd.args([
-                    "-fsSL",
-                    "--max-time",
-                    "10",
-                    "-H",
-                    "Accept: application/vnd.github+json",
-                    "-A",
-                    &format!("TailRemote-Hub/{current}"),
-                    api_url,
-                ]);
-                match cmd.output() {
-                    Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
-                    Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
-                    Err(e) => Err(e.to_string()),
-                }
-            }
-        };
-
-        let body = match raw_json {
-            Ok(b) => b,
-            Err(e) => {
-                return OfflineUpdateResult {
-                    ok: false,
-                    current_version: current,
-                    update_available: false,
-                    available: None,
-                    notes: None,
-                    release_url: None,
-                    error: Some(if e.is_empty() { "Could not reach GitHub releases".into() } else { e }),
-                };
-            }
-        };
-
-        let parsed: serde_json::Value = match serde_json::from_str(&body) {
-            Ok(v) => v,
-            Err(e) => {
-                return OfflineUpdateResult {
-                    ok: false,
-                    current_version: current,
-                    update_available: false,
-                    available: None,
-                    notes: None,
-                    release_url: None,
-                    error: Some(e.to_string()),
-                };
-            }
-        };
-
-        let tag = parsed.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
-        let latest = tag.trim_start_matches(['v', 'V']).to_string();
-        let notes = parsed
-            .get("body")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        let release_url = parsed
-            .get("html_url")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
-
-        let is_newer = match (parse_semver(&current), parse_semver(&latest)) {
-            (Some(cur), Some(lat)) => lat > cur,
-            _ => false,
-        };
-
-        OfflineUpdateResult {
-            ok: true,
-            current_version: current,
-            update_available: is_newer,
-            available: if is_newer { Some(latest) } else { None },
-            notes,
-            release_url,
-            error: None,
-        }
-    })
+    tauri::async_runtime::spawn_blocking(move || github_update(current_version))
     .await
     .unwrap_or_else(|e| OfflineUpdateResult {
         ok: false,
@@ -987,6 +897,107 @@ async fn check_github_update(current_version: Option<String>) -> OfflineUpdateRe
         release_url: None,
         error: Some(e.to_string()),
     })
+}
+
+/// Asks for the newest release while no host can do it.
+fn github_update(current_version: Option<String>) -> OfflineUpdateResult {
+    let current = current_version
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+    let api_url = "https://api.github.com/repos/Mailo037/tailremote/releases/latest";
+
+    let raw_json: Result<String, String> = {
+        #[cfg(target_os = "windows")]
+        {
+            let script = format!(
+                "$ProgressPreference='SilentlyContinue'; $r = Invoke-WebRequest -UseBasicParsing -Headers @{{'User-Agent'='TailRemote-Hub/{current}';'Accept'='application/vnd.github+json'}} -Uri '{api_url}' -TimeoutSec 10; $r.Content"
+            );
+            let mut cmd = Command::new("powershell.exe");
+            cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            match cmd.output() {
+                Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+                Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut cmd = Command::new("curl");
+            cmd.args([
+                "-fsSL",
+                "--max-time",
+                "10",
+                "-H",
+                "Accept: application/vnd.github+json",
+                "-A",
+                &format!("TailRemote-Hub/{current}"),
+                api_url,
+            ]);
+            match cmd.output() {
+                Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+                Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+    };
+
+    let body = match raw_json {
+        Ok(b) => b,
+        Err(e) => {
+            return OfflineUpdateResult {
+                ok: false,
+                current_version: current,
+                update_available: false,
+                available: None,
+                notes: None,
+                release_url: None,
+                error: Some(if e.is_empty() { "Could not reach GitHub releases".into() } else { e }),
+            };
+        }
+    };
+
+    let parsed: serde_json::Value = match serde_json::from_str(&body) {
+        Ok(v) => v,
+        Err(e) => {
+            return OfflineUpdateResult {
+                ok: false,
+                current_version: current,
+                update_available: false,
+                available: None,
+                notes: None,
+                release_url: None,
+                error: Some(e.to_string()),
+            };
+        }
+    };
+
+    let tag = parsed.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
+    let latest = tag.trim_start_matches(['v', 'V']).to_string();
+    let notes = parsed
+        .get("body")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let release_url = parsed
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    let is_newer = match (parse_semver(&current), parse_semver(&latest)) {
+        (Some(cur), Some(lat)) => lat > cur,
+        _ => false,
+    };
+
+    OfflineUpdateResult {
+        ok: true,
+        current_version: current,
+        update_available: is_newer,
+        available: if is_newer { Some(latest) } else { None },
+        notes,
+        release_url,
+        error: None,
+    }
 }
 
 /// The host this Hub was installed with, if any.
@@ -1011,7 +1022,7 @@ fn owns_tray() -> bool {
 }
 
 #[cfg(target_os = "windows")]
-fn try_acquire_single_instance_or_focus() -> Option<*mut std::ffi::c_void> {
+fn claim_instance(background: bool) -> Option<ShowSignal> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;
@@ -1019,41 +1030,57 @@ fn try_acquire_single_instance_or_focus() -> Option<*mut std::ffi::c_void> {
     #[link(name = "kernel32")]
     extern "system" {
         fn CreateMutexW(lpMutexAttributes: *mut std::ffi::c_void, bInitialOwner: i32, lpName: *const u16) -> *mut std::ffi::c_void;
+        fn CreateEventW(lpAttributes: *mut std::ffi::c_void, bManualReset: i32, bInitialState: i32, lpName: *const u16) -> *mut std::ffi::c_void;
+        fn SetEvent(hEvent: *mut std::ffi::c_void) -> i32;
         fn GetLastError() -> u32;
-        fn CloseHandle(hObject: *mut std::ffi::c_void) -> i32;
     }
     #[link(name = "user32")]
     extern "system" {
-        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> *mut std::ffi::c_void;
-        fn ShowWindow(hWnd: *mut std::ffi::c_void, nCmdShow: i32) -> i32;
-        fn SetForegroundWindow(hWnd: *mut std::ffi::c_void) -> i32;
+        fn AllowSetForegroundWindow(dwProcessId: u32) -> i32;
     }
 
-    let name: Vec<u16> = OsStr::new("Local\\TailRemote.Hub")
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    let handle = unsafe { CreateMutexW(ptr::null_mut(), 0, name.as_ptr()) };
+    let wide = |s: &str| OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let show = unsafe { CreateEventW(ptr::null_mut(), 0, 0, wide("Local\\TailRemote.Hub.Show").as_ptr()) };
+    let handle = unsafe { CreateMutexW(ptr::null_mut(), 0, wide("Local\\TailRemote.Hub").as_ptr()) };
     if handle.is_null() {
         return None;
     }
     const ERROR_ALREADY_EXISTS: u32 = 183;
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        let title: Vec<u16> = OsStr::new("TailRemote")
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-        let hwnd = unsafe { FindWindowW(ptr::null(), title.as_ptr()) };
-        if !hwnd.is_null() {
+        if !background {
+            const ASFW_ANY: u32 = u32::MAX;
             unsafe {
-                ShowWindow(hwnd, 9); // SW_RESTORE
-                SetForegroundWindow(hwnd);
+                AllowSetForegroundWindow(ASFW_ANY);
+                SetEvent(show);
             }
         }
-        unsafe { CloseHandle(handle) };
         return None;
     }
-    Some(handle)
+    Some(ShowSignal(show))
+}
+
+/// Set by later launches that want the window. The process keeps the handles until it exits.
+#[cfg(target_os = "windows")]
+struct ShowSignal(*mut std::ffi::c_void);
+
+// An event handle works from any thread.
+#[cfg(target_os = "windows")]
+unsafe impl Send for ShowSignal {}
+
+#[cfg(target_os = "windows")]
+impl ShowSignal {
+    fn listen(self, on_show: impl Fn() + Send + 'static) {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn WaitForSingleObject(hHandle: *mut std::ffi::c_void, dwMilliseconds: u32) -> u32;
+        }
+        std::thread::spawn(move || {
+            let signal = self;
+            while unsafe { WaitForSingleObject(signal.0, u32::MAX) } == 0 {
+                on_show();
+            }
+        });
+    }
 }
 
 /// Starts the bundled host if nothing answers on its port. Not on Linux, where the host is a
@@ -1073,9 +1100,29 @@ fn autostart_bundled_host() {
     }
 }
 
+fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
+    let config = &app.config().app.windows[0];
+    tauri::WebviewWindowBuilder::from_config(app, config)?.build().map(|_| ())
+}
+
 /// `activation` is the token of the launch that asked for the window. Only Wayland uses it.
+/// Opens the window first if the Hub runs in the background.
 fn show_main_window(app: &tauri::AppHandle, activation: &str) {
     let Some(w) = app.get_webview_window("main") else {
+        let (app, activation) = (app.clone(), activation.to_string());
+        // Creating a window on the main thread can hang on Windows.
+        std::thread::spawn(move || {
+            if create_main_window(&app).is_ok() {
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if handle.get_webview_window("main").is_some() {
+                        show_main_window(&handle, &activation);
+                    }
+                });
+            }
+        });
         return;
     };
     let _ = w.unminimize();
@@ -1096,6 +1143,8 @@ fn window_minimize(window: tauri::Window) {
 fn window_close(window: tauri::Window, app: tauri::AppHandle) {
     if owns_tray() {
         let _ = window.hide();
+    } else if alerts::enabled(&app) {
+        let _ = window.destroy();
     } else {
         app.exit(0);
     }
@@ -1108,14 +1157,19 @@ fn window_quit(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    if args.first().is_some_and(|a| a == cli::ARGUMENT) {
+        std::process::exit(cli::run(&args[1..]));
+    }
+    let background = args.iter().any(|a| a == alerts::BACKGROUND_FLAG);
+
     #[cfg(target_os = "windows")]
-    let _instance_mutex = match try_acquire_single_instance_or_focus() {
-        Some(h) => h,
-        None => return,
+    let Some(show_signal) = claim_instance(background) else {
+        return;
     };
 
     #[cfg(unix)]
-    let Some(instance) = unix::claim_instance() else {
+    let Some(instance) = unix::claim_instance(!background) else {
         return;
     };
 
@@ -1126,10 +1180,33 @@ pub fn run() {
     }
 
     #[cfg(not(target_os = "linux"))]
-    std::thread::spawn(autostart_bundled_host);
+    if !background {
+        std::thread::spawn(autostart_bundled_host);
+    }
 
     tauri::Builder::default()
+        .manage(std::sync::Arc::new(alerts::Alerts::default()))
         .setup(move |app| {
+            alerts::start(app.handle());
+            if !background {
+                create_main_window(app.handle())?;
+            } else if !alerts::enabled(app.handle()) {
+                // A leftover startup entry.
+                std::process::exit(0);
+            } else {
+                #[cfg(target_os = "macos")]
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                let handle = app.handle().clone();
+                show_signal.listen(move || {
+                    let target = handle.clone();
+                    let _ = handle.run_on_main_thread(move || show_main_window(&target, ""));
+                });
+            }
+
             #[cfg(target_os = "linux")]
             linux::install_input_guard();
 
@@ -1178,15 +1255,28 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
+                let _ = window.app_handle().set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
             // The system close button must act like the one in the page.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if owns_tray() {
+                if window.label() == alerts::WINDOW {
+                    alerts::dismiss_all(window.app_handle());
+                } else if owns_tray() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
+            alerts::alerts_answer,
+            alerts::alerts_dismiss,
+            alerts::alerts_enabled,
+            alerts::alerts_fit,
+            alerts::alerts_list,
+            alerts::alerts_set_enabled,
+            alerts::alerts_test,
             get_env_info,
             get_local_system_state,
             set_launch_at_login,
@@ -1196,6 +1286,7 @@ pub fn run() {
             host_request,
             offline_peers,
             offline_wake,
+            peer::peer_request,
             render_qr_svg,
             tailscale_status,
             tailscale_turn_on,
@@ -1207,13 +1298,14 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while starting TailRemote Hub")
-        .run(|_app, _event| {
-            #[cfg(target_os = "macos")]
-            {
-                if let tauri::RunEvent::Reopen { .. } = _event {
-                    show_main_window(_app, "");
-                }
+        .run(|app, event| match event {
+            // Without a code the last window closed. The Hub still waits for prompts of other PCs.
+            tauri::RunEvent::ExitRequested { api, code: None, .. } if alerts::enabled(app) => {
+                api.prevent_exit();
             }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => show_main_window(app, ""),
+            _ => {}
         });
 }
 

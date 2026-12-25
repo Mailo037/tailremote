@@ -1878,6 +1878,78 @@ dialog select:hover {
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px);
 }
 
+#uacCard {
+  width: min(320px, calc(100vw - 28px));
+  padding: 14px 16px 16px;
+  border-radius: var(--radius);
+  background: var(--s1);
+  color: var(--t1);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  pointer-events: auto;
+}
+
+#uacCard[hidden] {
+  display: none;
+}
+
+#uacTitle {
+  font-weight: 600;
+}
+
+#uacNote {
+  margin: -6px 0 0;
+  color: var(--t3);
+  font-size: 12.5px;
+}
+
+#uacNote.error {
+  color: var(--danger);
+}
+
+#uacCode {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--s3);
+  border-radius: var(--inner);
+  background: var(--bg);
+  color: var(--t1);
+  /* iOS zooms the page into smaller fields. */
+  font: 16px/1.2 inherit;
+  outline: none;
+}
+
+#uacCode:focus {
+  border-color: var(--accent);
+}
+
+#uacActions {
+  display: flex;
+  gap: 8px;
+}
+
+#uacActions[hidden] {
+  display: none;
+}
+
+#uacActions button {
+  flex: 1;
+  min-height: 36px;
+  border-radius: var(--inner);
+  background: var(--s2);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+#uacActions #uacAllow {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
 #transferToast {
   display: inline-flex;
   align-items: center;

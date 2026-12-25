@@ -63,6 +63,33 @@ pub fn start_tailscale_app() -> bool {
     open(&["-g", "-a", "Tailscale"])
 }
 
+/// File and content that start the Hub in the background at login.
+pub fn alerts_autostart(hub: &Path) -> Option<(PathBuf, String)> {
+    const LABEL: &str = "com.tailremote.hub.alerts";
+    let exe = hub.to_str()?.replace('&', "&amp;").replace('<', "&lt;");
+    let agent = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{exe}</string>
+        <string>{}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
+"#,
+        crate::alerts::BACKGROUND_FLAG
+    );
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some((home.join(format!("Library/LaunchAgents/{LABEL}.plist")), agent))
+}
+
 /// Browsers that support `--app=`, by bundle id and app name, in order of preference.
 const BROWSERS: &[(&str, &str)] = &[
     ("com.google.Chrome", "Google Chrome"),

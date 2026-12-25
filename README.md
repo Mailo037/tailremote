@@ -26,7 +26,7 @@ Install TailRemote on the computer you want to control. Then open its link or sc
 
 This fork started from TailRemote 2.4.0.
 
-- **One desktop window:** the Hub has the same design and the same code on Windows, macOS and Linux. Windows releases already include it. macOS and Linux get it with the next release.
+- **One desktop window:** the Hub has the same design and the same code on Windows, macOS and Linux.
 - **Viewer access:** choose between full control, view only and ask first. You can change or disconnect a viewer at any time.
 - **Android app:** save your computers, scan QR codes, see who is online, and update the app from inside the app.
 - **New viewer design:** calm grey and black, with a toolbar you can move or dock to any edge.
@@ -71,6 +71,8 @@ If the connection hangs with strict Tailscale rules or a firewall, allow `tcp:74
 - Add virtual displays, also for computers without a monitor
 - Wake sleeping computers over the network
 - Unlock the lock screen remotely on Windows and macOS
+- List, open and update your computers from the terminal, also with AI agents
+- Answer Windows approval prompts (UAC) from the viewer or from a notification on your other computers, including the password or PIN
 
 Some features depend on your system and graphics card.
 
@@ -84,18 +86,45 @@ Open **Access** in TailRemote and choose what happens when someone new connects.
 
 Viewers cannot click or type in TailRemote's own windows, even with full control. Full control still covers the rest of the computer, including the terminal and task manager. Choose **View only** or **Ask first** for people you do not fully trust.
 
+## Answer Windows prompts from another computer
+
+When Windows asks for approval, TailRemote can show the prompt on your other computers. You enter the password or PIN there, without connecting first.
+
+1. On the PC that asks, open **Notifications** and choose the devices that may answer. Turn on **Remote unlock** as well.
+2. On the other computers, open **Notifications** and turn on **Notify me on this PC**.
+
+This works over Tailscale. Choose only your own devices: they can then approve changes to the whole PC. Allow a prompt only if you started it yourself.
+
 ## Updates
 
-TailRemote looks for new versions in the releases of this fork. Version 2.6.6 and older still ask the original project, so install the next version once by hand. On Arch Linux you build the package yourself, so there are no automatic updates.
+Open **Info** in TailRemote to see which version runs on this computer and on your other devices, and to update them. On Windows you can turn on **Update automatically** there. It installs updates when no one is connected. If TailRemote is installed, turn on **Remote unlock** too, because Windows asks for approval otherwise.
+
+TailRemote looks for new versions in the releases of this fork. Version 2.6.6 and older still ask the original project, so install 2.7.0 or newer once by hand. On Arch Linux you build the package yourself, so there are no automatic updates.
 
 ## Command line
 
+`tailremote` works in any terminal on Windows, macOS and Linux.
+
 ```sh
-tailremote status              # Show address, displays and devices
-tailremote start               # Start the host (Linux: tailremote up)
-tailremote stop                # Stop the host (Linux: systemctl --user stop tailremote-host.service)
+tailremote devices             # List your computers, who is online and which version they run
+tailremote info <device>       # Show version, address and displays of a computer
+tailremote connect <device>    # Open its screen
+tailremote ssh <device>        # Open a terminal there (add a command to only run that)
+tailremote update --check      # Look for an update (add a device to look there)
+tailremote update <device>     # Install it on that device (without a name: here)
 tailremote wake <device>       # Wake a sleeping computer
+tailremote status              # Show how sharing works on this computer
+tailremote start               # Start the host (Linux: tailremote up)
+tailremote stop                # Stop the host
 ```
+
+On Linux, stop the host with `systemctl --user stop tailremote-host.service`.
+
+`<device>` is the name shown by `tailremote devices`. These commands find other computers over Tailscale.
+
+`tailremote ssh` uses the `ssh` program of your system and your existing keys or password. The other computer must accept SSH: **OpenSSH Server** on Windows, **Remote Login** on macOS, an SSH server or `tailscale set --ssh` on Linux.
+
+**For AI agents and scripts:** add `--json` to `devices`, `info`, `connect`, `update` or `status`. The answer has the same fields on every system. Exit code 0 means done, 1 failed, 2 wrong usage. [SKILL.md](SKILL.md) is a ready guide for agents.
 
 ## Build it yourself
 

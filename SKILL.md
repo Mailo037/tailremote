@@ -1,6 +1,6 @@
 ---
 name: tailremote
-description: Autonomously install, configure networking, start, inspect, and troubleshoot TailRemote remote desktop host via CLI.
+description: Install, configure, and troubleshoot TailRemote via CLI, and work with the user's other computers - list them, get infos, open the screen, run commands over SSH, check and install updates.
 ---
 
 # TailRemote Agent Skill
@@ -11,6 +11,25 @@ TailRemote is an open-source (AGPL-3.0), zero-relay P2P remote desktop host for 
 - **Reply in the user's language.** Fail fast on unsupported OS/arch (supports macOS Apple Silicon 13.0+, Windows x64 10/11, and Linux with Wayland).
 - **Be fully agentic**: Install, configure, verify, and troubleshoot autonomously. Ask the user only for account login, OS permission/UAC prompts, or network choice.
 - **ELI5 when needed**: Explain in one sentence that TailRemote has no relay server, so remote access outside Wi-Fi uses a free private "virtual LAN cable".
+
+## Command Reference (all systems, for other computers too)
+Add `--json` for stable output: one JSON object on stdout, or `{"error": "..."}` on failure. Exit codes: `0` done, `1` failed, `2` wrong usage. `<device>` is a name, Tailscale DNS name, or IP. These commands need Tailscale; except for `info`, `update`, and `status` about this computer, they also work while the local host is off.
+
+| Command | Use |
+| --- | --- |
+| `tailremote devices --json` | `{"devices": [...]}` with every Windows, macOS, and Linux computer in the tailnet. Start here. |
+| `tailremote info [device] --json` | One device, same fields. Without a device, or as `tailremote status --json`: this computer. |
+| `tailremote connect <device>` | Opens the screen in the user's browser. `--print` only prints the URL. |
+| `tailremote ssh [user@]<device> [command...]` | Runs the system's `ssh`; returns its exit code. |
+| `tailremote update [device] --check --json` | `availableVersion` is `null` if there is nothing new. Changes nothing. |
+| `tailremote update [device] --json` | Installs the update. `started`: it runs now. `needsConfirmation`: someone must confirm it in a terminal on that device (Linux). |
+| `tailremote --version` | Version of this computer. |
+
+- **Device fields**: `name`, `os`, `thisDevice`, `online`, `tailremote` (TailRemote answers), `version`, `availableVersion`, `url`, `dns`, `ips`, `route` (`direct`, `relay:<region>`, or `null`), `problem`, `connections`, `displays`.
+- **SSH without prompts**: Put ssh options after the device: `tailremote ssh box -o BatchMode=yes -o ConnectTimeout=10 "uptime"`. If the host key is unknown, ask the user before you accept it. If SSH is off there, the output says how to turn it on; that is the user's decision.
+- **Updates**: Ask before you update a computer: it ends open sessions there. A device set to **Ask first** shows a request that someone has to accept within 90 seconds; tell the user its number from stderr. Afterwards poll `tailremote info <device> --json` until `version` changes.
+- If a device is `online: false`, try `tailremote wake <device>`.
+- `tailremote status` in plain text may show Direct Network links with an access token. Prefer `--json`, which leaves them out.
 
 ## 1. Network Choice
 - Reuse any active VPN/mesh (Tailscale -> Tailscale mode; others -> Direct Network).

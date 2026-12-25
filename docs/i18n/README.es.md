@@ -86,7 +86,7 @@ Los espectadores no pueden hacer clic ni escribir en las ventanas de TailRemote,
 
 ## Actualizaciones
 
-TailRemote busca versiones nuevas en las publicaciones de este fork. La versión 2.6.6 y las anteriores todavía consultan el proyecto original, así que instala la próxima versión a mano una vez. En Arch Linux compilas el paquete tú mismo, así que no hay actualizaciones automáticas.
+TailRemote busca versiones nuevas en las publicaciones de este fork. La versión 2.6.6 y las anteriores todavía consultan el proyecto original, así que instala la 2.7.0 o una más nueva a mano una vez. En Arch Linux compilas el paquete tú mismo, así que no hay actualizaciones automáticas.
 
 ## Línea de comandos
 

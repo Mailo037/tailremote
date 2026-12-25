@@ -171,6 +171,71 @@ def run_display_panel_scroll_check(
         )
 
 
+def run_uac_card_check(cdp: CDPClient, session_id: str) -> None:
+    res = cdp.evaluate(
+        """(async () => {
+          const { installUacCard } = await import('/uac-card.js');
+          const $ = (id) => document.getElementById(id);
+          const sent = [];
+          const card = installUacCard({
+            $,
+            send: (data) => { sent.push(data); return true; },
+            getHostName: () => 'Office PC',
+            restoreStageFocus: () => {},
+          });
+          const look = () => ({
+            card: !$('uacCard').hidden,
+            code: !$('uacCode').hidden,
+            actions: !$('uacActions').hidden,
+            busy: $('uacAllow').disabled,
+          });
+          const states = {};
+          card.update('credentials');
+          states.credentials = look();
+          states.focused = document.activeElement === $('uacCode');
+          states.note = $('uacNote').textContent.includes('Office PC');
+          $('uacAllow').click();
+          states.emptySent = sent.length;
+          $('uacCode').value = '1234';
+          $('uacAllow').click();
+          states.sent = look();
+          states.cleared = $('uacCode').value === '';
+          $('uacCard').requestSubmit();
+          states.sentOnce = sent.length;
+          card.update('confirm');
+          states.confirm = look();
+          $('uacDeny').click();
+          card.update('unreachable');
+          states.unreachable = look();
+          card.hide();
+          states.closed = look().card;
+          return { states, sent };
+        })()""",
+        session_id,
+        await_promise=True,
+    )
+    expected = {
+        "states": {
+            "credentials": {"card": True, "code": True, "actions": True, "busy": False},
+            "focused": True,
+            "note": True,
+            "emptySent": 0,
+            "sent": {"card": True, "code": True, "actions": True, "busy": True},
+            "cleared": True,
+            "sentOnce": 1,
+            "confirm": {"card": True, "code": False, "actions": True, "busy": False},
+            "unreachable": {"card": True, "code": False, "actions": False, "busy": False},
+            "closed": False,
+        },
+        "sent": [
+            {"type": "uac", "allow": True, "code": "1234"},
+            {"type": "uac", "allow": False, "code": ""},
+        ],
+    }
+    if res != expected:
+        raise RuntimeError(f"Windows approval card check failed: {res!r}")
+
+
 def run_touch_cursor_pulse_check(
     cdp: Any,
     base_url: str,

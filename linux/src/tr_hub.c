@@ -1,9 +1,11 @@
 #include "tr_hub.h"
 #include "tr_proc.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -38,4 +40,29 @@ tr_hub_result_t tr_hub_open(uint16_t port, char *path, size_t cap) {
     const char *const env[] = {port_env, NULL};
     const int rc = tr_proc_spawn_detached_check(argv, port ? env : NULL, TR_HUB_START_CHECK_MS);
     return rc == 0 ? TR_HUB_OPENED : TR_HUB_FAILED;
+}
+
+bool tr_hub_is_command(const char *name) {
+    static const char *const names[] = {"devices", "info", "connect", "ssh", "update"};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+        if (strcmp(name, names[i]) == 0) return true;
+    }
+    return false;
+}
+
+int tr_hub_run_command(int argc, char **argv) {
+    char hub[PATH_MAX + 64];
+    if (!find_hub(hub, sizeof(hub))) {
+        fprintf(stderr, "Error: tailremote-hub is not installed. Reinstall the TailRemote package.\n");
+        return 1;
+    }
+    char **args = calloc((size_t)argc + 3, sizeof(*args));
+    if (!args) return 1;
+    args[0] = hub;
+    args[1] = "cli";
+    memcpy(args + 2, argv, (size_t)argc * sizeof(*args));
+    execv(hub, args);
+    fprintf(stderr, "Error: Could not start %s: %s\n", hub, strerror(errno));
+    free(args);
+    return 1;
 }

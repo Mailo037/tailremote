@@ -390,7 +390,17 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
         }
         if (hostLocal) {
-            payload.set("skippedUpdateVersion", skippedVer);
+            payload.set("skippedUpdateVersion", skippedVer)
+                   .set("autoUpdate", autoUpdateEnabled())
+                   .set("autoUpdateSilent", updater::canInstallSilently());
+            std::vector<std::string> uacPeers;
+            {
+                std::lock_guard lock(state.mutex);
+                uacPeers = state.uacPeers;
+            }
+            auto ids = payload.addArr("uacPeers");
+            for (const auto& id : uacPeers) ids.push(id);
+            state.hubSeenAtMs.store(GetTickCount64(), std::memory_order_relaxed);
         }
         return doc;
     };

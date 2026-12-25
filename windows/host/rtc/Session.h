@@ -3,6 +3,7 @@
 #include "Input.h"
 #include "Loopback.h"
 #include "RtcMedia.h"
+#include "UacPrompt.h"
 #include <tailrtc.h>
 #include <atomic>
 #include <chrono>
@@ -69,6 +70,8 @@ public:
     void setViewOnly(bool value);
     void disconnect();
     void sendClipboard(const std::vector<uint8_t>& data);
+    // Tells a controlling viewer about a change of the Windows approval prompt.
+    void sendUacPrompt(UacPrompt prompt);
     void sendMessage(const std::string& text);
     void sendBinary(const uint8_t* data, size_t len);
     void sendBinary(const std::vector<uint8_t>& data);
@@ -92,6 +95,7 @@ private:
     Input input_;
     std::mutex accessMutex_;
     bool viewOnly_ = false;
+    UacPrompt sentUacPrompt_ = UacPrompt::None;
     tailrtc_t* transport_ = nullptr;
     tailrtc_video_codec_t negotiatedCodec_ = TAILRTC_CODEC_H264;
     CaptureFitPolicy fitPolicy_{};

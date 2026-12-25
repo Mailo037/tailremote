@@ -1,6 +1,6 @@
 [package]
 name = "tailremote-hub"
-version = "2.6.6"
+version = "2.7.0"
 description = "Cross-platform Tauri Hub UI for TailRemote"
 authors = ["TailRemote"]
 edition = "2021"
@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+getrandom = "0.3"
 ureq = { version = "2", default-features = false }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 

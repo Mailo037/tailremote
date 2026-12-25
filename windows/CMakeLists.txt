@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
-set(TAILREMOTE_VERSION "2.6.6" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
+set(TAILREMOTE_VERSION "2.7.0" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
 string(REGEX REPLACE "^[vV]" "" _tv_ver "${TAILREMOTE_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
 else()
-  set(TV_NUMERIC_VERSION "2.6.6")
+  set(TV_NUMERIC_VERSION "2.7.0")
 endif()
 project(TailRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
 function(tv_add_version_rc target desc internal orig)
@@ -83,6 +83,8 @@ add_library(rtc STATIC
   host/json/Json.cpp
   host/rtc/Input.cpp
   host/rtc/OwnWindowGuard.cpp
+  host/rtc/UacCapture.cpp
+  host/rtc/UacPrompt.cpp
   host/rtc/RtcMedia.cpp
   host/rtc/Session.cpp
   host/rtc/Loopback.cpp
@@ -130,6 +132,8 @@ add_library(host STATIC
   host/Host.cpp
   host/HostAuth.cpp
   host/HostAccess.cpp
+  host/HostUac.cpp
+  host/UacWatch.cpp
   host/HostRoutes.cpp
   host/HostSessionRoutes.cpp
   host/TailHTTP.cpp
@@ -268,6 +272,14 @@ if(TAILREMOTE_BUILD_TESTS)
   target_link_libraries(test_input PRIVATE $<$<NOT:$<CONFIG:Debug>>:ucrt.lib> user32)
   add_test(NAME test_input COMMAND test_input)
 
+  add_executable(test_uac_prompt tests/test_uac_prompt.cpp)
+  target_link_libraries(test_uac_prompt PRIVATE host)
+  add_test(NAME test_uac_prompt COMMAND test_uac_prompt)
+
+  add_executable(test_uac_watch tests/test_uac_watch.cpp)
+  target_link_libraries(test_uac_watch PRIVATE host)
+  add_test(NAME test_uac_watch COMMAND test_uac_watch)
+
   add_executable(test_tailnet_serve tests/test_tailnet_serve.cpp host/json/Json.cpp)
   target_include_directories(test_tailnet_serve PRIVATE host host/json)
   add_test(NAME test_tailnet_serve COMMAND test_tailnet_serve)
@@ -293,7 +305,7 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
+    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_uac_prompt test_uac_watch test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

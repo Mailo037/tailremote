@@ -109,6 +109,25 @@ class CliHubTest(unittest.TestCase):
         self.assertIn("Wayland", no_desktop.stderr)
         self.assertEqual(self.hub_starts(), [])
 
+    def test_device_commands_run_in_the_hub(self):
+        self.install_hub()
+        hub = self.root / "lib/tailremote/tailremote-hub"
+        hub.write_text('#!/bin/sh\nprintf "%s|" "$@"\necho problem >&2\nexit 7\n')
+        for args, passed_on in (
+            (["devices", "--json"], "cli|devices|--json|"),
+            (["info", "My box"], "cli|info|My box|"),
+            (["ssh", "me@box", "-p", "22", "echo 'a b'"], "cli|ssh|me@box|-p|22|echo 'a b'|"),
+            (["status", "--json"], "cli|info|--json|"),
+        ):
+            result = self.run_cli(*args)
+            self.assertEqual((result.stdout, result.stderr, result.returncode), (passed_on, "problem\n", 7))
+
+    @unittest.skipIf(Path("/usr/lib/tailremote/tailremote-hub").exists(), "TailRemote is installed")
+    def test_device_commands_explain_a_missing_hub(self):
+        result = self.run_cli("devices")
+        self.assertEqual((result.stdout, result.returncode), ("", 1))
+        self.assertIn("not installed", result.stderr)
+
     def test_peers_and_wake_answer_without_a_host(self):
         peers = self.run_cli("peers")
         self.assertEqual(peers.returncode, 0, peers.stderr)

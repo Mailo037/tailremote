@@ -133,6 +133,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     state.test = test;
     if (!test) {
         loadAccessSettings(state);
+        loadUacPeers(state);
     }
     state.physicalModes = !test || testOutput;
     state.port = options ? options->port : (test ? 17582 : 17581);
@@ -470,6 +471,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     registerPeersRoute(server, state, progDisc, quitting, [&] {
         if (!test) updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
     });
+    registerUacRoutes(server, state);
     server.Post("/api/settings", [&](const Req& r,Res& res){
         if (!state.local(r) || test) return replyError(res, "Local settings required", 403);
         auto bodyDoc = parseBody(r.body);
@@ -479,6 +481,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         if (!saveSettings(body, &saveErr)) {
             return replyError(res, saveErr.empty() ? "Could not save settings" : saveErr, 400);
         }
+        if (body["uacPeers"].isArray()) loadUacPeers(state);
         auto outDoc = MutJsonDoc::object();
         outDoc.root().set("ok", true);
         reply(res, outDoc);
@@ -556,6 +559,9 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         if (!test && !stop.stop_requested() && !quitting) refresh();
         unsigned ticks = 0;
         bool powerActive = false;
+        // Leaves time to connect again after a dropped session before an update restarts the host.
+        constexpr uint64_t kAutoUpdateIdleMs = 2ULL * 60ULL * 1000ULL;
+        uint64_t autoUpdateAfter = GetTickCount64() + kAutoUpdateIdleMs;
         while (!stop.stop_requested() && !quitting) {
             Sleep(200);
             bool hasSessions = false;
@@ -633,6 +639,32 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             }
             if (!test && (ticks == 50 || ticks % 108000 == 0)) {
                 updaterMgr.checkAsync(resolvedLanguage(), skippedUpdateVersion());
+            }
+            if (hasSessions) {
+                autoUpdateAfter = GetTickCount64() + kAutoUpdateIdleMs;
+            } else if (!test && ticks % 50 == 0 && GetTickCount64() >= autoUpdateAfter) {
+                const auto update = updaterMgr.snapshot();
+                if (update.phase == updater::RemotePhase::Available && autoUpdateEnabled() &&
+                    updater::canInstallSilently() && claimAutoUpdate(update.available)) {
+                    const bool hubOpen = GetTickCount64() - state.hubSeenAtMs.load(std::memory_order_relaxed) < 10000;
+                    updaterMgr.installAvailable(hubOpen);
+                }
+            }
+            const bool uacWatched = !test && ticks % 5 == 0 && state.uacWatch.watched();
+            if (uacWatched) {
+                DWORD pid = 0;
+                const UacPrompt prompt = currentUacPrompt(&pid);
+                state.uacWatch.update(prompt, pid, captureUacPrompt);
+            }
+            if (hasSessions && ticks % 3 == 0) {
+                const UacPrompt prompt = currentUacPrompt();
+                std::vector<std::shared_ptr<Session>> targets;
+                {
+                    std::lock_guard lock(mutex);
+                    targets.reserve(sessions.size());
+                    for (const auto& [k, active] : sessions) targets.push_back(active.session);
+                }
+                for (const auto& s : targets) s->sendUacPrompt(prompt);
             }
             if (hasSessions && ticks % 2 == 0) {
                 if (auto event = transfer.pollClipboard()) {

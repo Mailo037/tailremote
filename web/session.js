@@ -103,6 +103,7 @@ export function initSession({
   scheduleHide,
   onFirstFrame,
   onAccessChange,
+  onUacPrompt,
   onDisplayChange,
   getInput,
   getTransfer,
@@ -234,6 +235,7 @@ export function initSession({
       pauseResumeTimer = null;
       pauseResumeAttempts = 0;
       getInput().releaseAll();
+      onUacPrompt?.('none');
       getTransfer?.()?.resetSession?.();
     }
     session.pc.close();
@@ -361,6 +363,10 @@ export function initSession({
           }
           if (msg.type === 'sas-result') {
             if (msg.ok === false) getTransfer?.()?.showToast(t('sas.requiresUnlock'), 5000);
+            return;
+          }
+          if (msg.type === 'uac-prompt') {
+            onUacPrompt?.(msg.prompt);
             return;
           }
           if (msg.type === 'cursor-embedded') {

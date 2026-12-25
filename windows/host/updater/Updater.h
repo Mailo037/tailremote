@@ -96,6 +96,9 @@ bool isNewerVersion(const std::string& remote, const std::string& current);
 // Returns true if this executable appears to be an installed build (vs portable zip).
 bool isInstalledBuild();
 
+// Returns true if an update can be installed without Windows asking the user for approval.
+bool canInstallSilently();
+
 // Computes lowercase 64-hex SHA-256 of a file using Windows CNG (BCrypt).
 std::string computeFileSha256(const std::wstring& filePath);
 

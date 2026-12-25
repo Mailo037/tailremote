@@ -116,6 +116,13 @@ std::string skippedUpdateVersion() {
         return v.str();
     return {};
 }
+bool autoUpdateEnabled() {
+    return settings::read().root().boolean("autoUpdate", false);
+}
+bool claimAutoUpdate(const std::string& version) {
+    if (settings::read().root().str("autoUpdateTried") == version) return false;
+    return settings::update([&](MutJsonVal root) { root.set("autoUpdateTried", version); });
+}
 bool saveSettings(JsonVal settings, std::string* err) {
     if (auto login = settings["launchAtLogin"]; login.isBool()) {
         if (login.boolean()) {
@@ -130,6 +137,31 @@ bool saveSettings(JsonVal settings, std::string* err) {
             return false;
         }
         markLoginItemConfigured();
+    }
+    if (auto automatic = settings["autoUpdate"]; automatic.isBool()) {
+        if (!settings::update([&](MutJsonVal root) {
+            root.set("autoUpdate", automatic.boolean());
+            // Turning it on again is a new chance for a version that failed.
+            root.erase("autoUpdateTried");
+        }, err)) {
+            return false;
+        }
+    }
+    if (auto peers = settings["uacPeers"]; peers.isArray()) {
+        bool valid = peers.size() <= 64;
+        peers.forEachArray([&](JsonVal id) {
+            valid = valid && id.isString() && !id.str().empty() && id.str().size() <= 128;
+        });
+        if (!valid) {
+            if (err) *err = "Invalid device list";
+            return false;
+        }
+        if (!settings::update([&](MutJsonVal root) {
+            auto ids = root.addArr("uacPeers");
+            peers.forEachArray([&](JsonVal id) { ids.push(id.str()); });
+        }, err)) {
+            return false;
+        }
     }
     auto skippedVal = settings["skippedUpdateVersion"];
     if (skippedVal.isString()) {

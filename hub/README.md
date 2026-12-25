@@ -4,9 +4,13 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 
 ## Architecture
 
-- **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, updates, and the full **Viewer Access** (`Zugriff`) page.
+- **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, and viewer access. A sidebar switches between Share, Devices, Access, Notifications, Settings, and Info.
+  - `ui/alert.html` and `ui/alert.js`: the small window for approval prompts of other PCs.
+  - `ui/versions.js` holds the version rules of the Info page: which device has an update, and what its update is doing.
   - `ui/i18n/` holds one pack per language. Every pack needs the same keys; `tests/hub-ui.test.mjs` checks this. Write "PC" for the computer the Hub runs on: on macOS it is shown as "Mac".
 - **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to the local host, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and shows a tray icon when no host is installed next to it.
+  - `src/alerts.rs`: waits for approval prompts of other PCs and opens the window for them.
+  - `src/peer.rs`: asks other devices for their version and updates them. It uses the system's `curl` and only accepts HTTPS addresses.
   - `src/unix.rs`: one Hub at a time on macOS and Linux. A second launch raises the first window.
   - `src/linux.rs`: remote-input guard, finding and waking devices without a running host (`tailremote peers`, `tailremote wake`), autostart through the `tailremote-host.service` user unit, viewer app windows, AI helper.
   - `src/macos.rs`: finds and starts the app the Hub ships in, viewer app windows.
@@ -23,6 +27,32 @@ On macOS only the host app can change its login item, Remote Unlock, and privacy
 | `POST /api/settings` | `{"launchAtLogin": bool}` or `{"remoteUnlock": bool}`; answers `needsApproval: true` if the user must allow it in System Settings |
 | `POST /api/permissions` | `{"request": "screen"}` or `{"request": "control"}` |
 | `POST /api/peers/open` | `{"id": "<peer id>", "name": "<device name>"}`; raises an open viewer window or opens a new one |
+
+On Windows, `POST /api/settings` also takes `{"autoUpdate": bool}`. `GET /api/status` reports `autoUpdate`, and `autoUpdateSilent` when an update needs no approval from Windows. The Hub shows the switch only for hosts that report it.
+
+## Approval prompts of other PCs
+
+A Windows host lets chosen devices answer its approval prompts (UAC) without a session. Both sides have to agree:
+
+- **The PC that asks** stores the Tailscale ids of these devices: `POST /api/settings {"uacPeers": ["<peer id>"]}`, reported back in `/api/status`. The list is separate from viewer access, and it is empty by default. A blocked device is always refused.
+- **The device that answers** turns on notifications. The Hub then keeps running without a window, starts at login with `--background`, and stores the setting in `alerts.json` in its config folder.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/uac?seen=<revision>` | Waits up to 25 seconds for a change. `{"revision", "id", "prompt": "none" \| "confirm" \| "credentials" \| "unreachable", "image": "<base64 JPEG>"}` |
+| `POST /api/uac` | `{"id", "allow": bool, "code"}`. The host types the reply only into the prompt with this id. |
+
+A prompt that is still open after a reply gets a new revision with the same id. The Hub then says that Windows is still asking. Both routes exist only on the Tailscale address, because the LAN / VPN address has no encryption of its own.
+
+## Updating other devices
+
+The Info page reads `/api/status` of every device that is online. To update one, the Hub asks for access like a viewer does, so the device needs to give this PC full control. If the device is set to **Ask first**, someone has to allow it there once.
+
+## Command line
+
+`tailremote devices`, `info`, `connect`, `ssh`, and `update` run in the Hub (`src/cli.rs`), so there is one version for all systems. Each host starts `tailremote-hub cli <command>` and passes on its input, output, and exit code. No window opens and the "only one Hub" rule does not apply. To add a command, extend `cli.rs` and the short lists in `windows/host/cli/CliService.cpp`, `linux/src/tr_hub.c`, and `macos/Sources/TailRemote/CLI.swift`.
+
+The device list comes from `tailscale status`, and the rest from the public `/api/status` of each device. Links with an access token are never part of the output. For each update of another device the command asks for access with a new viewer key, which it does not store.
 
 ## Remote viewers and the Hub window
 

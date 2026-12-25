@@ -1,6 +1,7 @@
 #include "Updater.h"
 #include "UpdaterInternal.h"
 #include "HttpClient.h"
+#include "ProtectedFs.h"
 #include "WinFs.h"
 #include <windows.h>
 #include "Json.h"
@@ -148,6 +149,10 @@ bool isInstalledBuild() {
         if (!uninst.empty() && detail::pathsEquivalent(uninst, dir)) return true;
     }
     return false;
+}
+
+bool canInstallSilently() {
+    return !isInstalledBuild() || fs::isCurrentProcessElevated();
 }
 
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,

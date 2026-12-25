@@ -124,6 +124,16 @@ void Session::sendClipboard(const std::vector<uint8_t>& data) {
     if (!viewOnly_ && !closed_) sendBinary(data);
 }
 
+void Session::sendUacPrompt(UacPrompt prompt) {
+    std::lock_guard lock(accessMutex_);
+    if (closed_ || !dcOpen_.load(std::memory_order_acquire)) return;
+    if (viewOnly_) prompt = UacPrompt::None;
+    if (prompt == sentUacPrompt_) return;
+    sentUacPrompt_ = prompt;
+    const uint8_t frame[2] = {0x17u, static_cast<uint8_t>(prompt)};
+    sendBinary(frame, sizeof(frame));
+}
+
 void Session::onConnectedCb(void* ud) {
     auto* self = static_cast<Session*>(ud);
     self->connected_.store(true, std::memory_order_release);
@@ -176,6 +186,13 @@ void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) 
     if (self->viewOnly_ && std::string_view(reinterpret_cast<const char*>(data), len) != "request-keyframe") return;
     if (data[0] >= 0x01 && data[0] <= 0x08) {
         self->input_.receiveBinary(data, len);
+        return;
+    }
+    if (data[0] == 0x09) {
+        UacReply reply;
+        if (!parseUacReply(data, len, reply)) return;
+        self->input_.release();
+        answerUacPrompt(std::move(reply));
         return;
     }
     std::string_view msg(reinterpret_cast<const char*>(data), len);

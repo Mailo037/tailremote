@@ -31,6 +31,7 @@
     <link rel="modulepreload" href="/transfer.js" />
     <link rel="modulepreload" href="/transfer-clipboard.js" />
     <link rel="modulepreload" href="/transfer-queue.js" />
+    <link rel="modulepreload" href="/uac-card.js" />
     <link rel="modulepreload" href="/ui-controls.js" />
     <link rel="modulepreload" href="/zoom.js" />
     <script>
@@ -68,6 +69,26 @@
         <span id="statsHudText" data-i18n="hud.connecting">Connecting…</span>
       </div>
       <div id="transferStack">
+        <form id="uacCard" hidden aria-labelledby="uacTitle" autocomplete="off">
+          <strong id="uacTitle" data-i18n="uac.title">Windows asks for approval</strong>
+          <p id="uacNote" role="status" hidden></p>
+          <input
+            id="uacCode"
+            type="password"
+            maxlength="128"
+            autocomplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+            aria-label="Password or PIN"
+            data-i18n-aria="uac.code"
+            placeholder="Password or PIN"
+            data-i18n-placeholder="uac.code"
+          />
+          <div id="uacActions">
+            <button type="button" id="uacDeny" data-i18n="uac.deny">Deny</button>
+            <button type="submit" id="uacAllow" data-i18n="uac.allow">Allow</button>
+          </div>
+        </form>
         <aside id="transferQueue" hidden aria-label="File transfers" data-i18n-aria="transfer.queueAria">
           <div class="tqHeader">
             <span id="transferQueueTitle"></span>

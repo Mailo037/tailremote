@@ -6,6 +6,7 @@ const BIN_KEY_DOWN = 0x05;
 const BIN_KEY_UP = 0x06;
 const BIN_TEXT = 0x07;
 const BIN_MAGNIFY = 0x08;
+const BIN_UAC_REPLY = 0x09;
 
 const BIN_CURSOR_EMBEDDED = 0x10;
 const BIN_CURSOR_SHAPE = 0x11;
@@ -14,8 +15,11 @@ const BIN_CLIPBOARD_FILE = 0x13;
 const BIN_SAS_RESULT = 0x14;
 const BIN_CLIPBOARD_RICH = 0x15;
 const BIN_HOST_UPDATE = 0x16;
+const BIN_UAC_PROMPT = 0x17;
 
 const HOST_UPDATE_STATES = ['idle', 'checking', 'available', 'downloading', 'verifying', 'installing', 'error'];
+const UAC_PROMPTS = ['none', 'confirm', 'credentials', 'unreachable'];
+const UAC_CODE_MAX_BYTES = 512;
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
 
@@ -78,6 +82,10 @@ export function decodeHostMessage(data) {
   if (op === BIN_SAS_RESULT) {
     if (len < 2) return null;
     return { type: 'sas-result', ok: bytes[1] !== 0 };
+  }
+  if (op === BIN_UAC_PROMPT) {
+    const prompt = UAC_PROMPTS[bytes[1]];
+    return prompt ? { type: 'uac-prompt', prompt } : null;
   }
   if (op === BIN_CLIPBOARD_RICH) {
     return { type: 'clipboard-rich' };
@@ -577,6 +585,13 @@ export function inputSender(channel, mouseChannel) {
         new Uint8Array(buf, 3).set(encoded);
         channel.send(buf);
       }
+    } else if (event.type === 'uac') {
+      const encoded = utf8Encoder.encode(event.code || '');
+      if (encoded.byteLength > UAC_CODE_MAX_BYTES) return false;
+      const bytes = new Uint8Array(4 + encoded.byteLength);
+      bytes.set([BIN_UAC_REPLY, event.allow ? 1 : 0, encoded.byteLength & 0xff, encoded.byteLength >> 8]);
+      bytes.set(encoded, 4);
+      channel.send(bytes);
     }
     return true;
   };

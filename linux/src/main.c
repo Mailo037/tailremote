@@ -69,10 +69,17 @@ static void print_help(void) {
         "  tailremote panel [options]  Open the TailRemote window (the Hub)\n"
         "  tailremote up [options]     Start the TailRemote host server\n"
         "  tailremote status           Show Tailscale, display, encoder, and Omarchy status\n"
+        "  tailremote devices          List your computers and their versions\n"
+        "  tailremote info [device]    Show version, address, and displays of a computer\n"
+        "  tailremote connect <device> Open the remote screen (--print: only print the address)\n"
+        "  tailremote ssh [user@]<device> [command...]\n"
+        "                              Open a terminal or run a command there over SSH\n"
+        "  tailremote update [device]  Install an update here or on a device (--check: only look)\n"
         "  tailremote peers            List other TailRemote devices as JSON\n"
         "  tailremote wake <device>    Wake a device by ID, name, or MAC address\n"
         "  tailremote --version, -v    Print version\n"
         "  tailremote --help, -h       Show this help\n\n"
+        "Add --json to status, info, devices, connect, or update for output that programs can read.\n\n"
         "Options for 'panel':\n"
         "  --port <N>                  Host HTTP port to connect to, 1024 or higher (default: 7442)\n"
         "\n"
@@ -686,7 +693,16 @@ int main(int argc, char **argv) {
         print_help();
         return 0;
     }
+    if (tr_hub_is_command(argv[1])) {
+        return tr_hub_run_command(argc - 1, argv + 1);
+    }
     if (strcmp(argv[1], "status") == 0) {
+        for (int i = 2; i < argc; ++i) {
+            if (strcmp(argv[i], "--json") == 0) {
+                char *info[] = {"info", "--json"};
+                return tr_hub_run_command(2, info);
+            }
+        }
         return cmd_status(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "peers") == 0) {

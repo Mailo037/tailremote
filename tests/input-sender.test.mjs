@@ -542,3 +542,19 @@ test('inputSender encodes binary text (0x07) and magnify (0x08), and decodeHostM
   assert.equal(decodeHostMessage(new Uint8Array([0x16, 9, 0, 0, 0, 0])), null);
   assert.equal(decodeHostMessage(new Uint8Array([0xff])), null);
 });
+
+test('the Windows approval prompt is decoded and answered', () => {
+  const prompts = [0, 1, 2, 3].map((code) => decodeHostMessage(new Uint8Array([0x17, code])));
+  assert.deepEqual(prompts.map((msg) => msg.prompt), ['none', 'confirm', 'credentials', 'unreachable']);
+  assert.ok(prompts.every((msg) => msg.type === 'uac-prompt'));
+  assert.equal(decodeHostMessage(new Uint8Array([0x17, 9])), null);
+  assert.equal(decodeHostMessage(new Uint8Array([0x17])), null);
+
+  const frames = [];
+  const send = inputSender({ readyState: 'open', bufferedAmount: 0, send: (data) => frames.push([...data]) });
+  assert.equal(send({ type: 'uac', allow: true, code: 'pä1' }), true);
+  assert.equal(send({ type: 'uac', allow: false, code: '' }), true);
+  assert.deepEqual(frames, [[0x09, 1, 4, 0, 0x70, 0xc3, 0xa4, 0x31], [0x09, 0, 0, 0]]);
+  assert.equal(send({ type: 'uac', allow: true, code: 'x'.repeat(513) }), false);
+  assert.equal(frames.length, 2);
+});

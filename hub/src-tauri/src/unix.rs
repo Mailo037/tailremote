@@ -66,12 +66,12 @@ fn clean_token(raw: &str) -> String {
         .collect()
 }
 
-/// Returns `None` when another Hub is already running. That Hub is asked to show its window.
-pub fn claim_instance() -> Option<InstanceClaim> {
-    claim_in(instance_dir().as_deref(), &activation_token())
+/// Returns `None` when another Hub is already running. With `show`, that Hub is asked to show its window.
+pub fn claim_instance(show: bool) -> Option<InstanceClaim> {
+    claim_in(instance_dir().as_deref(), show.then(activation_token).as_deref())
 }
 
-fn claim_in(dir: Option<&Path>, token: &str) -> Option<InstanceClaim> {
+fn claim_in(dir: Option<&Path>, token: Option<&str>) -> Option<InstanceClaim> {
     let unmanaged = InstanceClaim {
         lock: None,
         listener: None,
@@ -99,7 +99,9 @@ fn claim_in(dir: Option<&Path>, token: &str) -> Option<InstanceClaim> {
             })
         }
         Err(TryLockError::WouldBlock) => {
-            ask_running_instance(&socket, token);
+            if let Some(token) = token {
+                ask_running_instance(&socket, token);
+            }
             None
         }
         Err(TryLockError::Error(_)) => Some(unmanaged),
@@ -145,11 +147,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("trhub-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
 
-        let first = claim_in(Some(&dir), "").expect("first launch owns the claim");
+        let first = claim_in(Some(&dir), None).expect("first launch owns the claim");
         let (tx, rx) = mpsc::channel();
         first.listen(move |token| tx.send(token).unwrap());
 
-        assert!(claim_in(Some(&dir), "token-1\n").is_none());
+        assert!(claim_in(Some(&dir), None).is_none());
+        assert!(claim_in(Some(&dir), Some("token-1\n")).is_none());
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), "token-1");
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -157,7 +160,7 @@ mod tests {
 
     #[test]
     fn missing_runtime_dir_still_starts() {
-        assert!(claim_in(None, "").is_some());
+        assert!(claim_in(None, None).is_some());
     }
 
     #[test]

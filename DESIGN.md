@@ -60,17 +60,26 @@
 - The Tailscale and LAN / VPN cards share one grid: `40px` icon tile, title and subtitle column, `34px` controls, `88px` QR code with `16px` insets.
 - Device rows are `60px` high. The hover surface keeps an even `6px` gap to the card edge and to the next row, with `10px` around the icon tile and the action button inside it.
 - The Tailscale card always shows the Tailscale state next to the PC name. When it is off, signed out, or missing, the link and QR code give way to one accent-filled button that fixes it. An accent fill means the user has to act before things work; at most one such button is visible, and it turns neutral while the action runs.
-- Viewer access is a page, not a menu: it replaces the main content below the titlebar and has a back button (Esc also works). New connections use one segmented control; each viewer row has its own full control / view only switch and a red remove button. Remove first swaps the row to Disconnect (may return) and Block (stays out until unblocked); blocked devices are listed below with an Unblock button. A waiting request shows an accent dot on the row and on the titlebar button.
+- Viewer access is a page, not a menu: it replaces the main content below the titlebar and has a back button (Esc also works). New connections use one segmented control; each viewer row has its own full control / view only switch and a red remove button. A waiting row uses the same switch with nothing selected. Remove first swaps the row to Disconnect (may return) and Block (stays out until unblocked); blocked devices are listed below with an Unblock button. A waiting request shows an accent dot on the row and on the titlebar button.
 - Menu items carry a `16px` icon from the shared set in `PanelPeerEdit.cpp`.
 - Every device has a menu (three dots, right-click, or menu key) with the row action, copy link, and edit. Names and icons are stored per user on this PC; the icon set matches `android/assets/launcher.js`.
 - Buttons, device icons, the logo tile, and signal bars stay neutral (`--s2` / `--s3` fills with `--t1` glyphs and text).
 - The accent marks only what is selected or connected right now: the device controlling this PC, the connected status dot, and check marks. Switched-on toggles use a `--t1` track with a dark knob. It is also used for the available-update badge and the keyboard focus ring.
 
+## Desktop Hub (`hub/ui/`)
+
+- A sidebar on the left holds the pages (Share, Devices, Access, Notifications, Settings, Info), with the sharing status and version at the bottom. It is `200px` wide and shrinks to a `52px` icon rail in narrow windows. New options go to a page, not into popups.
+- Three levels, in this order: the page title (`18px`), section titles (`13.5px`, bold), and groups. A group is one `--s1` surface with `--radius` that holds rows of at least `44px` with `2px` above and below, divided by `--s2` lines. Do not put a group into a group.
+- Icons stand on their own: a plain glyph in the text colour, never on a filled tile.
+- An approval prompt of another PC opens its own `380px` window in the bottom right corner. It shows a picture of the prompt, then the field, then Deny and Allow. It never takes the focus by itself.
+- The selected page has an `--s2` fill. An accent dot marks a page that needs attention: a waiting request on Access, an update on Info.
+- Info is the only place for versions and updates: this PC, its other devices, and the update button of each.
+
 ## Android App (`android/assets/`)
 
 - Two screens behind a bottom tab bar: Devices (saved devices, QR scan, add) and Settings (Tailscale, auto-connect, app update). New options go to Settings, not to the device list.
-- Matches the desktop Hub (`hub/ui/`): one list card with `60px` rows, neutral `40px` icon tiles, `--t1` switches with a dark knob, state chips, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
-- The tab bar is built like the Hub's segmented controls: `--s1` track, `--s3` active tab. An accent dot on Settings means an app update is available.
+- Uses touch-sized cards instead of the Hub's compact rows: one list card with `60px` rows, neutral `40px` icon tiles, `--t1` switches with a dark knob, state chips, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
+- The tab bar looks like a segmented control: `--s1` track, `--s3` active tab. An accent dot on Settings means an app update is available.
 - Online devices show a Connect button; tapping the row always connects. Offline devices only dim their icon.
 - Devices shows Tailscale only when it is off or missing and a saved device needs it (or none is saved yet).
 - Android Back closes an open sheet or menu first, then returns from Settings to Devices, then leaves the app.

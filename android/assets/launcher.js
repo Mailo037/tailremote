@@ -280,8 +280,8 @@ const UI_ICONS = {
     ['path', { d: 'M2.75 11.5 6 8.25 8.5 10.75 10.75 8.5 13.25 11' }],
   ],
   settings: [
-    ['circle', { cx: '8', cy: '8', r: '2.35', class: 'iconFill' }],
-    ['path', { d: 'M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.76 3.76l1.13 1.13M11.11 11.11l1.13 1.13M12.24 3.76l-1.13 1.13M4.89 11.11l-1.13 1.13' }],
+    ['path', { d: 'M6.34 3.6L6.73 1.73L9.27 1.73L9.66 3.6A4.7 4.7 0 0 1 10.98 4.37L12.8 3.76L14.07 5.96L12.64 7.23A4.7 4.7 0 0 1 12.64 8.77L14.07 10.04L12.8 12.24L10.98 11.63A4.7 4.7 0 0 1 9.66 12.4L9.27 14.27L6.73 14.27L6.34 12.4A4.7 4.7 0 0 1 5.02 11.63L3.2 12.24L1.93 10.04L3.36 8.77A4.7 4.7 0 0 1 3.36 7.23L1.93 5.96L3.2 3.76L5.02 4.37A4.7 4.7 0 0 1 6.34 3.6Z', class: 'iconFill' }],
+    ['circle', { cx: '8', cy: '8', r: '1.9' }],
   ],
   auto: [
     ['path', { d: 'M9 2 3.75 9H8l-1 5 5.25-7H8Z', class: 'iconFill' }],
@@ -1632,7 +1632,7 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.6.6';
+    appUpdateState.currentVersion = '2.7.0';
   }
 
   loadData();

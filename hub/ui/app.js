@@ -1,12 +1,33 @@
 import { DEVICE_ICONS, createIcon } from './icons.js';
 import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i18n.js';
 import { hostTheme, isExpectedTailscaleError } from './platform.js';
+import { isNewerVersion, isUpdateRunning, peerUpdateTarget, readPeerStatus, versionLabel } from './versions.js';
 
 const invoke = window.__TAURI__?.core?.invoke;
 
-const STORAGE_TAB = 'tailremote.hub.shareTab';
+const STORAGE_PAGE = 'tailremote.hub.page';
+/** Icon and label of each choice for new connections. */
+const MODE_CHOICES = {
+  control: ['pointer', 'accessControl'],
+  view: ['eye', 'accessView'],
+  ask: ['question', 'accessAsk'],
+};
+const STORAGE_VIEWER_KEY = 'tailremote.hub.viewerKey';
 const STORAGE_OVERRIDES = 'tailremote.hub.deviceOverrides';
 const STORAGE_ONBOARDED = 'tailremote.hub.onboarded';
+
+const REPO_URL = 'https://github.com/Mailo037/tailremote';
+const PEER_VERSION_MAX_AGE_MS = 5 * 60 * 1000;
+const PEER_UPDATE_TIMEOUT_MS = 6 * 60 * 1000;
+
+const PAGES = [
+  ['share', 'connect', 'navShare'],
+  ['devices', 'laptop', 'devicesTitle'],
+  ['access', 'shield', 'accessTitle'],
+  ['alerts', 'bell', 'alertsTitle'],
+  ['settings', 'settings', 'settingsTitle'],
+  ['info', 'info', 'infoTitle'],
+];
 
 const ACCESS_MODES = ['control', 'view', 'ask'];
 const DEVICE_ICON_META = [
@@ -34,7 +55,7 @@ const state = {
     launchAtLogin: false,
     remoteUnlock: false,
     aiCli: null,
-    appVersion: '2.6.6',
+    appVersion: '',
   },
   hasFetched: false,
   reachable: false,
@@ -44,12 +65,11 @@ const state = {
   peers: [],
   discovering: false,
   peersFailed: false,
-  shareTab: loadShareTab(),
+  peerInfo: new Map(),
+  page: loadPage(),
   directAddrIndex: 0,
   onboardingOpen: !loadOnboarded(),
   onboardingStep: 0,
-  accessOpen: false,
-  settingsOpen: false,
   removingViewerId: 0,
   tailscale: { state: 'unknown', authUrl: null },
   tsTurningOn: false,
@@ -71,7 +91,10 @@ const state = {
   activeModal: null,
   updateChecking: false,
   updateCheckError: '',
-  updateCheckResult: null,
+  autoUpdateBusy: false,
+  detailsCopied: false,
+  alertsOn: false,
+  alertsBusy: false,
 };
 
 let statusTimer = 0;
@@ -94,18 +117,33 @@ function saveOnboarded(done) {
   } catch {}
 }
 
-function loadShareTab() {
+function loadPage() {
   try {
-    return localStorage.getItem(STORAGE_TAB) === 'direct' ? 'direct' : 'tailscale';
+    const saved = localStorage.getItem(STORAGE_PAGE);
+    return PAGES.some(([page]) => page === saved) ? saved : 'share';
   } catch {
-    return 'tailscale';
+    return 'share';
   }
 }
 
-function saveShareTab(tab) {
+function savePage(page) {
   try {
-    localStorage.setItem(STORAGE_TAB, tab);
+    localStorage.setItem(STORAGE_PAGE, page);
   } catch {}
+}
+
+/** Identifies this Hub to other hosts, like the viewer does in a browser. */
+function viewerKey() {
+  let key = '';
+  try {
+    key = localStorage.getItem(STORAGE_VIEWER_KEY) || '';
+  } catch {}
+  if (/^[0-9a-f]{32}$/.test(key)) return key;
+  key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    localStorage.setItem(STORAGE_VIEWER_KEY, key);
+  } catch {}
+  return key;
 }
 
 function loadOverrides() {
@@ -230,12 +268,20 @@ async function sendPromptToAi(prompt) {
   }
 }
 
+function platformName() {
+  return { macos: 'macOS', linux: 'Linux' }[state.env.platform] || 'Windows';
+}
+
+/** Version of the running host, or of this app while the host is not reachable. */
+function hostVersion() {
+  return (state.reachable && state.status?.update?.current) || state.localSys.appVersion;
+}
+
 function buildAiPrompt(context, rawError, statusText) {
-  const ver = state.status?.update?.current || '2.6.6';
-  const plat = state.env.platform === 'macos' ? 'macOS' : state.env.platform === 'linux' ? 'Linux' : 'Windows';
+  const ver = hostVersion();
   return [
     'Troubleshoot this issue using https://raw.githubusercontent.com/Mailo037/tailremote/main/SKILL.md:',
-    `Platform: ${plat}`,
+    `Platform: ${platformName()}`,
     `Version: ${ver}`,
     `Context: ${redactTokens(context)}`,
     `Error: ${redactTokens(rawError)}`,
@@ -343,32 +389,23 @@ function formatLastSeen(iso) {
 
 function applyStaticIconsAndLabels() {
   $('brandIcon').replaceChildren(createIcon('brand'));
-  $('accessNavIcon').replaceChildren(createIcon('shield'));
-  $('settingsNavIcon').replaceChildren(createIcon('settings'));
+  for (const [page, icon, label] of PAGES) {
+    const btn = document.getElementById(`${page}NavBtn`);
+    btn.title = t(label);
+    btn.querySelector('.icon-slot').replaceChildren(createIcon(icon));
+    btn.querySelector('.nav-label').textContent = t(label);
+  }
   $('winMinBtn').replaceChildren(createIcon('minimize'));
   $('winCloseBtn').replaceChildren(createIcon('close'));
-  $('accessBackBtn').replaceChildren(createIcon('back'));
-  $('settingsBackBtn').replaceChildren(createIcon('back'));
-  $('dirIconTile').replaceChildren(createIcon('lan'));
+  $('dirIcon').replaceChildren(createIcon('lan'));
   $('dirAddrChevron').replaceChildren(createIcon('chevronDown'));
   $('dirResetBtn').replaceChildren(createIcon('refresh'));
   $('refreshPeersBtn').replaceChildren(createIcon('refresh'));
+  $('refreshPeersBtn').title = t('devicesRefresh');
 
-  $('shareSectionTitle').textContent = t('shareTitle');
   $('dirTitle').textContent = t('directTitle');
   $('dirNoInterface').textContent = t('directNoIface');
   $('dirResetBtn').title = t('directResetTip');
-  $('devicesTitle').textContent = t('devicesTitle');
-  $('updatesSectionTitle').textContent = t('updateTitle');
-  $('updateCardIcon').replaceChildren(createIcon('download'));
-  $('accessNavLabel').textContent = t('accessTitle');
-  $('settingsNavBtn').title = t('settingsTitle');
-  $('settingsNavBtn').setAttribute('aria-label', t('settingsTitle'));
-  $('accessPageTitle').textContent = t('accessTitle');
-  $('accessBackBtn').title = t('accessBack');
-  $('settingsBackBtn').title = t('accessBack');
-  $('settingsPageTitle').textContent = t('settingsTitle');
-  $('settingsGeneralLabel').textContent = t('settingsGeneral');
   $('setLangIcon').replaceChildren(createIcon('language'));
   $('setLangTitle').textContent = t('settingsLanguage');
   $('setLangSub').textContent = t('settingsLanguageSub');
@@ -379,20 +416,41 @@ function applyStaticIconsAndLabels() {
   $('setLoginSub').textContent = t('onboardLoginSub');
   $('setUnlockIcon').replaceChildren(createIcon('shield'));
   $('setUnlockTitle').textContent = t('remoteUnlock');
-  $('settingsSetupLabel').textContent = t('settingsSetup');
   $('setOnboardIcon').replaceChildren(createIcon('sparkle'));
   $('setOnboardTitle').textContent = t('settingsOnboarding');
   $('setOnboardSub').textContent = t('settingsOnboardingSub');
   $('setOnboardBtn').textContent = t('settingsOnboardingBtn');
   $('accessNewLabel').textContent = t('accessNew');
-  $('modeControlBtn').textContent = t('accessControl');
-  $('modeViewBtn').textContent = t('accessView');
-  $('modeAskBtn').textContent = t('accessAsk');
+  for (const id of ['accessModeSeg', 'obAccessSeg']) {
+    for (const btn of $(id).querySelectorAll('.seg-btn')) {
+      const [icon, label] = MODE_CHOICES[btn.dataset.mode];
+      btn.replaceChildren(createIcon(icon), t(label));
+    }
+  }
   $('accessConnectedLabel').textContent = t('accessConnected');
   $('accessBlockedLabel').textContent = t('accessBlocked');
 
+  $('alertsIcon').replaceChildren(createIcon('bell'));
+  $('alertsReceiveTitle').textContent = t('alertsReceive');
+  $('alertsReceiveSub').textContent = t('alertsReceiveSub');
+  $('alertsTestBtn').textContent = t('alertsTest');
+  $('alertsSendTitle').textContent = t('alertsSend');
+  $('alertsSendSub').textContent = t('alertsSendSub');
+  $('alertsUnlockIcon').replaceChildren(createIcon('shield'));
+  $('alertsUnlockTitle').textContent = t('remoteUnlock');
+  $('alertsUnlockSub').textContent = t('alertsNeedsUnlock');
+  $('alertsUnlockBtn').textContent = t('turnOn');
+
+  $('updatesTitle').textContent = t('updateTitle');
+  $('updateIcon').replaceChildren(createIcon('download'));
+  $('autoUpdateIcon').replaceChildren(createIcon('refresh'));
+  $('autoUpdateTitle').textContent = t('autoUpdate');
+  $('infoVersionsTitle').textContent = t('infoVersions');
+  $('infoThisTitle').textContent = t('thisPc');
+  $('infoReleasesBtn').textContent = t('infoReleases');
+  $('infoSourceBtn').textContent = t('infoSource');
+
   // Onboarding static icons & labels
-  $('onboardBrandIcon').replaceChildren(createIcon('brand'));
   $('obTsIcon').replaceChildren(createIcon('desktop'));
   $('obDirIcon').replaceChildren(createIcon('lan'));
   $('onboardSkipBtn').textContent = t('onboardSkip');
@@ -404,9 +462,6 @@ function applyStaticIconsAndLabels() {
   $('onboardSub2').textContent = t('onboardSub2');
   $('obDirTitle').textContent = t('directTitle');
   $('obAccessLabel').textContent = t('accessNew');
-  $('obModeControl').textContent = t('accessControl');
-  $('obModeView').textContent = t('accessView');
-  $('obModeAsk').textContent = t('accessAsk');
   $('obLoginTitle').textContent = t('launchAtLogin');
   $('obLoginSub').textContent = t('onboardLoginSub');
   $('onboardBackBtn').textContent = t('onboardBack');
@@ -422,8 +477,6 @@ function applyStaticIconsAndLabels() {
   $('qrModalTitle').textContent = t('qrTitle');
   $('qrModalCopyBtn').textContent = t('copyLink');
   $('qrModalCloseBtn').textContent = t('close');
-  $('updateCloseBtn').textContent = t('close');
-  $('updateInstallBtn').textContent = t('updateNow');
 }
 
 function positionThumb(trackEl, thumbEl, activeIndex, count) {
@@ -437,23 +490,11 @@ function positionThumb(trackEl, thumbEl, activeIndex, count) {
 async function renderShareCards() {
   const s = state.status;
   const tsAction = tailscaleNeedsAction();
-  const tsActive = !tsAction && Boolean(s?.url) && !s?.networkError;
   const dirEnabled = Boolean(s?.direct?.enabled);
   const dirError = s?.direct?.error || '';
-  const dirActive = dirEnabled && !dirError;
 
-  $('tabTailscale').setAttribute('aria-selected', String(state.shareTab === 'tailscale'));
-  $('tabDirect').setAttribute('aria-selected', String(state.shareTab === 'direct'));
-  $('dotTailscale').classList.toggle('active', tsActive);
-  $('dotDirect').classList.toggle('active', dirActive);
-  positionThumb($('shareSeg'), $('shareSegThumb'), state.shareTab === 'direct' ? 1 : 0, 2);
-
-  $('tailscaleCard').hidden = state.shareTab !== 'tailscale';
-  $('directCard').hidden = state.shareTab !== 'direct';
-
-  // Tailscale card
   const devIcon = s?.deviceType === 'laptop' ? 'laptop' : 'desktop';
-  $('tsDeviceTile').replaceChildren(createIcon(devIcon));
+  $('tsDeviceIcon').replaceChildren(createIcon(devIcon));
   $('tsHostName').textContent = s?.name || t('thisPc');
 
   const chip = $('tsStateChip');
@@ -569,7 +610,7 @@ async function renderShareCards() {
     tsQrBox.hidden = true;
   }
 
-  // Direct Network card
+  // Direct Network
   const directPort = s?.direct?.port || 7444;
   $('dirPortBtn').textContent = `:${directPort}`;
   $('dirPortBtn').disabled = !state.reachable;
@@ -622,7 +663,7 @@ async function renderShareCards() {
   }
 }
 
-function renderHeaderAndFooter() {
+function renderSidebar() {
   const s = state.status;
   const tsAction = tailscaleNeedsAction();
   const tsActive = !tsAction && Boolean(s?.url) && !s?.networkError;
@@ -654,28 +695,26 @@ function renderHeaderAndFooter() {
   $('statusBadge').dataset.state = badgeState;
   $('statusText').textContent = badgeText;
 
-  // Access nav button in titlebar (always visible!)
-  const viewers = activeViewers();
-  const pendingCount = viewers.filter((v) => v.role === 'ask').length;
-  const accessBtn = $('accessNavBtn');
-  accessBtn.classList.toggle('active', state.accessOpen);
-  accessBtn.classList.toggle('has-pending', pendingCount > 0);
-  $('accessPendingDot').hidden = pendingCount === 0;
-  const countBadge = $('accessCountBadge');
-  if (pendingCount > 0) {
-    countBadge.hidden = false;
-    countBadge.textContent = String(pendingCount);
-  } else if (viewers.length > 0) {
-    countBadge.hidden = false;
-    countBadge.textContent = String(viewers.length);
-  } else {
-    countBadge.hidden = true;
+  const version = versionLabel(hostVersion());
+  $('sidebarVersion').textContent = version;
+  $('statusBadge').title = [badgeText, version].filter(Boolean).join(' · ');
+
+  for (const [page] of PAGES) {
+    const active = !state.onboardingOpen && state.page === page;
+    const btn = document.getElementById(`${page}NavBtn`);
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   }
 
-  // Settings nav button in titlebar
-  const updState = state.status?.update?.state || (state.offlineUpdate?.updateAvailable ? 'available' : 'idle');
-  $('settingsNavBtn').classList.toggle('active', state.settingsOpen);
-  $('settingsUpdateDot').hidden = updState === 'idle';
+  const viewers = activeViewers();
+  const pendingCount = viewers.filter((v) => v.role === 'ask').length;
+  const countBadge = $('accessCountBadge');
+  countBadge.hidden = viewers.length === 0;
+  countBadge.classList.toggle('is-pending', pendingCount > 0);
+  countBadge.textContent = String(pendingCount || viewers.length);
+
+  $('infoUpdateDot').hidden = localUpdate().phase === 'idle';
 }
 
 function renderDevices() {
@@ -704,18 +743,19 @@ function renderDevices() {
     const isControlling = Boolean(peer.id && controlling.has(peer.id));
     const isWaking = state.wakingPeers.has(key);
     const feedback = state.wakeFeedback.get(key);
+    const version = versionLabel(state.peerInfo.get(key)?.version);
 
     const row = document.createElement('div');
-    row.className = 'device-row';
+    row.className = 'row';
     row.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       openPeerContextMenu(peer, ev.clientX, ev.clientY);
     });
 
     const tile = document.createElement('div');
-    tile.className = 'icon-tile';
-    if (isControlling) tile.classList.add('is-controlling');
-    else if (!isOnline) tile.classList.add('is-offline');
+    tile.className = 'row-icon';
+    if (isControlling) tile.classList.add('is-active');
+    if (!isOnline) row.classList.add('is-offline');
 
     const iconInfo = peerIconInfo(peer);
     if (iconInfo.customImage) {
@@ -729,25 +769,27 @@ function renderDevices() {
     row.appendChild(tile);
 
     const info = document.createElement('div');
-    info.className = 'device-info';
+    info.className = 'row-text';
     const nameEl = document.createElement('div');
-    nameEl.className = 'device-name';
+    nameEl.className = 'row-title';
     nameEl.textContent = peerDisplayName(peer);
     info.appendChild(nameEl);
 
     const subEl = document.createElement('div');
-    subEl.className = 'device-sub';
+    subEl.className = 'row-sub';
     if (feedback && feedback.expiresAt > Date.now()) {
       subEl.textContent = feedback.text;
-      if (feedback.isError) subEl.style.color = 'var(--danger)';
+      subEl.classList.toggle('is-error', feedback.isError);
     } else if (isControlling) {
       subEl.classList.add('is-accent');
-      subEl.textContent = t('controllingThisPc');
+      subEl.textContent = [t('controllingThisPc'), version].filter(Boolean).join(' · ');
     } else if (isOnline) {
       const parts = [];
       if (peer.networkPath) parts.push(peer.networkPath);
       if (typeof peer.latencyMs === 'number') parts.push(`${peer.latencyMs} ms`);
-      subEl.textContent = parts.length ? parts.join(' · ') : t('online');
+      if (!parts.length) parts.push(t('online'));
+      if (version) parts.push(version);
+      subEl.textContent = parts.join(' · ');
     } else {
       const ago = formatLastSeen(peer.lastSeen);
       subEl.textContent = ago ? `${t('offline')} · ${ago}` : t('offline');
@@ -819,21 +861,21 @@ async function requestPermission(kind) {
 
 function buildCheckRow(r) {
   const row = document.createElement('div');
-  row.className = 'onboard-check-row';
+  row.className = 'row';
 
   const tile = document.createElement('div');
-  tile.className = 'icon-tile';
-  if (r.badgeClass === 'ok') tile.classList.add('is-controlling');
+  tile.className = 'row-icon';
+  if (r.badgeClass === 'ok') tile.classList.add('is-active');
   tile.appendChild(createIcon(r.icon));
   row.appendChild(tile);
 
   const info = document.createElement('div');
-  info.className = 'device-info';
+  info.className = 'row-text';
   const titleEl = document.createElement('div');
-  titleEl.className = 'device-name';
+  titleEl.className = 'row-title';
   titleEl.textContent = r.title;
   const subEl = document.createElement('div');
-  subEl.className = 'device-sub';
+  subEl.className = 'row-sub';
   subEl.textContent = r.sub;
   info.append(titleEl, subEl);
   row.appendChild(info);
@@ -905,7 +947,7 @@ function renderSettingsPage() {
   // Linux hosts have no lock screen service.
   $('setUnlockRow').hidden = state.env.platform === 'linux';
   const unlockOn = effectiveRemoteUnlock();
-  $('setUnlockIcon').classList.toggle('is-controlling', unlockOn);
+  $('setUnlockIcon').classList.toggle('is-active', unlockOn);
   $('setUnlockSub').textContent = unlockOn ? t('onboardUnlockOn') : t('onboardUnlockOff');
   const unlockBtn = $('setUnlockToggle');
   unlockBtn.setAttribute('aria-checked', String(unlockOn));
@@ -914,31 +956,47 @@ function renderSettingsPage() {
       ? state.reachable && typeof state.status?.remoteUnlock === 'boolean'
       : state.localSys.hostInstalled;
   unlockBtn.disabled = state.unlockBusy || !canToggleUnlock;
+}
 
-  renderUpdateSection();
+function renderPage() {
+  $('onboardingPage').hidden = !state.onboardingOpen;
+  for (const [page, , label] of PAGES) {
+    const open = !state.onboardingOpen && state.page === page;
+    document.getElementById(`${page}Page`).hidden = !open;
+    if (open) $('pageTitle').textContent = page === 'share' ? t('shareTitle') : t(label);
+  }
+  $('refreshPeersBtn').hidden = state.onboardingOpen || state.page !== 'devices';
+  if (state.onboardingOpen) {
+    $('pageTitle').textContent = t('settingsOnboarding');
+    renderOnboarding();
+  } else if (state.page === 'access') {
+    renderAccessPage();
+  } else if (state.page === 'alerts') {
+    renderAlertsPage();
+  } else if (state.page === 'settings') {
+    renderSettingsPage();
+  } else if (state.page === 'info') {
+    renderInfoPage();
+  }
+}
+
+function openPage(page) {
+  if (state.onboardingOpen) {
+    state.onboardingOpen = false;
+    saveOnboarded(true);
+  }
+  state.page = page;
+  savePage(page);
+  state.removingViewerId = 0;
+  $('contentScroll').scrollTop = 0;
+  renderSidebar();
+  renderPage();
+  fetchStatus();
 }
 
 function renderAccessPage() {
-  const onboardingPage = $('onboardingPage');
-  const mainPage = $('mainPage');
-  const settingsPage = $('settingsPage');
-  const accessPage = $('accessPage');
-  onboardingPage.hidden = !state.onboardingOpen;
-  settingsPage.hidden = state.onboardingOpen || !state.settingsOpen;
-  accessPage.hidden = state.onboardingOpen || state.settingsOpen || !state.accessOpen;
-  mainPage.hidden = state.onboardingOpen || state.settingsOpen || state.accessOpen;
-  if (state.onboardingOpen) {
-    renderOnboarding();
-    return;
-  }
-  if (state.settingsOpen) {
-    renderSettingsPage();
-    return;
-  }
-  if (!state.accessOpen) return;
-
   const supported = hasViewerAccessApi();
-  const ver = state.status?.update?.current || '2.6.6';
+  const ver = hostVersion();
   const notice = $('accessUnsupportedBanner');
   notice.hidden = !state.reachable || supported;
   if (!notice.hidden) {
@@ -971,24 +1029,24 @@ function renderAccessPage() {
       const isWaiting = v.role === 'ask';
       const isRemoving = state.removingViewerId === v.id;
       const row = document.createElement('div');
-      row.className = 'device-row';
+      row.className = 'row can-wrap';
 
       const tile = document.createElement('div');
-      tile.className = 'icon-tile';
-      if (v.role === 'control') tile.classList.add('is-controlling');
+      tile.className = 'row-icon';
+      if (v.role === 'control') tile.classList.add('is-active');
       tile.appendChild(createIcon('laptop'));
       row.appendChild(tile);
 
       const info = document.createElement('div');
-      info.className = 'device-info';
+      info.className = 'row-text';
 
       const addr = document.createElement('div');
-      addr.className = 'device-name';
+      addr.className = 'row-title';
       addr.textContent = v.address || `#${v.id}`;
       info.appendChild(addr);
 
       const sub = document.createElement('div');
-      sub.className = 'device-sub';
+      sub.className = 'row-sub';
       if (isWaiting) {
         sub.classList.add('is-pending');
         const dot = document.createElement('span');
@@ -1031,45 +1089,22 @@ function renderAccessPage() {
             renderAccessPage();
           });
           actions.appendChild(backBtn);
-        } else if (isWaiting) {
-          const ctrlBtn = document.createElement('button');
-          ctrlBtn.type = 'button';
-          ctrlBtn.className = 'btn btn-accent';
-          ctrlBtn.textContent = t('accessControl');
-          ctrlBtn.addEventListener('click', () => sendAccessChange({ id: v.id, role: 'control' }));
-          actions.appendChild(ctrlBtn);
-
-          const viewBtn = document.createElement('button');
-          viewBtn.type = 'button';
-          viewBtn.className = 'btn btn-neutral';
-          viewBtn.textContent = t('accessView');
-          viewBtn.addEventListener('click', () => sendAccessChange({ id: v.id, role: 'view' }));
-          actions.appendChild(viewBtn);
-
-          const denyBtn = document.createElement('button');
-          denyBtn.type = 'button';
-          denyBtn.className = 'btn btn-icon btn-icon-danger';
-          denyBtn.title = t('accessDeny');
-          denyBtn.appendChild(createIcon('close'));
-          denyBtn.addEventListener('click', () => {
-            state.removingViewerId = v.id;
-            renderAccessPage();
-          });
-          actions.appendChild(denyBtn);
         } else {
+          // A waiting device has no role yet, so nothing is selected and either choice lets it in.
           const roleSwitch = document.createElement('div');
-          roleSwitch.className = 'role-switch';
+          roleSwitch.className = 'role-switch' + (isWaiting ? ' is-open' : '');
+          roleSwitch.setAttribute('role', 'group');
+          roleSwitch.setAttribute('aria-label', v.address || `#${v.id}`);
 
-          for (const [roleVal, labelKey] of [
-            ['control', 'accessControl'],
-            ['view', 'accessView'],
-          ]) {
+          for (const role of ['control', 'view']) {
+            const [icon, label] = MODE_CHOICES[role];
             const opt = document.createElement('button');
             opt.type = 'button';
-            opt.className = 'role-opt' + (v.role === roleVal ? ' selected' : '');
-            opt.textContent = t(labelKey);
+            opt.className = 'role-opt' + (v.role === role ? ' selected' : '');
+            opt.setAttribute('aria-pressed', String(v.role === role));
+            opt.append(createIcon(icon), t(label));
             opt.addEventListener('click', () => {
-              if (v.role !== roleVal) sendAccessChange({ id: v.id, role: roleVal });
+              if (v.role !== role) sendAccessChange({ id: v.id, role });
             });
             roleSwitch.appendChild(opt);
           }
@@ -1078,7 +1113,7 @@ function renderAccessPage() {
           const rmBtn = document.createElement('button');
           rmBtn.type = 'button';
           rmBtn.className = 'btn btn-icon btn-icon-danger';
-          rmBtn.title = t('accessKick');
+          rmBtn.title = isWaiting ? t('accessDeny') : t('accessKick');
           rmBtn.appendChild(createIcon('close'));
           rmBtn.addEventListener('click', () => {
             state.removingViewerId = v.id;
@@ -1105,17 +1140,17 @@ function renderAccessPage() {
     const frag = document.createDocumentFragment();
     for (const addr of blocked) {
       const row = document.createElement('div');
-      row.className = 'device-row';
+      row.className = 'row';
 
       const tile = document.createElement('div');
-      tile.className = 'icon-tile is-offline';
+      tile.className = 'row-icon';
       tile.appendChild(createIcon('block'));
       row.appendChild(tile);
 
       const info = document.createElement('div');
-      info.className = 'device-info';
+      info.className = 'row-text';
       const name = document.createElement('div');
-      name.className = 'device-name';
+      name.className = 'row-title';
       name.textContent = addr;
       info.appendChild(name);
       row.appendChild(info);
@@ -1131,6 +1166,45 @@ function renderAccessPage() {
     }
     bList.replaceChildren(frag);
   }
+}
+
+function peerSwitchRow(peer, on) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const icon = document.createElement('div');
+  icon.className = 'row-icon';
+  icon.appendChild(createIcon(peerIconInfo(peer).icon || 'laptop'));
+  const title = document.createElement('div');
+  title.className = 'row-text row-title';
+  title.textContent = peerDisplayName(peer);
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'switch';
+  toggle.disabled = state.alertsBusy;
+  toggle.setAttribute('role', 'switch');
+  toggle.setAttribute('aria-checked', String(on));
+  toggle.setAttribute('aria-label', peerDisplayName(peer));
+  toggle.appendChild(document.createElement('span')).className = 'switch-knob';
+  toggle.addEventListener('click', () => allowPeerToAnswer(peer, !on));
+  row.append(icon, title, toggle);
+  return row;
+}
+
+function renderAlertsPage() {
+  $('alertsReceiveToggle').setAttribute('aria-checked', String(state.alertsOn));
+  $('alertsReceiveToggle').disabled = state.alertsBusy;
+
+  // Only Windows hosts have these prompts and report who may answer them.
+  const chosen = state.reachable ? state.status?.uacPeers : null;
+  $('alertsSendSection').hidden = !Array.isArray(chosen);
+  if (!Array.isArray(chosen)) return;
+  const peers = state.peers.filter((peer) => peer.id);
+  $('alertsUnlockRow').hidden = effectiveRemoteUnlock() || !chosen.length;
+  $('alertsUnlockBtn').disabled = state.unlockBusy;
+  $('alertsPeersEmpty').hidden = peers.length > 0;
+  $('alertsPeersEmpty').textContent = state.discovering ? t('devicesLooking') : t('devicesEmpty');
+  $('alertsPeers').hidden = !peers.length;
+  $('alertsPeers').replaceChildren(...peers.map((peer) => peerSwitchRow(peer, chosen.includes(peer.id))));
 }
 
 function renderOnboarding() {
@@ -1243,7 +1317,7 @@ function renderOnboarding() {
   // Step 3: Access & startup
   if (step === 2) {
     const supported = hasViewerAccessApi();
-    const ver = s?.update?.current || '2.6.6';
+    const ver = hostVersion();
     const notice = $('obAccessUnsupported');
     notice.hidden = !state.reachable || supported;
     if (!notice.hidden) {
@@ -1279,142 +1353,369 @@ function finishOnboarding() {
   renderAll();
 }
 
-function renderUpdateSection() {
-  const hostUpd = state.reachable ? state.status?.update : null;
-  const offUpd = state.offlineUpdate;
-  const currentVer = hostUpd?.current || offUpd?.currentVersion || state.localSys.appVersion || '2.6.6';
-  const phase = hostUpd?.state && hostUpd.state !== 'idle'
-    ? hostUpd.state
-    : offUpd?.updateAvailable
+/** What is known about updates for this computer, from the host or from GitHub while it is not running. */
+function localUpdate() {
+  const host = state.reachable ? state.status?.update : null;
+  const offline = state.offlineUpdate;
+  const phase = host?.state && host.state !== 'idle'
+    ? host.state
+    : offline?.updateAvailable
       ? 'available'
-      : hostUpd?.state || 'idle';
-  const availVer = hostUpd?.available || offUpd?.available || '';
-  const notes = hostUpd?.notes || offUpd?.notes || '';
-  const pct = Math.round(Math.max(0, Math.min(1, Number(hostUpd?.progress || 0))) * 100);
+      : 'idle';
+  return {
+    phase,
+    available: host?.available || offline?.available || '',
+    notes: host?.notes || (offline?.updateAvailable && offline.notes) || '',
+    progress: Math.max(0, Math.min(1, Number(host?.progress) || 0)),
+    error: host?.error || '',
+  };
+}
 
-  $('updateCardVersion').textContent = `TailRemote v${currentVer}`;
+function updatePhaseText(phase, progress) {
+  if (phase === 'downloading') return t('updateDownloadingPct', { pct: Math.round(progress * 100) });
+  if (phase === 'verifying') return t('updateVerifying');
+  return t('updateInstalling');
+}
 
-  const iconTile = $('updateCardIcon');
-  const chip = $('updateCardChip');
-  const sub = $('updateCardSub');
-  const progTrack = $('updateCardProgressTrack');
-  const progBar = $('updateCardProgressBar');
-  const checkBtn = $('updateCardCheckBtn');
-  const installBtn = $('updateCardInstallBtn');
+function renderUpdateSection() {
+  const upd = localUpdate();
+  const version = versionLabel(hostVersion());
+  const running = isUpdateRunning(upd.phase);
+  const error = running || state.updateChecking ? '' : upd.phase === 'error' ? upd.error || t('updateFailed') : state.updateCheckError;
 
-  iconTile.classList.toggle('is-controlling', phase === 'available' || phase === 'downloading');
-  sub.classList.remove('is-error');
-  progTrack.hidden = true;
-  installBtn.hidden = true;
+  let headline = t('updateUpToDateShort');
+  if (state.updateChecking) headline = t('updateChecking');
+  else if (running) headline = updatePhaseText(upd.phase, upd.progress);
+  else if (upd.available) headline = t('updateAvailable', { ver: upd.available });
+  else if (error) headline = t('updateErrorShort');
+  $('updateHeadline').textContent = headline;
+  $('updateIcon').classList.toggle('is-active', upd.phase !== 'idle' && !error);
 
-  if (state.updateChecking) {
-    chip.classList.remove('on');
-    chip.textContent = t('updateChecking');
-    sub.textContent = t('updateChecking');
-  } else if (phase === 'available' && availVer) {
-    chip.classList.add('on');
-    chip.textContent = t('updateAvailShort', { ver: availVer });
-    sub.textContent = notes ? notes.split('\n')[0] : t('updateAvailable', { ver: availVer });
-    installBtn.hidden = false;
-  } else if (phase === 'downloading') {
-    chip.classList.add('on');
-    chip.textContent = `${pct}%`;
-    sub.textContent = t('updateDownloadingPct', { pct });
-    progTrack.hidden = false;
-    progBar.style.width = `${pct}%`;
-  } else if (phase === 'verifying') {
-    chip.classList.add('on');
-    chip.textContent = t('updateVerifying');
-    sub.textContent = t('updateVerifying');
-  } else if (phase === 'installing') {
-    chip.classList.add('on');
-    chip.textContent = t('updateInstalling');
-    sub.textContent = t('updateInstalling');
-  } else if (phase === 'error' || state.updateCheckError) {
-    chip.classList.remove('on');
-    chip.textContent = t('updateErrorShort');
-    sub.textContent = hostUpd?.error || state.updateCheckError || t('updateCheckFailed');
-    sub.classList.add('is-error');
-    if (availVer) installBtn.hidden = false;
-  } else {
-    chip.classList.remove('on');
-    chip.textContent = t('updateUpToDateShort');
-    sub.textContent = t('updateUpToDate', { ver: `v${currentVer}` });
+  const sub = $('updateSub');
+  sub.textContent = error || (upd.available && version ? `${version} → v${upd.available}` : `TailRemote ${version}`);
+  sub.classList.toggle('is-error', Boolean(error));
+  sub.classList.toggle('is-wrapped', Boolean(error));
+
+  $('updateProgressTrack').hidden = upd.phase !== 'downloading';
+  $('updateProgressBar').style.width = `${Math.round(upd.progress * 100)}%`;
+
+  const notes = $('updateNotes');
+  notes.hidden = !upd.available || !upd.notes;
+  if (notes.textContent !== upd.notes) notes.textContent = upd.notes;
+
+  const checkBtn = $('updateCheckBtn');
+  checkBtn.disabled = state.updateChecking || running;
+  checkBtn.textContent = t('updateCheckBtn');
+  const installBtn = $('updateInstallBtn');
+  installBtn.hidden = !upd.available || running;
+  installBtn.disabled = state.updateChecking;
+  installBtn.textContent = state.reachable ? t('updateNow') : t('updateDownloadBtn');
+
+  // Only hosts that can install updates on their own report this setting.
+  const canAuto = state.reachable && typeof state.status?.autoUpdate === 'boolean';
+  $('autoUpdateRow').hidden = !canAuto;
+  if (canAuto) {
+    const on = state.status.autoUpdate;
+    const blocked = on && state.status.autoUpdateSilent === false;
+    $('autoUpdateToggle').setAttribute('aria-checked', String(on));
+    $('autoUpdateToggle').disabled = state.autoUpdateBusy;
+    $('autoUpdateSub').textContent = blocked ? t('autoUpdateNeedsUnlock') : t('autoUpdateSub');
+    $('autoUpdateSub').classList.toggle('is-wrapped', blocked);
   }
+}
 
-  const busy = state.updateChecking || phase === 'downloading' || phase === 'verifying' || phase === 'installing';
-  checkBtn.disabled = busy;
-  setButtonContent(checkBtn, 'refresh', state.updateChecking ? t('updateChecking') : t('updateCheckBtn'));
-  installBtn.disabled = busy;
-  setButtonContent(
-    installBtn,
-    state.reachable ? 'download' : 'connect',
-    state.reachable ? t('updateNow') : t('updateDownloadBtn')
-  );
+function buildVersionRow({ icon, title, sub, isError, version, action }) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const iconEl = document.createElement('div');
+  iconEl.className = 'row-icon';
+  iconEl.appendChild(createIcon(icon));
+  const text = document.createElement('div');
+  text.className = 'row-text';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'row-title';
+  titleEl.textContent = title;
+  text.appendChild(titleEl);
+  if (sub) {
+    const subEl = document.createElement('div');
+    subEl.className = 'row-sub';
+    subEl.classList.toggle('is-error', Boolean(isError));
+    subEl.classList.toggle('is-wrapped', Boolean(isError));
+    subEl.textContent = sub;
+    text.appendChild(subEl);
+  }
+  const value = document.createElement('div');
+  value.className = 'row-value';
+  value.textContent = version;
+  row.append(iconEl, text, value);
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-neutral';
+    btn.textContent = action.label;
+    btn.disabled = Boolean(action.disabled);
+    btn.addEventListener('click', action.onClick);
+    row.appendChild(btn);
+  }
+  return row;
+}
+
+function peerUpdateVersion(peer) {
+  const host = state.reachable ? state.status?.update : null;
+  const newest = localUpdate().available || host?.current || state.localSys.appVersion;
+  return peerUpdateTarget(state.peerInfo.get(peerKey(peer)), newest);
+}
+
+function renderVersions() {
+  const hostVer = state.reachable ? versionLabel(state.status?.update?.current) : '';
+  const appVer = versionLabel(state.localSys.appVersion);
+  const rows = [
+    buildVersionRow({
+      icon: 'server',
+      title: t('onboardHostRow'),
+      sub: hostVer && appVer && hostVer !== appVer ? t('infoVersionMismatch') : '',
+      isError: true,
+      version: hostVer || t('statusOffline'),
+    }),
+    buildVersionRow({ icon: 'brand', title: t('infoDesktopApp'), version: appVer }),
+  ];
+  for (const peer of state.peers) {
+    const info = state.peerInfo.get(peerKey(peer));
+    const online = peer.available !== false;
+    const running = Boolean(info?.busy) || isUpdateRunning(info?.phase);
+    const target = online && !running ? peerUpdateVersion(peer) : '';
+    let sub = '';
+    if (online && running) sub = isUpdateRunning(info.phase) ? updatePhaseText(info.phase, info.progress) : t('updateChecking');
+    else if (info?.message) sub = info.message;
+    else if (target) sub = t('updateAvailable', { ver: target });
+    rows.push(buildVersionRow({
+      icon: peerIconInfo(peer).icon || 'laptop',
+      title: peerDisplayName(peer),
+      sub,
+      isError: Boolean(info?.message) && !running,
+      version: versionLabel(info?.version) || (online ? t('versionUnknown') : t('offline')),
+      action: target ? { label: t('updateNow'), onClick: () => updatePeer(peer) } : null,
+    }));
+  }
+  $('infoVersions').replaceChildren(...rows);
+}
+
+function displayFact(d) {
+  const size = `${d.pixelWidth || d.width} × ${d.pixelHeight || d.height}`;
+  return [d.name, size, d.refreshRate ? `${Math.round(d.refreshRate)} Hz` : '', d.hdr ? 'HDR' : ''].filter(Boolean).join(' · ');
+}
+
+/** Everything known about TailRemote on this computer, as label and value. */
+function localFacts() {
+  const s = state.reachable ? state.status : null;
+  const onOff = (on) => (on ? t('on') : t('off'));
+  const sessions = Array.isArray(s?.sessions) ? s.sessions : [];
+  const direct = s?.direct?.enabled ? directAddresses().map((a) => a.url || a.address) : [];
+  return [
+    [t('infoName'), s?.name],
+    [t('infoSystem'), platformName()],
+    ['Tailscale', s?.url],
+    [t('directTitle'), s && (direct.join('\n') || onOff(s.direct?.enabled))],
+    [t('infoLocalAddress'), `127.0.0.1:${state.env.port}`],
+    [t('onboardDisplayRow'), s?.displays?.map(displayFact).join('\n')],
+    [t('infoCodecs'), s?.codecs?.join(', ')],
+    [t('infoEncoder'), [...new Set(sessions.map((x) => x.encoder).filter(Boolean))].join(', ')],
+    [t('infoConnections'), s && String(s.connections || 0)],
+    [t('launchAtLogin'), onOff(effectiveLaunchAtLogin())],
+    [t('remoteUnlock'), state.env.platform === 'linux' ? '' : onOff(effectiveRemoteUnlock())],
+    [t('infoLastError'), s?.lastSessionError || s?.networkError],
+    [t('infoPath'), state.localSys.hostPath],
+    [t('infoLicense'), 'AGPL-3.0'],
+  ].filter(([, value]) => value);
+}
+
+function renderInfoPage() {
+  renderUpdateSection();
+  renderVersions();
+  // Rebuilding the list would drop a text selection, so only do it for new values.
+  const list = $('infoFacts');
+  const facts = localFacts();
+  const signature = JSON.stringify(facts);
+  if (list.dataset.signature !== signature) {
+    list.dataset.signature = signature;
+    list.replaceChildren(...facts.flatMap(([label, value]) => {
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      return [dt, dd];
+    }));
+  }
+  $('infoCopyBtn').textContent = state.detailsCopied ? t('copied') : t('infoCopy');
 }
 
 async function runUpdateCheck() {
   if (state.updateChecking) return;
   state.updateChecking = true;
   state.updateCheckError = '';
-  renderUpdateSection();
+  renderInfoPage();
 
   if (state.reachable) {
     const res = await hostApi('POST', '/api/update/check', { manual: true }, 18000);
     if (res.ok && res.json) {
       state.updateChecking = false;
       state.offlineUpdate = null;
-      if (res.json.updateAvailable && res.json.update?.available) {
-        showToast(t('updateAvailable', { ver: res.json.update.available }));
-      } else {
-        showToast(t('updateUpToDate', { ver: `v${res.json.currentVersion || state.status?.update?.current || '2.6.6'}` }));
-      }
+      if (res.json.ok === false) state.updateCheckError = res.json.error || t('updateCheckFailed');
       await fetchStatus();
+      refreshPeerVersions(true);
       return;
     }
   }
 
-  // Offline / host-unavailable fallback: query GitHub Releases directly from Rust
+  // Without a running host, ask GitHub directly.
   try {
-    const curVer = state.status?.update?.current || state.localSys.appVersion || '2.6.6';
-    const gh = await invoke?.('check_github_update', { currentVersion: curVer });
-    state.updateChecking = false;
-    if (!gh || !gh.ok) {
-      state.updateCheckError = gh?.error || t('updateCheckFailed');
-      showToast(state.updateCheckError);
-    } else {
-      state.offlineUpdate = gh;
-      if (gh.updateAvailable && gh.available) {
-        showToast(t('updateAvailable', { ver: gh.available }));
-      } else {
-        showToast(t('updateUpToDate', { ver: `v${gh.currentVersion || curVer}` }));
-      }
-    }
+    const gh = await invoke?.('check_github_update', { currentVersion: hostVersion() });
+    if (gh?.ok) state.offlineUpdate = gh;
+    else state.updateCheckError = gh?.error || t('updateCheckFailed');
   } catch (err) {
-    state.updateChecking = false;
     state.updateCheckError = String(err || t('updateCheckFailed'));
-    showToast(state.updateCheckError);
   }
-  renderHeaderAndFooter();
-  renderUpdateSection();
+  state.updateChecking = false;
+  renderSidebar();
+  renderPage();
 }
 
 async function runUpdateInstall() {
   if (state.reachable) {
-    const res = await hostApi('POST', '/api/update/install', { manual: true, relaunchPanel: false }, 20000);
-    if (res.ok) {
-      showToast(t('updateDownloading'));
-      await fetchStatus();
-      return;
-    }
-    if (!state.offlineUpdate?.releaseUrl) {
-      showToast(res.error || 'Could not start update');
-      await fetchStatus();
-      return;
-    }
+    const res = await hostApi('POST', '/api/update/install', { manual: true, relaunchPanel: true }, 20000);
+    if (!res.ok) showToast(res.error || t('updateFailed'));
+    await fetchStatus();
+    return;
   }
-  const url = state.offlineUpdate?.releaseUrl || 'https://github.com/Mailo037/tailremote/releases/latest';
+  const url = state.offlineUpdate?.releaseUrl || `${REPO_URL}/releases/latest`;
   await invoke?.('open_url', { url, appMode: false });
+}
+
+async function toggleAutoUpdate() {
+  if (state.autoUpdateBusy) return;
+  state.autoUpdateBusy = true;
+  renderUpdateSection();
+  const res = await hostApi('POST', '/api/settings', { autoUpdate: !state.status?.autoUpdate }, 5000);
+  state.autoUpdateBusy = false;
+  if (!res.ok) showToast(res.error || t('settingFailed'));
+  await fetchStatus();
+}
+
+async function toggleAlerts() {
+  if (state.alertsBusy || !invoke) return;
+  state.alertsBusy = true;
+  renderAlertsPage();
+  try {
+    state.alertsOn = await invoke('alerts_set_enabled', { enabled: !state.alertsOn });
+  } catch (e) {
+    showToast(String(e || t('settingFailed')));
+  }
+  state.alertsBusy = false;
+  renderPage();
+}
+
+/** Lets another device answer the approval prompts of this PC, or stops that. */
+async function allowPeerToAnswer(peer, allow) {
+  if (state.alertsBusy) return;
+  state.alertsBusy = true;
+  renderAlertsPage();
+  const others = (state.status?.uacPeers || []).filter((id) => id !== peer.id);
+  const res = await hostApi('POST', '/api/settings', { uacPeers: allow ? [...others, peer.id] : others }, 5000);
+  state.alertsBusy = false;
+  if (!res.ok) showToast(res.error || t('settingFailed'));
+  await fetchStatus();
+}
+
+function peerUrl(peer) {
+  return peer.url || (peer.dns ? `https://${peer.dns}:7443` : '');
+}
+
+function setPeerInfo(peer, patch) {
+  const key = peerKey(peer);
+  state.peerInfo.set(key, { ...state.peerInfo.get(key), ...patch });
+}
+
+async function fetchPeerVersion(peer) {
+  try {
+    const res = await invoke('peer_request', { url: peerUrl(peer), action: 'status', viewerKey: null });
+    if (!res.ok) return false;
+    setPeerInfo(peer, { ...readPeerStatus(JSON.parse(res.body)), checkedAt: Date.now() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Reads which version the other devices run. Hosts answer this without viewer access. */
+async function refreshPeerVersions(force = false) {
+  if (!invoke) return;
+  const due = state.peers.filter((peer) => {
+    if (peer.available === false || !peerUrl(peer)) return false;
+    const checkedAt = state.peerInfo.get(peerKey(peer))?.checkedAt || 0;
+    return force || Date.now() - checkedAt > PEER_VERSION_MAX_AGE_MS;
+  });
+  if (!due.length) return;
+  await Promise.all(due.map(fetchPeerVersion));
+  renderDevices();
+  if (state.page === 'info') renderPage();
+}
+
+/** Follows an update on another device until it runs a new version, fails, or takes too long. */
+async function watchPeerUpdate(peer, before, deadline) {
+  const answered = await fetchPeerVersion(peer);
+  const info = state.peerInfo.get(peerKey(peer));
+  if (answered && isNewerVersion(info.version, before)) {
+    setPeerInfo(peer, { busy: false, phase: 'idle', message: '' });
+  } else if (answered && info.phase === 'error') {
+    setPeerInfo(peer, { busy: false, message: info.error || t('updateFailed') });
+  } else if (Date.now() > deadline) {
+    setPeerInfo(peer, { busy: false, phase: 'idle', message: t('updateFailed') });
+  } else {
+    // The device does not answer while it replaces its files, so keep showing the install step.
+    if (!answered) setPeerInfo(peer, { phase: 'installing' });
+    setTimeout(() => watchPeerUpdate(peer, before, deadline), 2000);
+  }
+  if (state.page === 'info') renderPage();
+}
+
+async function updatePeer(peer) {
+  const key = peerKey(peer);
+  const before = state.peerInfo.get(key)?.version;
+  if (!invoke || !before || state.peerInfo.get(key).busy) return;
+  const fail = (message) => {
+    setPeerInfo(peer, { busy: false, message });
+    renderPage();
+  };
+  const request = async (action) => {
+    const res = await invoke('peer_request', { url: peerUrl(peer), action, viewerKey: viewerKey() });
+    let json = null;
+    try {
+      json = JSON.parse(res.body);
+    } catch {}
+    return { ...res, json };
+  };
+
+  setPeerInfo(peer, { busy: true, message: '' });
+  renderPage();
+  try {
+    const name = peerDisplayName(peer);
+    const access = await request('access');
+    // Hosts from before viewer access answer 404 and let every tailnet device update them.
+    if (access.status !== 404) {
+      const role = access.json?.role;
+      if (role === 'ask') return fail(t('peerUpdateAsk', { name }));
+      if (role !== 'control') return fail(access.json?.role ? t('peerUpdateDenied', { name }) : access.json?.error || access.error || t('updateFailed'));
+    }
+    const check = await request('check');
+    if (!check.ok || !check.json?.updateAvailable) {
+      return fail(check.json?.error || check.error || t('updateNoneForPeer', { name }));
+    }
+    const install = await request('install');
+    if (!install.ok) return fail(install.json?.error || install.error || t('updateFailed'));
+  } catch (err) {
+    return fail(String(err || t('updateFailed')));
+  }
+  watchPeerUpdate(peer, before, Date.now() + PEER_UPDATE_TIMEOUT_MS);
 }
 
 async function refreshLocalSystemState() {
@@ -1502,10 +1803,10 @@ async function handleStartHost() {
 async function renderAll() {
   applyHostTheme();
   renderPermissions();
-  renderHeaderAndFooter();
-  await renderShareCards();
+  renderSidebar();
+  renderPage();
   renderDevices();
-  renderAccessPage();
+  await renderShareCards();
 }
 
 // Actions
@@ -1534,7 +1835,7 @@ function scheduleNextStatusPoll() {
     upd === 'downloading' ||
     upd === 'verifying' ||
     upd === 'installing' ||
-    state.accessOpen;
+    state.page === 'access';
   statusTimer = setTimeout(fetchStatus, fast ? 1000 : 2200);
 }
 
@@ -1570,6 +1871,8 @@ async function discoverPeers() {
   state.discovering = false;
   if (failed && !state.peers.length) state.peersFailed = true;
   renderDevices();
+  if (state.page === 'alerts') renderPage();
+  refreshPeerVersions();
 }
 
 async function probeTailscale() {
@@ -1642,7 +1945,7 @@ async function updateDirect(payload, successToast = '') {
 }
 
 async function connectPeer(peer) {
-  const url = peer.url || (peer.dns ? `https://${peer.dns}:7443` : '');
+  const url = peerUrl(peer);
   if (!url || !invoke) return;
   // The macOS host brings an open viewer window to the front instead of opening a second one.
   if (state.env.platform === 'macos' && state.reachable && peer.id) {
@@ -1746,13 +2049,23 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
       onSelect: () => wakePeer(peer),
     });
   }
-  const url = peer.url || (peer.dns ? `https://${peer.dns}:7443` : '');
+  const url = peerUrl(peer);
   if (url) {
     items.push({
       icon: 'copy',
       label: t('copyLink'),
       onSelect: async () => {
         if (await copyText(url)) showToast(t('copied'));
+      },
+    });
+  }
+  if (isOnline && peerUpdateVersion(peer)) {
+    items.push({
+      icon: 'download',
+      label: t('updateNow'),
+      onSelect: () => {
+        openPage('info');
+        updatePeer(peer);
       },
     });
   }
@@ -1768,7 +2081,7 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
 function closeModal() {
   state.activeModal = null;
   $('modalBackdrop').hidden = true;
-  for (const id of ['portModal', 'editDeviceModal', 'qrModal', 'updateModal']) {
+  for (const id of ['portModal', 'editDeviceModal', 'qrModal']) {
     $(id).hidden = true;
   }
 }
@@ -1777,7 +2090,7 @@ function openModal(id) {
   closePopupMenu();
   state.activeModal = id;
   $('modalBackdrop').hidden = false;
-  for (const mid of ['portModal', 'editDeviceModal', 'qrModal', 'updateModal']) {
+  for (const mid of ['portModal', 'editDeviceModal', 'qrModal']) {
     $(mid).hidden = mid !== id;
   }
 }
@@ -1848,92 +2161,15 @@ async function openQrModal(url) {
   openModal('qrModal');
 }
 
-async function openUpdateModal() {
-  openModal('updateModal');
-  $('updateModalTitle').textContent = t('updateTitle');
-  $('updateInstallBtn').hidden = true;
-  $('updateProgressTrack').hidden = true;
-
-  const upd = state.status?.update;
-  if (upd && upd.state === 'available' && upd.available) {
-    $('updateModalBody').textContent = `${t('updateAvailable', { ver: upd.available })}${upd.notes ? `\n\n${upd.notes}` : ''}`;
-    $('updateInstallBtn').hidden = false;
-    return;
-  }
-  if (upd && (upd.state === 'downloading' || upd.state === 'verifying' || upd.state === 'installing')) {
-    $('updateModalBody').textContent =
-      upd.state === 'downloading'
-        ? t('updateDownloading')
-        : upd.state === 'verifying'
-          ? t('updateVerifying')
-          : t('updateInstalling');
-    if (upd.state === 'downloading') {
-      $('updateProgressTrack').hidden = false;
-      $('updateProgressBar').style.width = `${Math.round((upd.progress || 0) * 100)}%`;
-    }
-    return;
-  }
-
-  $('updateModalBody').textContent = t('updateChecking');
-  const res = await hostApi('POST', '/api/update/check', { manual: true }, 18000);
-  if (!res.ok || !res.json) {
-    $('updateModalBody').textContent = res.error || t('updateCheckFailed');
-    return;
-  }
-  const info = res.json;
-  const nextUpd = info.update || {};
-  if (info.updateAvailable && nextUpd.available) {
-    $('updateModalBody').textContent = `${t('updateAvailable', { ver: nextUpd.available })}${nextUpd.notes ? `\n\n${nextUpd.notes}` : ''}`;
-    $('updateInstallBtn').hidden = false;
-  } else {
-    $('updateModalBody').textContent = t('updateUpToDate', {
-      ver: `v${info.currentVersion || state.status?.update?.current || '2.6.6'}`,
-    });
-  }
-  await fetchStatus();
-}
 
 function wireEvents() {
   // Window controls
   $('winMinBtn').addEventListener('click', () => invoke?.('window_minimize'));
   $('winCloseBtn').addEventListener('click', () => invoke?.('window_close'));
 
-  // Access page navigation
-  $('accessNavBtn').addEventListener('click', () => {
-    if (state.onboardingOpen) {
-      state.onboardingOpen = false;
-      saveOnboarded(true);
-    }
-    state.settingsOpen = false;
-    state.accessOpen = !state.accessOpen;
-    state.removingViewerId = 0;
-    $('contentScroll').scrollTop = 0;
-    renderHeaderAndFooter();
-    renderAccessPage();
-    fetchStatus();
-  });
-
-  // Settings page navigation
-  $('settingsNavBtn').addEventListener('click', () => {
-    if (state.onboardingOpen) {
-      state.onboardingOpen = false;
-      saveOnboarded(true);
-    }
-    state.accessOpen = false;
-    state.removingViewerId = 0;
-    state.settingsOpen = !state.settingsOpen;
-    $('contentScroll').scrollTop = 0;
-    renderHeaderAndFooter();
-    renderAccessPage();
-    fetchStatus();
-  });
-
-  $('settingsBackBtn').addEventListener('click', () => {
-    state.settingsOpen = false;
-    $('contentScroll').scrollTop = 0;
-    renderHeaderAndFooter();
-    renderAccessPage();
-  });
+  for (const [page] of PAGES) {
+    document.getElementById(`${page}NavBtn`).addEventListener('click', () => openPage(page));
+  }
 
   $('setLangBtn').addEventListener('click', (ev) => {
     ev.stopPropagation();
@@ -1965,8 +2201,6 @@ function wireEvents() {
 
   // Onboarding controls
   $('setOnboardBtn').addEventListener('click', () => {
-    state.accessOpen = false;
-    state.settingsOpen = false;
     state.onboardingOpen = true;
     state.onboardingStep = 0;
     $('contentScroll').scrollTop = 0;
@@ -2010,14 +2244,6 @@ function wireEvents() {
     toggleLaunchAtLogin(ev.target.checked);
   });
 
-  $('accessBackBtn').addEventListener('click', () => {
-    state.accessOpen = false;
-    state.removingViewerId = 0;
-    $('contentScroll').scrollTop = 0;
-    renderHeaderAndFooter();
-    renderAccessPage();
-  });
-
   for (const btn of $('accessModeSeg').querySelectorAll('.seg-btn')) {
     btn.addEventListener('click', () => {
       const mode = btn.dataset.mode;
@@ -2026,18 +2252,6 @@ function wireEvents() {
       }
     });
   }
-
-  // Share tab switch
-  $('tabTailscale').addEventListener('click', () => {
-    state.shareTab = 'tailscale';
-    saveShareTab('tailscale');
-    renderShareCards();
-  });
-  $('tabDirect').addEventListener('click', () => {
-    state.shareTab = 'direct';
-    saveShareTab('direct');
-    renderShareCards();
-  });
 
   // Tailscale actions
   $('tsStartHostBtn').addEventListener('click', handleStartHost);
@@ -2125,11 +2339,37 @@ function wireEvents() {
   });
 
   // Peers refresh
-  $('refreshPeersBtn').addEventListener('click', discoverPeers);
+  $('refreshPeersBtn').addEventListener('click', () => {
+    discoverPeers();
+    refreshPeerVersions(true);
+  });
 
-  // Updates section
-  $('updateCardCheckBtn').addEventListener('click', runUpdateCheck);
-  $('updateCardInstallBtn').addEventListener('click', runUpdateInstall);
+  // Notifications
+  $('alertsReceiveToggle').addEventListener('click', toggleAlerts);
+  $('alertsTestBtn').addEventListener('click', () => invoke?.('alerts_test', { name: t('alertsTestName') }));
+  $('alertsUnlockBtn').addEventListener('click', () => toggleRemoteUnlock(true));
+
+  // Info
+  $('updateCheckBtn').addEventListener('click', runUpdateCheck);
+  $('updateInstallBtn').addEventListener('click', runUpdateInstall);
+  $('autoUpdateToggle').addEventListener('click', toggleAutoUpdate);
+  $('infoReleasesBtn').addEventListener('click', () => {
+    invoke?.('open_url', { url: `${REPO_URL}/releases`, appMode: false });
+  });
+  $('infoSourceBtn').addEventListener('click', () => {
+    invoke?.('open_url', { url: REPO_URL, appMode: false });
+  });
+  $('infoCopyBtn').addEventListener('click', async () => {
+    const versions = [`TailRemote Host ${versionLabel(state.status?.update?.current)}`, `Hub ${versionLabel(state.localSys.appVersion)}`];
+    const facts = localFacts().map(([label, value]) => `${label}: ${value.replaceAll('\n', ', ')}`);
+    if (!(await copyText(redactTokens([...versions, ...facts].join('\n'))))) return;
+    state.detailsCopied = true;
+    renderPage();
+    setTimeout(() => {
+      state.detailsCopied = false;
+      renderPage();
+    }, 1600);
+  });
 
   // Modals
   $('modalBackdrop').addEventListener('click', (ev) => {
@@ -2198,19 +2438,6 @@ function wireEvents() {
   });
 
   $('qrModalCloseBtn').addEventListener('click', closeModal);
-  $('updateCloseBtn').addEventListener('click', closeModal);
-  $('updateInstallBtn').addEventListener('click', async () => {
-    $('updateInstallBtn').hidden = true;
-    $('updateModalBody').textContent = t('updateDownloading');
-    const res = await hostApi('POST', '/api/update/install', { manual: true, relaunchPanel: false }, 20000);
-    if (!res.ok) {
-      $('updateModalBody').textContent = res.error || 'Could not start update';
-    } else {
-      showToast(t('updateDownloading'));
-    }
-    await fetchStatus();
-  });
-
   // Only text fields keep the web view's own context menu.
   document.addEventListener('contextmenu', (ev) => {
     if (!ev.target.closest?.('input')) ev.preventDefault();
@@ -2226,9 +2453,9 @@ function wireEvents() {
       discoverPeers();
       return;
     }
-    if (mod && key === 'c' && !$('mainPage').hidden && !state.activeModal && !ev.target.closest?.('input')) {
-      const copyBtn = $(state.shareTab === 'direct' ? 'dirCopyBtn' : 'tsCopyBtn');
-      if (copyBtn.offsetParent && !copyBtn.disabled) copyBtn.click();
+    if (mod && key === 'c' && !$('sharePage').hidden && !state.activeModal && !ev.target.closest?.('input')) {
+      const copyBtn = [$('tsCopyBtn'), $('dirCopyBtn')].find((btn) => btn.offsetParent && !btn.disabled);
+      copyBtn?.click();
       return;
     }
     if (ev.key !== 'Escape') return;
@@ -2236,15 +2463,9 @@ function wireEvents() {
       closePopupMenu();
     } else if (state.activeModal) {
       closeModal();
-    } else if (state.settingsOpen) {
-      state.settingsOpen = false;
-      renderHeaderAndFooter();
-      renderAccessPage();
-    } else if (state.accessOpen) {
-      state.accessOpen = false;
+    } else if (state.removingViewerId) {
       state.removingViewerId = 0;
-      renderHeaderAndFooter();
-      renderAccessPage();
+      renderPage();
     }
   });
 }
@@ -2253,6 +2474,7 @@ async function init() {
   if (invoke) {
     try {
       state.env = await invoke('get_env_info');
+      state.alertsOn = await invoke('alerts_enabled');
     } catch {}
   }
   document.documentElement.dataset.platform = state.env.platform;

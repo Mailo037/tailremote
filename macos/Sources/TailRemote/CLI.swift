@@ -4,13 +4,16 @@ import Foundation
 enum TailRemoteCLI {
     private static let notRunningMsg = "TailRemote is not running. Run `tailremote start` first."
 
+    /// Commands about devices and updates. The Hub runs them, so they are the same on every system.
+    private static let hubCommands: Set<String> = ["devices", "info", "connect", "ssh", "update"]
+
     static func shouldHandle(_ args: [String]) -> Bool {
         guard args.count >= 2 else { return false }
         switch args[1] {
-        case "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h":
+        case "start", "stop", "url", "status", "display", "direct", "wake", "help", "--help", "-h", "--version", "-v":
             return true
         default:
-            return false
+            return hubCommands.contains(args[1])
         }
     }
 
@@ -40,15 +43,19 @@ enum TailRemoteCLI {
         case "url":
             code = runURL()
         case "status":
-            code = runStatus()
-        case "update":
-            code = runUpdate()
+            code = rest.contains("--json") ? runHub(["info", "--json"]) : runStatus()
+        case "--version", "-v":
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+            out("tailremote " + (version ?? "unknown") + " (macos)")
+            code = 0
         case "display":
             code = runDisplay(args: rest)
         case "direct":
             code = runDirect(args: rest)
         case "wake":
             code = runWake(args: rest)
+        case _ where hubCommands.contains(cmd):
+            code = runHub([cmd] + rest)
         default:
             printHelp()
             code = 2
@@ -67,7 +74,13 @@ enum TailRemoteCLI {
           tailremote stop                    Stop the running TailRemote host
           tailremote status                  Show host status, URL, displays, and online peers
           tailremote url                     Print this device's HTTPS remote desktop URL
-          tailremote update                  Check for updates and install if available
+          tailremote update [device] [--check]
+                                             Install an update here or on a device (--check: only look)
+          tailremote devices                 List your computers and their versions
+          tailremote info [device]           Show version, address, and displays of a computer
+          tailremote connect <device>        Open the remote screen (--print: only print the address)
+          tailremote ssh [user@]<device> [command...]
+                                             Open a terminal or run a command there over SSH
           tailremote display add --width W --height H [--hidpi]
                                              Create a virtual display
           tailremote display remove          Remove the virtual display
@@ -75,13 +88,26 @@ enum TailRemoteCLI {
           tailremote direct off              Disable Direct Network listener
           tailremote direct rotate-token     Generate a new Direct Network access token
           tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
+          tailremote --version               Print the version
           tailremote --help                  Show this help message
 
+        Add --json to status, info, devices, connect, or update for output that programs can read.
         Troubleshooting & agent guide: https://raw.githubusercontent.com/Mailo037/tailremote/main/SKILL.md
         """)
     }
 
     // MARK: - Commands
+
+    /// Replaces this process with the Hub's command line. Returns only if that fails.
+    @inline(never)
+    private static func runHub(_ args: [String]) -> Int32 {
+        let app = resolveAppBundleURL().appendingPathComponent("Contents/Helpers/TailRemoteHub.app")
+        let hub = app.appendingPathComponent("Contents/MacOS/TailRemoteHub").path
+        var argv: [UnsafeMutablePointer<CChar>?] = ([hub, "cli"] + args).map { strdup($0) }
+        argv.append(nil)
+        execv(hub, argv)
+        return fail("Could not start " + hub + ": " + String(cString: strerror(errno)) + ". Install TailRemote again.")
+    }
 
     @inline(never)
     private static func runStart(args: [String]) -> Int32 {
@@ -148,48 +174,6 @@ enum TailRemoteCLI {
             return 1
         }
         return emitStatus(status, includePeers: true)
-    }
-
-    @inline(never)
-    private static func runUpdate() -> Int32 {
-        switch localRequest(method: "POST", path: "/api/update/check", body: nil, timeout: 15) {
-        case .notRunning:
-            return fail(notRunningMsg)
-        case .transportError(let message):
-            return fail(message)
-        case .response(let code, let data):
-            guard code == 200, let obj = parseJSON(data) else {
-                return fail(extractError(data) ?? "Could not check for updates.")
-            }
-            if (obj["ok"] as? Bool) == false {
-                return fail(str(obj, "error") ?? "Could not check for updates.")
-            }
-            let update = dictVal(obj, "update")
-            let current = rawStr(update, "current") ?? ""
-            let available = rawStr(update, "available") ?? ""
-            let state = rawStr(update, "state") ?? "idle"
-            if available.isEmpty || available == current || state == "idle" {
-                if current.isEmpty {
-                    puts("Up to date.")
-                } else {
-                    out("Up to date (" + current + ").")
-                }
-                return 0
-            }
-
-            switch localRequest(method: "POST", path: "/api/update/install", body: nil, timeout: 15) {
-            case .notRunning:
-                return fail(notRunningMsg)
-            case .transportError(let message):
-                return fail(message)
-            case .response(let installCode, let installData):
-                guard installCode == 200 else {
-                    return fail(extractError(installData) ?? "Could not start update.")
-                }
-                out("Updating " + current + " -> " + available + "...")
-                return 0
-            }
-        }
     }
 
     @inline(never)

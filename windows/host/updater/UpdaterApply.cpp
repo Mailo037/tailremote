@@ -133,6 +133,7 @@ void waitForPid(DWORD pid, DWORD timeoutMs) {
     CloseHandle(h);
 }
 
+// Also ends the Hub, which keeps running in the background if the user wants notifications.
 void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
     const DWORD selfPid = GetCurrentProcessId();
     const ULONGLONG start = GetTickCount64();
@@ -149,13 +150,16 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
                         _wcsicmp(pe.szExeFile, L"TailRemoteHub.exe") != 0 &&
                         _wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") != 0)
                         continue;
-                    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+                    const bool isHub = _wcsicmp(pe.szExeFile, L"TailRemoteHub.exe") == 0;
+                    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | (isHub ? PROCESS_TERMINATE : 0u), FALSE, pe.th32ProcessID);
                     if (!proc) continue;
                     wchar_t pathBuf[MAX_PATH]{};
                     DWORD sz = ARRAYSIZE(pathBuf);
                     if (QueryFullProcessImageNameW(proc, 0, pathBuf, &sz)) {
-                        if (detail::pathsEquivalent(fs::parentPath(std::wstring_view(pathBuf, sz)), targetDir))
+                        if (detail::pathsEquivalent(fs::parentPath(std::wstring_view(pathBuf, sz)), targetDir)) {
                             anyRunning = true;
+                            if (isHub) TerminateProcess(proc, 0);
+                        }
                     }
                     CloseHandle(proc);
                 } while (Process32NextW(snap, &pe));

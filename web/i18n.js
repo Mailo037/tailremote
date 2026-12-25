@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'a3bb1430e0df';
+export const I18N_VERSION = '81bb0b8cc721';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -119,6 +119,13 @@ const EN_DICT = {
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
   "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
+  "uac.title": "Windows asks for approval",
+  "uac.codeNote": "Typed into the prompt on {name}, never saved.",
+  "uac.code": "Password or PIN",
+  "uac.allow": "Allow",
+  "uac.deny": "Deny",
+  "uac.retry": "Windows is still asking. Check your entry and try again.",
+  "uac.unreachable": "Turn on Remote Unlock in TailRemote on {name} to answer from here.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.codec": "Codec",
   "panel.hdr": "HDR",

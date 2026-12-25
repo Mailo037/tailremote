@@ -229,6 +229,17 @@ void panel(const wchar_t* params) {
     ShellExecuteW(nullptr, L"open", app.c_str(), fullParams.c_str(), dir.c_str(), SW_SHOWNORMAL);
 }
 
+// The Hub waits in the background for approval prompts of other PCs if the user wants that. It has its
+// own startup entry, but an update of TailRemote closes it.
+void startAlerts() {
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"TailRemote Alerts",
+                     RRF_RT_REG_SZ, nullptr, nullptr, nullptr) != ERROR_SUCCESS) return;
+    const auto dir = tv::executableDirectory();
+    const auto hubExe = tv::fs::join(dir, L"TailRemoteHub.exe");
+    if (tv::fs::exists(hubExe))
+        ShellExecuteW(nullptr, L"open", hubExe.c_str(), L"--background", dir.c_str(), SW_SHOWNORMAL);
+}
+
 LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
     if (taskbarCreatedMsg && msg == taskbarCreatedMsg) {
         Shell_NotifyIconW(NIM_ADD, &icon);
@@ -401,6 +412,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     std::thread host;
     std::thread bridge;
     std::thread updatePoller(pollUpdateStateLoop);
+    startAlerts();
     if (serviceMode) bridge = std::thread(tv::runWgcTrayBridgeServer, std::cref(quitting));
     if (!serviceMode) {
         host = std::thread([&]{

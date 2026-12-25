@@ -11,6 +11,7 @@ import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { codecName, initSession } from './session.js';
 import { installToolbarDock } from './toolbar-dock.js';
+import { installUacCard } from './uac-card.js';
 import { attachScrollFade, closeFloatingMenus } from './ui-controls.js';
 
 function measureViewerHz() {
@@ -68,7 +69,7 @@ function startViewer() {
   const stage = $('stage');
   const toolbar = $('toolbar');
   const panel = $('panel');
-  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, toolbarDock;
+  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, toolbarDock, uacCard;
   let hideTimer;
   let viewerHz = 60;
   let selectionGeneration = 0;
@@ -83,6 +84,7 @@ function startViewer() {
       getCurrent()?.sendInput.cancelPending?.();
       input?.releaseAll();
       transfer?.revokeAccess();
+      uacCard?.hide();
       navigator.keyboard?.unlock?.();
       $('softKeyboard').blur();
     } else if (document.fullscreenElement) {
@@ -541,6 +543,7 @@ function startViewer() {
     refreshSound,
     scheduleHide,
     onAccessChange: setViewOnly,
+    onUacPrompt: (prompt) => uacCard?.update(viewOnly ? 'none' : prompt),
     onFirstFrame: () => {
       if (!hasPlayedFirstFrame) {
         hasPlayedFirstFrame = true;
@@ -657,6 +660,12 @@ function startViewer() {
     getDisplay,
     getHostName: () => host?.name || 'host',
     restoreStageFocus,
+  });
+  uacCard = installUacCard({
+    $,
+    send: (data) => !viewOnly && (getCurrent()?.sendInput(data) ?? false),
+    getHostName: () => host?.name || 'host',
+    restoreStageFocus: () => stage.focus({ preventScroll: true }),
   });
   input = installInput({
     canControl,

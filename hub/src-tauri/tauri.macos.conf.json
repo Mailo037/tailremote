@@ -3,10 +3,11 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "TailRemote",
-        "width": 500,
-        "height": 640,
-        "minWidth": 380,
+        "width": 780,
+        "height": 580,
+        "minWidth": 640,
         "minHeight": 420,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

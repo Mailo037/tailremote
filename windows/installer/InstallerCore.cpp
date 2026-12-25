@@ -593,6 +593,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
     removeShortcuts();
     updateSystemPath(targetDir, false);
     RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"TailRemote");
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"TailRemote Alerts");
     RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\TailRemote");
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote");
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote");

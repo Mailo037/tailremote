@@ -7,6 +7,7 @@
 #include "updater/Updater.h"
 #include "TailHTTP.h"
 #include "SmallContainers.h"
+#include "UacWatch.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -58,6 +59,11 @@ struct HostState {
     SessionMap sessions;
     tr_access access{};
     bool restorePending = false;
+    UacWatch uacWatch;
+    // Tailscale ids of the devices that may answer approval prompts of this PC.
+    std::vector<std::string> uacPeers;
+    // Last time the Hub asked for the status, so an automatic update can open it again.
+    std::atomic<uint64_t> hubSeenAtMs{0};
     std::optional<std::chrono::steady_clock::time_point> idleSince;
     std::function<bool(const Req&)> local;
     std::function<bool(int, int)> tailscaleProxyVerifier;
@@ -114,6 +120,8 @@ void registerDirectAuth(http::Server& srv, HostState& state);
 void expireAuthFailures(HostState& state);
 void registerAccessRoutes(http::Server& srv, bool direct, HostState& state);
 void loadAccessSettings(HostState& state);
+void loadUacPeers(HostState& state);
+void registerUacRoutes(http::Server& srv, HostState& state);
 void writeAccessStatusLocked(HostState& state, MutJsonVal payload);
 tr_viewer* viewerLocked(HostState& state, const Req& req, bool direct);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);

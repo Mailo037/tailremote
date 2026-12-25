@@ -216,12 +216,26 @@ fn systemctl(args: &[&str]) -> bool {
         .is_ok_and(|o| o.status.success())
 }
 
-fn autostart_file() -> Option<PathBuf> {
+fn autostart_dir() -> Option<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
-    Some(config.join("autostart/tailremote.desktop"))
+    Some(config.join("autostart"))
+}
+
+fn autostart_file() -> Option<PathBuf> {
+    Some(autostart_dir()?.join("tailremote.desktop"))
+}
+
+/// File and content that start the Hub in the background at login.
+pub fn alerts_autostart(hub: &Path) -> Option<(PathBuf, String)> {
+    let entry = format!(
+        "[Desktop Entry]\nType=Application\nName=TailRemote Alerts\nExec=\"{}\" {}\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
+        hub.display(),
+        crate::alerts::BACKGROUND_FLAG
+    );
+    Some((autostart_dir()?.join("tailremote-alerts.desktop"), entry))
 }
 
 fn desktop_entry_enabled(entry: &str) -> bool {

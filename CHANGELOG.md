@@ -3,16 +3,26 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
-## Unreleased
+## v2.7.0 (2026-12-25)
+
+> Answer Windows approval prompts from anywhere, one Hub window on every system, updates from this fork, and new terminal commands.
+
+**Install this version once by hand.** Version 2.6.6 and older on Windows, macOS, and Linux still look for updates in the original project. From 2.7.0 on, updates come from this fork.
 
 ### Highlights
 - **Viewers can no longer operate TailRemote itself**: Clicks and typing from a remote viewer are ignored in the TailRemote window, tray menu, and installer, so nobody can raise their own access, remove others, or quit the host from a session. Someone at the computer can use them as before.
+- **Answer Windows approval prompts remotely**: When Windows asks for approval (UAC), the viewer shows a card with Allow and Deny. If Windows wants a password or PIN, enter it there and TailRemote types it into the prompt. The code is never saved. This needs Remote Unlock on the PC and full control.
+- **Get notified on your other computers**: Choose under Notifications which devices may answer for a PC. When Windows asks there, a small window opens on those devices with a picture of the prompt and a field for the password or PIN. You do not have to connect. Windows, macOS, and Linux can receive these prompts over Tailscale; both sides are off by default.
+- **More commands in the terminal**: `tailremote devices`, `info`, `connect`, `ssh`, and `update` work the same on Windows, macOS, and Linux, also for your other computers. `update --check` only looks for an update. With `--json`, AI agents and scripts can read the output.
 
 ### Updates
 - **Updates come from this fork**: All hosts now look for updates in the releases of `Mailo037/tailremote` instead of the original project. The apps no longer download translations from the original project either. Help links point to this fork.
 - **Stricter update checks**: Update checks follow redirects only over HTTPS. Linux no longer offers an update without a SHA-256 checksum or without a package for the system, and signed Windows builds only accept updates from their own publisher.
+- **Automatic updates on Windows**: A new switch under Info installs updates by itself once nobody has been connected for two minutes. It is off by default. An installed TailRemote needs Remote Unlock for this, because Windows asks for approval otherwise.
 
 ### Hub
+- **Sidebar and clearer layout**: Share, Devices, Access, Notifications, Settings, and Info are pages in a sidebar. Settings that belong together share one background, and the filled tiles behind icons are gone.
+- **Info page**: Shows the version of TailRemote on this computer and on your other devices, and updates them from there.
 - **The same window on Linux**: The Linux packages now include the Hub, and `tailremote` opens it. If the Hub is missing or cannot start, `tailremote` says why and exits with an error. The previous built-in window and its `panel` options `--native`, `--theme`, `--render-preview`, and `--scale` are gone. The host itself still runs without a desktop. The packages now need WebKitGTK 4.1 and GTK 3.
 - **The same window on macOS**: TailRemote.app now contains the Hub and opens it from the menu bar, the Dock, and Finder. The previous built-in window is gone; if the Hub is missing or does not start, TailRemote shows an error and keeps sharing. Viewer access, Launch at Login, Remote Unlock, and permissions work from the Hub, and remote viewers cannot click or type in it.
 - **Wake devices without a running host on Linux**: The Hub lists and wakes devices even while sharing is off. `tailremote peers` and `tailremote wake <device>` do the same in a terminal.

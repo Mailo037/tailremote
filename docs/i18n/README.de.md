@@ -86,7 +86,7 @@ Zuschauer können in den eigenen Fenstern von TailRemote nicht klicken oder tipp
 
 ## Updates
 
-TailRemote sucht in den Releases dieses Forks nach neuen Versionen. Version 2.6.6 und älter fragen noch beim Originalprojekt nach, installiere die nächste Version deshalb einmal von Hand. Unter Arch Linux baust du das Paket selbst, daher gibt es dort keine automatischen Updates.
+TailRemote sucht in den Releases dieses Forks nach neuen Versionen. Version 2.6.6 und älter fragen noch beim Originalprojekt nach, installiere deshalb 2.7.0 oder neuer einmal von Hand. Unter Arch Linux baust du das Paket selbst, daher gibt es dort keine automatischen Updates.
 
 ## Befehlszeile
 

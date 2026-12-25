@@ -79,6 +79,8 @@ void registerAccessRoutes(http::Server& srv, bool direct, HostState& state) {
         if (!req.path.starts_with("/api/") || (!direct && state.local(req)) ||
             tr_access_public(req.method.c_str(), req.path.c_str()) ||
             tr_peer_switch(direct, req.method.c_str(), req.path.c_str(), req.get_header_value(TR_VIEWER_HEADER).c_str()) ||
+            // Has its own, stricter list of devices.
+            (!direct && req.path == "/api/uac") ||
             req.path == "/api/access/request" || (direct && req.path == "/api/auth"))
             return Result::Unhandled;
         std::lock_guard lock(state.mutex);

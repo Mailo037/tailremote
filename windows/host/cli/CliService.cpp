@@ -172,4 +172,30 @@ int runStop() {
     return 0;
 }
 
+bool isHubCommand(const std::string& cmd) {
+    return cmd == "devices" || cmd == "info" || cmd == "connect" || cmd == "ssh" || cmd == "update";
+}
+
+int runHub(const std::wstring& args) {
+    const auto dir = executableDirectory();
+    const auto hub = fs::join(dir, L"TailRemoteHub.exe");
+    if (!fs::exists(hub)) return fail("TailRemoteHub.exe is missing. Install TailRemote again.");
+    std::wstring cmd = L"\"" + hub + L"\" cli " + args;
+    STARTUPINFOW si{sizeof(si)};
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+    si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION pi{};
+    // The current directory stays, because ssh options may name files.
+    if (!CreateProcessW(hub.c_str(), cmd.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &pi))
+        return fail("Could not start TailRemoteHub.exe.");
+    CloseHandle(pi.hThread);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    return static_cast<int>(code);
+}
+
 } // namespace tv::cli
