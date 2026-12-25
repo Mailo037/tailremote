@@ -41,11 +41,11 @@ Récupérez les fichiers dans la [dernière version](https://github.com/Mailo037
 | Système | Nécessite | Fichier | Taille |
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 ou 11 (x64) | `windows-x64-setup.exe`, ou le `.zip` portable | 2,5 MB |
-| **macOS** | macOS 13 ou plus récent, Apple Silicon | `macos-arm64.dmg` | 4,0 MB |
+| **macOS** | macOS 13 ou plus récent, Apple Silicon | `macos-arm64.dmg` | 4,1 MB |
 | **Linux** | Ubuntu 24.04+ ou Debian avec Wayland (amd64, arm64) | `.deb` | 2,4 MB |
 | **Android** (visualiseur seul) | Android 8 ou plus récent | `android.apk` | 0,1 MB |
 
-Les tailles viennent de la version 2.7.3.
+Les tailles viennent de la version 2.8.0.
 
 ## Premiers pas
 

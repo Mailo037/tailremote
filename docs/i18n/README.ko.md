@@ -41,11 +41,11 @@
 | 시스템 | 필요 사항 | 파일 | 크기 |
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 또는 11 (x64) | `windows-x64-setup.exe` 또는 포터블 `.zip` | 2.5 MB |
-| **macOS** | macOS 13 이상, Apple Silicon | `macos-arm64.dmg` | 4.0 MB |
+| **macOS** | macOS 13 이상, Apple Silicon | `macos-arm64.dmg` | 4.1 MB |
 | **Linux** | Ubuntu 24.04+ 또는 Wayland를 쓰는 Debian (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android** (뷰어 전용) | Android 8 이상 | `android.apk` | 0.1 MB |
 
-크기는 버전 2.7.3 기준입니다.
+크기는 버전 2.8.0 기준입니다.
 
 ## 시작하기
 

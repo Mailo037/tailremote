@@ -41,11 +41,11 @@
 | システム | 必要な環境 | ファイル | サイズ |
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 または 11 (x64) | `windows-x64-setup.exe`、またはポータブル版の `.zip` | 2.5 MB |
-| **macOS** | macOS 13 以降、Apple Silicon | `macos-arm64.dmg` | 4.0 MB |
+| **macOS** | macOS 13 以降、Apple Silicon | `macos-arm64.dmg` | 4.1 MB |
 | **Linux** | Ubuntu 24.04+ または Debian と Wayland (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android** (ビューアのみ) | Android 8 以降 | `android.apk` | 0.1 MB |
 
-サイズはバージョン 2.7.3 のものです。
+サイズはバージョン 2.8.0 のものです。
 
 ## はじめに
 

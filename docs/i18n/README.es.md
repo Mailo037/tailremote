@@ -41,11 +41,11 @@ Descarga los archivos de la [última versión](https://github.com/Mailo037/tailr
 | Sistema | Necesita | Archivo | Tamaño |
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 u 11 (x64) | `windows-x64-setup.exe`, o el `.zip` portable | 2,5 MB |
-| **macOS** | macOS 13 o posterior, Apple Silicon | `macos-arm64.dmg` | 4,0 MB |
+| **macOS** | macOS 13 o posterior, Apple Silicon | `macos-arm64.dmg` | 4,1 MB |
 | **Linux** | Ubuntu 24.04+ o Debian con Wayland (amd64, arm64) | `.deb` | 2,4 MB |
 | **Android** (solo visor) | Android 8 o posterior | `android.apk` | 0,1 MB |
 
-Los tamaños son de la versión 2.7.3.
+Los tamaños son de la versión 2.8.0.
 
 ## Primeros pasos
 

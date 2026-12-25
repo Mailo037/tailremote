@@ -41,11 +41,11 @@ Pegue os arquivos na [versão mais recente](https://github.com/Mailo037/tailremo
 | Sistema | Precisa de | Arquivo | Tamanho |
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 ou 11 (x64) | `windows-x64-setup.exe`, ou o `.zip` portátil | 2,5 MB |
-| **macOS** | macOS 13 ou mais recente, Apple Silicon | `macos-arm64.dmg` | 4,0 MB |
+| **macOS** | macOS 13 ou mais recente, Apple Silicon | `macos-arm64.dmg` | 4,1 MB |
 | **Linux** | Ubuntu 24.04+ ou Debian com Wayland (amd64, arm64) | `.deb` | 2,4 MB |
 | **Android** (só visualizador) | Android 8 ou mais recente | `android.apk` | 0,1 MB |
 
-Os tamanhos são da versão 2.7.3.
+Os tamanhos são da versão 2.8.0.
 
 ## Primeiros passos
 

@@ -41,11 +41,11 @@
 | 系統 | 需求 | 檔案 | 大小 |
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 或 11 (x64) | `windows-x64-setup.exe`，或免安裝版 `.zip` | 2.5 MB |
-| **macOS** | macOS 13 或更新版本，Apple Silicon | `macos-arm64.dmg` | 4.0 MB |
+| **macOS** | macOS 13 或更新版本，Apple Silicon | `macos-arm64.dmg` | 4.1 MB |
 | **Linux** | Ubuntu 24.04+ 或使用 Wayland 的 Debian (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android**（僅觀看端） | Android 8 或更新版本 | `android.apk` | 0.1 MB |
 
-以上大小來自 2.7.3 版本。
+以上大小來自 2.8.0 版本。
 
 ## 開始使用
 
