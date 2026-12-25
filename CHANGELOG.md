@@ -3,11 +3,18 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
-## v2.7.1 (2026-12-25)
+## v2.7.3 (2026-12-25)
 
-> Fixes installing on Windows accounts without administrator rights, and installing again right after an uninstall.
+> Answer Windows approval prompts and update your PCs from your phone. Fixes installing on Windows accounts without administrator rights, and installing again right after an uninstall.
+
+### Highlights
+- **Answer Windows approval prompts on your phone**: The Android app has a new **Requests** tab. When Windows asks for approval (UAC) on one of your PCs, you see a picture of the prompt there and allow or deny it, with the password or PIN if Windows wants one. You do not have to connect. The code is never saved.
+- **Notifications on your phone**: Turn on a PC under Requests, and the phone notifies you even when the app is closed. This is off by default. The PC also has to allow the phone: open **Notifications** in TailRemote on the PC, where Android phones now show up in the list.
+- **Updates tab in the Android app**: See which version the app and each PC run, and update them one by one or all at once.
 
 ### Fixes
+- **Updating a PC from the Android app**: The PC refused every update request from the phone, because the app did not send all it needs. It works now.
+- **Clearer Android app**: Icons no longer sit on filled tiles, and rows are more compact.
 - **Silent setup on Windows with a separate administrator account**: After `/VERYSILENT`, TailRemote started under the account that approved the prompt. The signed-in user could then no longer reach the host, and the Hub kept waiting for it. It now starts for the signed-in user.
 - **Install again right after an uninstall on Windows**: The uninstaller left `TailRemote.exe` behind and marked it for deletion at the next restart. Setup then refused the folder because it was not empty, and Windows could later delete a new installation. The uninstaller now removes everything, and setup clears what older versions left behind.
 

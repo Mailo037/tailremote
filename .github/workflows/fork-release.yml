@@ -331,7 +331,7 @@ jobs:
             --artifacts-dir release-files --notes-file release-notes.md --output release-files/latest.json \
             --platforms windows-x64-setup,windows-x64,linux-deb-amd64,linux-deb-arm64
           gh release create "$TAG" release-files/* \
-            --title "TailRemote ${TAG}" \
+            --title "${TAG#v}" \
             --target "${GITHUB_SHA}" \
             "${NOTES[@]}" \
             --latest

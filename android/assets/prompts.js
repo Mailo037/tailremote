@@ -4,7 +4,7 @@ import { isNewerVersion } from './updates.js';
 // MainActivity follows the prompts and calls the functions below with what it finds.
 
 // Older hosts cannot be told to accept a phone.
-const FIRST_VERSION_WITH_PHONES = '2.7.1';
+const FIRST_VERSION_WITH_PHONES = '2.7.3';
 const ANSWER_TIMEOUT_MS = 20000;
 
 /** Only Windows has these prompts. An unknown platform may still turn out to be one. */

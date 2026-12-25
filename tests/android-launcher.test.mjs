@@ -102,8 +102,8 @@ test('approval prompts only come from Windows PCs reached through Tailscale', ()
 
   const pc = { url: 'https://pc.tail123.ts.net:7443' };
   assert.deepEqual(promptAccess(pc, 'ready'), { key: 'prompts.ready', usable: true });
-  assert.deepEqual(promptAccess(pc, 'refused', '2.7.1'), { key: 'prompts.refused', usable: false });
-  // Hosts before 2.7.1 cannot offer the phone in their list yet.
+  assert.deepEqual(promptAccess(pc, 'refused', '2.7.3'), { key: 'prompts.refused', usable: false });
+  // Hosts before 2.7.3 cannot offer the phone in their list yet.
   assert.deepEqual(promptAccess(pc, 'refused', '2.7.0'), { key: 'prompts.old', usable: false });
   assert.deepEqual(promptAccess(pc, 'unsupported'), { key: 'prompts.old', usable: false });
   assert.deepEqual(promptAccess(pc, 'offline'), { key: 'status.offline', usable: true });
@@ -130,19 +130,19 @@ test('the Updates screen offers what is newer than the PC', () => {
   assert.equal(isNewerVersion('2.10.0', '2.9.9'), true);
   assert.equal(isNewerVersion('2.7.0', '2.7.0'), false);
   const online = { state: 'online', version: '2.7.0', updateState: 'idle' };
-  assert.equal(updateTarget(online, '2.7.1'), '2.7.1');
-  assert.equal(updateTarget({ ...online, updateAvailable: '2.8.0' }, '2.7.1'), '2.8.0');
-  assert.equal(updateTarget({ ...online, state: 'offline' }, '2.7.1'), '');
+  assert.equal(updateTarget(online, '2.7.3'), '2.7.3');
+  assert.equal(updateTarget({ ...online, updateAvailable: '2.8.0' }, '2.7.3'), '2.8.0');
+  assert.equal(updateTarget({ ...online, state: 'offline' }, '2.7.3'), '');
 
-  const row = updateRow({}, online, '2.7.1');
+  const row = updateRow({}, online, '2.7.3');
   assert.equal(row.canUpdate, true);
-  assert.deepEqual(row.vars, { ver: '2.7.0', next: '2.7.1' });
+  assert.deepEqual(row.vars, { ver: '2.7.0', next: '2.7.3' });
   assert.equal(updateRow({}, online, '2.7.0').key, 'updates.current');
   // Without a finished check nobody knows whether this is the newest version.
   assert.equal(updateRow({}, online, '').key, 'updates.version');
-  assert.equal(updateRow({}, { ...online, updateState: 'downloading', updateProgress: 0.42 }, '2.7.1').progress, 42);
+  assert.equal(updateRow({}, { ...online, updateState: 'downloading', updateProgress: 0.42 }, '2.7.3').progress, 42);
   // The PC restarts during an update.
-  assert.equal(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.1', true).key, 'update.restarting');
-  assert.deepEqual(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.1').vars, { ver: '2.7.0' });
-  assert.equal(updateRow({}, { state: 'online', version: '' }, '2.7.1').key, 'updates.unknown');
+  assert.equal(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.3', true).key, 'update.restarting');
+  assert.deepEqual(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.3').vars, { ver: '2.7.0' });
+  assert.equal(updateRow({}, { state: 'online', version: '' }, '2.7.3').key, 'updates.unknown');
 });

@@ -28,7 +28,7 @@ Ce fork est parti de TailRemote 2.4.0.
 
 - **Une seule fenêtre de bureau :** le Hub a le même design et le même code sur Windows, macOS et Linux. Les versions Windows l’incluent déjà. macOS et Linux l’auront avec la prochaine version.
 - **Accès des spectateurs :** choisissez entre Contrôle total, Lecture seule et Demander d’abord. Vous pouvez modifier ou déconnecter un spectateur à tout moment.
-- **Application Android :** enregistrez vos ordinateurs, scannez des codes QR, voyez qui est en ligne et mettez l’application à jour depuis l’application.
+- **Application Android :** enregistrez vos ordinateurs, scannez des codes QR, voyez qui est en ligne, répondez aux demandes de confirmation de Windows et mettez à jour vos ordinateurs et l’application.
 - **Nouveau design du visualiseur :** gris et noir apaisants, avec une barre d’outils que vous pouvez déplacer ou ancrer à n’importe quel bord.
 - **Vos noms et icônes d’appareils :** choisissez un nom, une icône ou votre propre image pour chaque ordinateur.
 

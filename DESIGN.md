@@ -77,12 +77,14 @@
 
 ## Android App (`android/assets/`)
 
-- Two screens behind a bottom tab bar: Devices (saved devices, QR scan, add) and Settings (Tailscale, auto-connect, app update). New options go to Settings, not to the device list.
-- Uses touch-sized cards instead of the Hub's compact rows: one list card with `60px` rows, neutral `40px` icon tiles, `--t1` switches with a dark knob, state chips, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
-- The tab bar looks like a segmented control: `--s1` track, `--s3` active tab. An accent dot on Settings means an app update is available.
+- Four screens behind a bottom tab bar: Devices (saved devices, QR scan, add), Requests (approval prompts of the PCs and their notifications), Updates (this app and every PC), and Settings (Tailscale, auto-connect). New options go to Settings, not to the device list.
+- Uses touch-sized cards instead of the Hub's compact rows: one list card with `56px` rows, plain `20px` icons without a filled tile, `--t1` switches with a dark knob, state chips, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
+- The tab bar looks like a segmented control: `--s1` track, `--s3` active tab, the icon above its label. An accent dot on Requests means a PC is asking, on Updates that a newer version is available.
+- An open prompt is a card with the same order as in the Hub: title, picture, field, note, then Deny and Allow. It opens the Requests screen by itself. The code is never kept, neither in the page nor on the phone.
+- Notifications carry no picture and no reply field, because they can show up on the lock screen. Tapping one opens Requests.
 - Online devices show a Connect button; tapping the row always connects. Offline devices only dim their icon.
 - Devices shows Tailscale only when it is off or missing and a saved device needs it (or none is saved yet).
-- Android Back closes an open sheet or menu first, then returns from Settings to Devices, then leaves the app.
+- Android Back closes an open sheet or menu first, then returns to Devices, then leaves the app.
 
 ## Exceptions & Reasons
 

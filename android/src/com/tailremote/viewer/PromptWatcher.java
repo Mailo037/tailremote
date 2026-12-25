@@ -62,7 +62,7 @@ final class PromptWatcher {
         }
     }
 
-    // Every request wakes the radio, so ask for a long wait. Hosts before 2.7.1 answer after 25 s.
+    // Every request wakes the radio, so ask for a long wait. Hosts before 2.7.3 answer after 25 s.
     private static final int HOLD_SECONDS = 110;
     private static final long BACKGROUND_RETRY_MS = 30_000L;
     private static final long BACKGROUND_RETRY_MAX_MS = 5 * 60_000L;

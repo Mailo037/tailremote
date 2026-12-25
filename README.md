@@ -28,7 +28,7 @@ This fork started from TailRemote 2.4.0.
 
 - **One desktop window:** the Hub has the same design and the same code on Windows, macOS and Linux.
 - **Viewer access:** choose between full control, view only and ask first. You can change or disconnect a viewer at any time.
-- **Android app:** save your computers, scan QR codes, see who is online, and update the app from inside the app.
+- **Android app:** save your computers, scan QR codes, see who is online, answer Windows approval prompts, and update your computers and the app.
 - **New viewer design:** calm grey and black, with a toolbar you can move or dock to any edge.
 - **Your own device names and icons:** pick a name, an icon or your own image for each computer.
 
@@ -70,7 +70,7 @@ If the connection hangs with strict Tailscale rules or a firewall, allow `tcp:74
 - Wake sleeping computers over the network
 - Unlock the lock screen remotely on Windows and macOS
 - List, open and update your computers from the terminal, also with AI agents
-- Answer Windows approval prompts (UAC) from the viewer or from a notification on your other computers, including the password or PIN
+- Answer Windows approval prompts (UAC) from the viewer or from a notification on your other computers and your Android phone, including the password or PIN
 
 Some features depend on your system and graphics card.
 
@@ -84,18 +84,18 @@ Open **Access** in TailRemote and choose what happens when someone new connects.
 
 Viewers cannot click or type in TailRemote's own windows, even with full control. Full control still covers the rest of the computer, including the terminal and task manager. Choose **View only** or **Ask first** for people you do not fully trust.
 
-## Answer Windows prompts from another computer
+## Answer Windows prompts from another device
 
-When Windows asks for approval, TailRemote can show the prompt on your other computers. You enter the password or PIN there, without connecting first.
+When Windows asks for approval, TailRemote can show the prompt on your other computers and on your Android phone. You enter the password or PIN there, without connecting first.
 
 1. On the PC that asks, open **Notifications** and choose the devices that may answer. Turn on **Remote unlock** as well.
-2. On the other computers, open **Notifications** and turn on **Notify me on this PC**.
+2. On the other computers, open **Notifications** and turn on **Notify me on this PC**. In the Android app, open **Requests** and turn on the PC.
 
 This works over Tailscale. Choose only your own devices: they can then approve changes to the whole PC. Allow a prompt only if you started it yourself.
 
 ## Updates
 
-Open **Info** in TailRemote to see which version runs on this computer and on your other devices, and to update them. On Windows you can turn on **Update automatically** there. It installs updates when no one is connected. If TailRemote is installed, turn on **Remote unlock** too, because Windows asks for approval otherwise.
+Open **Info** in TailRemote to see which version runs on this computer and on your other devices, and to update them. The Android app has the same under **Updates**. On Windows you can turn on **Update automatically** there. It installs updates when no one is connected. If TailRemote is installed, turn on **Remote unlock** too, because Windows asks for approval otherwise.
 
 TailRemote looks for new versions in the releases of this fork. Version 2.6.6 and older still ask the original project, so install 2.7.0 or newer once by hand. On Arch Linux you build the package yourself, so there are no automatic updates.
 

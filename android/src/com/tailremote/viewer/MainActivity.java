@@ -153,6 +153,9 @@ public class MainActivity extends Activity {
     /** Calls a function of the launcher page with one string. */
     private void callLauncher(String function, String payload) {
         if (!onLauncher || webView == null) return;
+        // While the launcher loads, the page of the last PC can still be there.
+        String url = webView.getUrl();
+        if (url == null || !url.startsWith("https://" + LAUNCHER_HOST + "/")) return;
         webView.evaluateJavascript(
                 "window." + function + " && window." + function + "(" + JSONObject.quote(payload) + ");", null);
     }

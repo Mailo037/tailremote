@@ -34,12 +34,12 @@ On Windows, `POST /api/settings` also takes `{"autoUpdate": bool}`. `GET /api/st
 
 A Windows host lets chosen devices answer its approval prompts (UAC) without a session. Both sides have to agree:
 
-- **The PC that asks** stores the Tailscale ids of these devices: `POST /api/settings {"uacPeers": ["<peer id>"]}`, reported back in `/api/status`. The list is separate from viewer access, and it is empty by default. A blocked device is always refused.
-- **The device that answers** turns on notifications. The Hub then keeps running without a window, starts at login with `--background`, and stores the setting in `alerts.json` in its config folder.
+- **The PC that asks** stores the Tailscale ids of these devices: `POST /api/settings {"uacPeers": ["<peer id>"]}`, reported back in `/api/status`. The list is separate from viewer access, and it is empty by default. A blocked device is always refused. `/api/peers` only lists computers, so `/api/status` also has `uacPhones` for the Hub: the Android devices of the tailnet as `{"id", "name", "dns"}`.
+- **The device that answers** turns on notifications. The Hub then keeps running without a window, starts at login with `--background`, and stores the setting in `alerts.json` in its config folder. The Android app asks while its device list is open. In the background a service (`PromptService`) waits, but only for the PCs turned on under Requests.
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/uac?seen=<revision>` | Waits up to 25 seconds for a change. `{"revision", "id", "prompt": "none" \| "confirm" \| "credentials" \| "unreachable", "image": "<base64 JPEG>"}` |
+| `GET /api/uac?seen=<revision>` | Waits up to 25 seconds for a change, or as long as `hold=<seconds>` says (at most 120). `{"revision", "id", "prompt": "none" \| "confirm" \| "credentials" \| "unreachable", "image": "<base64 JPEG>"}` |
 | `POST /api/uac` | `{"id", "allow": bool, "code"}`. The host types the reply only into the prompt with this id. |
 
 A prompt that is still open after a reply gets a new revision with the same id. The Hub then says that Windows is still asking. Both routes exist only on the Tailscale address, because the LAN / VPN address has no encryption of its own.
