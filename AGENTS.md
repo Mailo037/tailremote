@@ -27,7 +27,7 @@ Keep the web viewer zero-dependency (no runtime CDN assets, no npm runtime bundl
 
 - Lightweight native Android WebView shell (`android/src/com/tailremote/viewer/MainActivity.java`) paired with a Variant C host launcher in `android/assets/`.
 - Built directly with Android SDK `aapt2`, `javac`, `d8`, `zipalign`, and `apksigner` via `android/build.ps1` (Windows) or `android/build.sh` (Linux/macOS), outputting `android/dist/TailRemote-android.apk`.
-- `android/assets/launcher.js` holds the shell and the device list, `prompts.js` the Requests screen, `updates.js` the logic of the Updates screen. `PromptWatcher.java` follows the approval prompts, `PromptService.java` shows them as notifications.
+- `android/assets/launcher.js` holds the shell and the device list, `prompts.js` the Requests screen, `updates.js` the logic of the Updates screen. `PromptWatcher.java` follows the approval prompts, `PromptService.java` shows them as notifications. `HostLink.java` encrypts requests to Windows PCs in the local network; its other side is `windows/host/HostLink.cpp`, so change both together.
 
 ## UI & Consistency Rules
 

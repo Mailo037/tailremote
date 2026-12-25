@@ -219,7 +219,9 @@ jobs:
             'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 emulator.log; exit 1; }
 
       - name: Run the app against a pretend PC
-        run: python3 tests/android/emulator_test.py android/dist/TailRemote-android.apk android-screens
+        run: |
+          python3 -c "import cryptography" || pip install --break-system-packages cryptography
+          python3 tests/android/emulator_test.py android/dist/TailRemote-android.apk android-screens
 
       - name: Keep the screenshots
         if: always()

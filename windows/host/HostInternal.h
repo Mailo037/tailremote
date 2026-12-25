@@ -1,4 +1,5 @@
 #pragma once
+#include "HostLink.h"
 #include "../../shared/viewer_access.h"
 #include "DirectNetwork.h"
 #include "rtc/Session.h"
@@ -36,6 +37,10 @@ struct AuthFailures {
         byPeer.clear();
     }
 };
+struct LanPhone {
+    std::string id;
+    std::string name;
+};
 struct HostState {
     bool test = false;
     bool physicalModes = false;
@@ -61,7 +66,11 @@ struct HostState {
     bool restorePending = false;
     UacWatch uacWatch;
     // Tailscale ids of the devices that may answer approval prompts of this PC.
+    // Phones in the local network have "lan:" and the fingerprint of their key instead.
     std::vector<std::string> uacPeers;
+    // Phones that used the passcode of this PC, so the Hub can offer them.
+    std::vector<LanPhone> lanPhones;
+    HostLink link;
     // Last time the Hub asked for the status, so an automatic update can open it again.
     std::atomic<uint64_t> hubSeenAtMs{0};
     std::optional<std::chrono::steady_clock::time_point> idleSince;
@@ -70,6 +79,11 @@ struct HostState {
     std::function<std::vector<Display>()> available;
 
     explicit HostState(std::wstring transferDir = {}) : transfer(std::move(transferDir)) {}
+};
+// The answer of a route, before it is written to a response.
+struct Outcome {
+    int status = 200;
+    MutJsonDoc doc = MutJsonDoc::object();
 };
 struct ProgressiveDiscovery {
     std::mutex mu;
@@ -122,6 +136,14 @@ void registerAccessRoutes(http::Server& srv, bool direct, HostState& state);
 void loadAccessSettings(HostState& state);
 void loadUacPeers(HostState& state);
 void registerUacRoutes(http::Server& srv, HostState& state);
+Outcome waitForUac(HostState& state, uint64_t seen, uint64_t holdSeconds, const std::atomic<bool>* stop,
+                   const std::function<bool()>& allowed);
+Outcome answerUac(HostState& state, JsonVal body);
+// Requests of the Android app in the local network.
+void loadLink(HostState& state);
+void registerLinkRoutes(http::Server& srv, HostState& state);
+// 200, 401 or 429. Wrong passcodes count for the limit of this device.
+int checkDirectToken(HostState& state, const Req& req, const std::string& token);
 void writeAccessStatusLocked(HostState& state, MutJsonVal payload);
 tr_viewer* viewerLocked(HostState& state, const Req& req, bool direct);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);

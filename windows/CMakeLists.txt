@@ -133,6 +133,8 @@ add_library(host STATIC
   host/HostAuth.cpp
   host/HostAccess.cpp
   host/HostUac.cpp
+  host/HostLink.cpp
+  host/HostLinkRoutes.cpp
   host/UacWatch.cpp
   host/HostRoutes.cpp
   host/HostSessionRoutes.cpp
@@ -280,6 +282,10 @@ if(TAILREMOTE_BUILD_TESTS)
   target_link_libraries(test_uac_watch PRIVATE host)
   add_test(NAME test_uac_watch COMMAND test_uac_watch)
 
+  add_executable(test_host_link tests/test_host_link.cpp)
+  target_link_libraries(test_host_link PRIVATE host)
+  add_test(NAME test_host_link COMMAND test_host_link)
+
   add_executable(test_tailnet_serve tests/test_tailnet_serve.cpp host/json/Json.cpp)
   target_include_directories(test_tailnet_serve PRIVATE host host/json)
   add_test(NAME test_tailnet_serve COMMAND test_tailnet_serve)
@@ -305,7 +311,7 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_uac_prompt test_uac_watch test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
+    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_uac_prompt test_uac_watch test_host_link test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

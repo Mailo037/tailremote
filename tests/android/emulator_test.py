@@ -2,15 +2,19 @@
 """Runs the Android app in an emulator against a pretend PC.
 
 Covers what the JavaScript tests cannot: the background service, the notification, the reply to an
-approval prompt, and updating a PC from the phone. Needs a booted emulator that allows `adb root`.
+approval prompt, and updating a PC from the phone, through Tailscale and in the local network. Needs a
+booted emulator that allows `adb root`, and the Python package `cryptography`.
 
 Usage: emulator_test.py <apk> <folder for screenshots>
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import http.server
 import json
+import os
 import re
 import ssl
 import subprocess
@@ -21,6 +25,11 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from xml.sax.saxutils import escape
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 APP = "com.tailremote.viewer"
 NAME = "office.tail1234.ts.net"
@@ -71,8 +80,128 @@ class Pc:
                 return
         self.show("none")
 
+    def ask(self, seen: str) -> dict:
+        with self.changed:
+            self.changed.wait_for(lambda: str(self.revision) != seen, timeout=20)
+            return {"revision": str(self.revision), "id": self.id, "prompt": self.kind, "image": PICTURE if self.id else ""}
+
+    def status(self) -> dict:
+        update = {"current": self.version, "state": "idle"}
+        if self.version != "9.9.9":
+            update.update(state="available", available="9.9.9")
+        return {"name": "Office", "platform": "windows", "update": update}
+
+    def install(self) -> dict:
+        threading.Timer(4, lambda: setattr(self, "version", "9.9.9")).start()
+        return {"ok": True}
+
 
 PC = Pc()
+
+
+class LanPc(Pc):
+    """A PC in the local network. Written from windows/host/HostLink.h, not from the code of the app."""
+
+    PORT = 7444
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.passcode = "A3K9M7"
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.sessions: dict[bytes, tuple[str, bytes, bytes, set[bytes]]] = {}
+        self.allowed = False
+        self.phones: set[tuple[str, str]] = set()
+
+    @staticmethod
+    def point(key) -> bytes:
+        return key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)[1:]
+
+    @staticmethod
+    def fingerprint(point: bytes) -> str:
+        bits = int.from_bytes(hashlib.sha256(point).digest()[:20], "big")
+        return "".join("0123456789ABCDEFGHJKMNPQRSTVWXYZ"[bits >> n & 31] for n in range(155, -1, -5))
+
+    def url(self) -> str:
+        return f"http://10.0.2.2:{self.PORT}/T/{self.passcode}.{self.fingerprint(self.point(self.key.public_key()))}"
+
+    def hello(self, body: bytes) -> bytes:
+        phone, phone_session = body[:64], body[64:]
+        load = lambda raw: ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b"\4" + raw)
+        session, sid = ec.generate_private_key(ec.SECP256R1()), os.urandom(16)
+        agree = lambda own, other: hashlib.sha256(own.exchange(ec.ECDH(), load(other))).digest()
+        pc, pc_session = self.point(self.key.public_key()), self.point(session.public_key())
+        salt = hashlib.sha256(b"tailremote-link-1" + pc + phone + phone_session + pc_session + sid).digest()
+        secrets = agree(session, phone_session) + agree(self.key, phone_session) + agree(session, phone)
+        root = hmac.digest(salt, secrets, "sha256")
+        self.sessions[sid] = (self.fingerprint(phone), hmac.digest(root, b"phone\1", "sha256"),
+                              hmac.digest(root, b"host\1", "sha256"), set())
+        return pc + pc_session + sid
+
+    def message(self, body: bytes) -> bytes | None:
+        """The encrypted answer, or None for a session this PC does not know."""
+        head, sid, nonce = body[:24], body[:16], bytes(4) + body[16:24]
+        if sid not in self.sessions:
+            return None
+        phone, from_phone, from_host, used = self.sessions[sid]
+        try:
+            request = json.loads(AESGCM(from_phone).decrypt(nonce, body[24:], head))
+        except InvalidTag:
+            self.problems.append("A message could not be decrypted")
+            return None
+        if nonce in used:
+            self.problems.append("A number was used twice")
+        used.add(nonce)
+        status, doc = self.handle(phone, request)
+        return AESGCM(from_host).encrypt(nonce, json.dumps({"status": status, "body": doc}).encode(), head)
+
+    def handle(self, phone: str, request: dict) -> tuple[int, dict]:
+        action = request["action"]
+        if request["token"] != self.passcode:
+            return 401, {"error": "Wrong passcode", "code": "wrong-passcode"}
+        if action == "status":
+            return 200, {**self.status(), "name": "Studio"}
+        self.phones.add((phone, request["name"]))
+        self.calls.append(action)
+        if not self.allowed:
+            return 403, {"error": "Not allowed", "code": "uac-not-allowed"}
+        if action == "uac":
+            return 200, self.ask(request["seen"])
+        if action == "answer":
+            self.reply({key: request[key] for key in ("id", "allow", "code")})
+            return 200, {"ok": True}
+        if action == "check":
+            return 200, {"ok": True, "updateAvailable": True, "update": self.status()["update"]}
+        if action == "install":
+            return 200, self.install()
+        return 400, {"error": "Invalid request"}
+
+
+LAN = LanPc()
+
+
+class LanHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args) -> None:
+        pass
+
+    def do_POST(self) -> None:
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        for secret in (LAN.passcode, CODE):
+            if secret.encode() in body:
+                LAN.problems.append(f"{self.path} has a readable secret")
+        answer = LAN.hello(body) if self.path == "/api/link/hello" else LAN.message(body)
+        self.send_response(200 if answer else 401)
+        answer = answer or b'{"code":"link-expired"}'
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+    def do_GET(self) -> None:
+        LAN.problems.append(f"Request without encryption: {self.path}")
+        self.send_response(401)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -92,18 +221,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         if url.path == "/api/status":
-            update = {"current": PC.version, "state": "idle"}
-            if PC.version != "9.9.9":
-                update.update(state="available", available="9.9.9")
-            return self.send(200, {"name": "Office", "platform": "windows", "update": update})
+            return self.send(200, PC.status())
         if url.path == "/api/uac":
             query = parse_qs(url.query)
-            seen = query.get("seen", [""])[0]
             PC.holds.append(query.get("hold", [""])[0])
-            with PC.changed:
-                PC.changed.wait_for(lambda: str(PC.revision) != seen, timeout=20)
-                doc = {"revision": str(PC.revision), "id": PC.id, "prompt": PC.kind}
-            return self.send(200, {**doc, "image": PICTURE if doc["id"] else ""})
+            return self.send(200, PC.ask(query.get("seen", [""])[0]))
         self.send(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
@@ -119,11 +241,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/access/request":
             return self.send(200, {"role": "control"})
         if self.path == "/api/update/check":
-            update = {"current": PC.version, "state": "available", "available": "9.9.9"}
-            return self.send(200, {"ok": True, "updateAvailable": True, "update": update})
+            return self.send(200, {"ok": True, "updateAvailable": True, "update": PC.status()["update"]})
         if self.path == "/api/update/install":
-            threading.Timer(4, lambda: setattr(PC, "version", "9.9.9")).start()
-            return self.send(200, {"ok": True})
+            return self.send(200, PC.install())
         self.send(404, {"error": "Not found"})
 
 
@@ -163,6 +283,8 @@ def serve(folder: Path) -> str:
     context.load_cert_chain(cert, key)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    lan = http.server.ThreadingHTTPServer(("0.0.0.0", LanPc.PORT), LanHandler)
+    threading.Thread(target=lan.serve_forever, daemon=True).start()
     return f"{digest}.0"
 
 
@@ -221,14 +343,17 @@ def main() -> int:
 
         adb("install", "-r", apk)
         shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
-        hosts = [{"id": "h-1", "url": ORIGIN, "name": "Office", "customName": True, "platform": "windows"}]
-        prefs = folder / "prefs.xml"
-        prefs.write_text("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>"
-                         f'<string name="hosts">{escape(json.dumps(hosts))}</string></map>')
         data = f"/data/data/{APP}"
-        shell(f"mkdir -p {data}/shared_prefs")
-        adb("push", str(prefs), f"{data}/shared_prefs/tailremote_viewer.xml")
-        shell(f"chown -R $(stat -c %u:%g {data}) {data}/shared_prefs && restorecon -R {data}")
+
+        def save(host: dict) -> None:
+            prefs = folder / "prefs.xml"
+            prefs.write_text("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>"
+                             f'<string name="hosts">{escape(json.dumps([host]))}</string></map>')
+            shell(f"mkdir -p {data}/shared_prefs")
+            adb("push", str(prefs), f"{data}/shared_prefs/tailremote_viewer.xml")
+            shell(f"chown -R $(stat -c %u:%g {data}) {data}/shared_prefs && restorecon -R {data}")
+
+        save({"id": "h-1", "url": ORIGIN, "name": "Office", "customName": True, "platform": "windows"})
 
         service = lambda: "isForeground=true" in shell(f"dumpsys activity services {APP}")
 
@@ -284,16 +409,50 @@ def main() -> int:
         shot("8-updates")
         tap("Update", "Button")
         until("the PC installs the update", lambda: "/api/update/install" in PC.calls, 20)
-        until("the app shows the new version", lambda: shows("v9.9.9 · Up to date"), 40)
+        # Without internet the app cannot say whether this is the newest version.
+        until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
         shot("9-updated")
 
         # Installing over the running app must not end the notifications.
         adb("install", "-r", apk)
         until("the service is back after an app update", service, 40)
 
+        # The same without Tailscale. The app only knows what the QR code of the PC has.
+        shell(f"am force-stop {APP}")
+        save({"id": "h-2", "url": LAN.url(), "name": "10.0.2.2", "customName": False})
+        shell(f"am start -W -n {APP}/.MainActivity")
+        until("the PC in the local network is online", lambda: shows("Studio") and shows("Online · v2.7.0"), 60)
+        tap("Requests")
+        until("the PC has to allow the phone", lambda: shows("Allow this phone in TailRemote on Studio"), 20)
+        shot("10-lan-refused")
+        assert len(LAN.phones) == 1 and next(iter(LAN.phones))[1], LAN.phones
+        LAN.allowed = True
+        until("the PC in the local network may be answered", lambda: shows("Ready"), 20)
+        LAN.show("credentials")
+        until("its prompt appears", lambda: shows("Studio asks for approval"), 20)
+        LAN.replies.append({})  # accept the first code
+        LAN.sessions.clear()  # as after a restart of the PC
+        field = until("the field for the code", lambda: next((n for n in nodes() if "EditText" in n[1]), None))
+        shell(f"input tap {field[2]} {field[3]}")
+        time.sleep(1.5)
+        shell(f"input text {CODE}")
+        shell("input keyevent KEYCODE_ENTER")
+        until("the reply arrived over LAN", lambda: len(LAN.replies) == 2, 15)
+        assert LAN.replies[1]["allow"] is True and LAN.replies[1]["code"] == CODE, LAN.replies
+        until("the prompt closes", lambda: shows("No open prompts"), 20)
+        tap("Updates")
+        tap("Update", "Button")
+        until("the PC installs the update over LAN", lambda: "install" in LAN.calls, 20)
+        until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
+        LAN.passcode = "B4M7N9"
+        tap("Check for updates")
+        until("the app asks for the new QR code", lambda: shows("Studio has a new QR code"), 20)
+        shot("11-lan-passcode")
+        assert len(LAN.phones) == 1, LAN.phones
+
         stored = shell(f"grep -r {CODE} {data} || true")
         assert not stored.strip(), f"The code was saved: {stored}"
-        assert not PC.problems, PC.problems
+        assert not PC.problems and not LAN.problems, PC.problems + LAN.problems
         crash = [line for line in adb("logcat", "-d").splitlines()
                  if "FATAL EXCEPTION" in line or f"ANR in {APP}" in line or ("chromium" in line and "Uncaught" in line)]
         assert not crash, crash
@@ -306,7 +465,8 @@ if __name__ == "__main__":
         sys.exit(main())
     except (SystemExit, AssertionError) as error:
         if not isinstance(error, SystemExit) or error.code:
-            print(f"{error}\nReplies: {PC.replies}\nCalls: {PC.calls}\nProblems: {PC.problems}", file=sys.stderr)
+            print(f"{error}\nReplies: {PC.replies}\nCalls: {PC.calls}\nProblems: {PC.problems}\n"
+                  f"LAN replies: {LAN.replies}\nCalls: {LAN.calls}\nProblems: {LAN.problems}", file=sys.stderr)
             Path(sys.argv[2]).mkdir(parents=True, exist_ok=True)
             with open(Path(sys.argv[2]) / "failure.png", "wb") as f:
                 f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)

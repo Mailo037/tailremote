@@ -1,4 +1,4 @@
-import { isNewerVersion } from './updates.js';
+import { isNewerVersion, lanKey } from './updates.js';
 
 // The Requests screen: approval prompts (UAC) of the user's Windows PCs, answered without a session.
 // MainActivity follows the prompts and calls the functions below with what it finds.
@@ -12,7 +12,7 @@ export function canHavePrompts(host) {
   return !host?.platform || String(host.platform).toLowerCase() === 'windows';
 }
 
-/** The host only accepts replies through Tailscale, which proves who is asking. */
+/** Tailscale proves to the host who is asking. */
 export function reachedThroughTailscale(url) {
   try {
     const u = new URL(url);
@@ -24,10 +24,11 @@ export function reachedThroughTailscale(url) {
 
 /** What the row of a PC says: `{ key, usable }` with a key of the dictionary. */
 export function promptAccess(host, state, version = '') {
-  if (!reachedThroughTailscale(host.url)) return { key: 'prompts.tailscaleOnly', usable: false };
+  if (!reachedThroughTailscale(host.url) && !lanKey(host.url)) return { key: 'lan.scan', usable: false };
   if (state === 'ready') return { key: 'prompts.ready', usable: true };
   const old = version && isNewerVersion(FIRST_VERSION_WITH_PHONES, version);
   if (state === 'unsupported' || (state === 'refused' && old)) return { key: 'prompts.old', usable: false };
+  if (state === 'passcode') return { key: 'lan.passcode', usable: false };
   if (state === 'refused') return { key: 'prompts.refused', usable: false };
   return { key: state === 'offline' ? 'status.offline' : 'status.checking', usable: true };
 }

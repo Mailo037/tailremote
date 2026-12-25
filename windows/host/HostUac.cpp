@@ -55,16 +55,21 @@ uint64_t number(const Req& req, const char* name) {
     return out;
 }
 
-std::chrono::seconds holdTime(const Req& req) {
-    if (!req.has_param("hold")) return kLongPoll;
-    const auto most = static_cast<uint64_t>(kMaxLongPoll.count());
-    return std::chrono::seconds(std::clamp<uint64_t>(number(req, "hold"), 1, most));
+Outcome refusal() {
+    Outcome out{403};
+    out.doc.root().set("error", "This device may not answer approval prompts").set("code", "uac-not-allowed");
+    return out;
 }
 
-void refuse(Res& res) {
-    auto doc = MutJsonDoc::object();
-    doc.root().set("error", "This device may not answer approval prompts").set("code", "uac-not-allowed");
-    reply(res, doc, 403);
+Outcome failure(const char* error, int status) {
+    Outcome out{status};
+    out.doc.root().set("error", error);
+    return out;
+}
+
+void send(Res& res, const Outcome& out) {
+    res.set_header("Cache-Control", "no-store");
+    reply(res, out.doc, out.status);
 }
 } // namespace
 
@@ -78,41 +83,49 @@ void loadUacPeers(HostState& state) {
     state.uacPeers = std::move(peers);
 }
 
+Outcome waitForUac(HostState& state, uint64_t seen, uint64_t holdSeconds, const std::atomic<bool>* stop,
+                   const std::function<bool()>& allowed) {
+    if (!allowed()) return refusal();
+    const auto most = static_cast<uint64_t>(kMaxLongPoll.count());
+    const auto hold = holdSeconds ? std::chrono::seconds(std::min(holdSeconds, most)) : kLongPoll;
+    UacAsk ask;
+    if (!state.uacWatch.wait(seen, hold, stop, ask)) return failure("Too many devices are waiting", 503);
+    // The user may have removed the device in the meantime.
+    if (!allowed()) return refusal();
+    Outcome out;
+    out.doc.root().set("revision", std::to_string(ask.revision))
+        .set("id", ask.id ? std::to_string(ask.id) : std::string())
+        .set("prompt", promptName(ask.prompt))
+        .set("image", base64(ask.image));
+    return out;
+}
+
+Outcome answerUac(HostState& state, JsonVal body) {
+    if (!body.isObject() || !body["allow"].isBool()) return failure("Invalid reply", 400);
+    UacReply answer;
+    answer.answer = body.boolean("allow") ? UacAnswer::Allow : UacAnswer::Deny;
+    std::string code = body.str("code");
+    const bool readable = answer.answer == UacAnswer::Deny || decodeUacSecret(code, answer.secret);
+    SecureZeroMemory(code.data(), code.size());
+    if (!readable) return failure("Invalid code", 400);
+    const UacAsk ask = state.uacWatch.current();
+    if (!ask.id || body.str("id") != std::to_string(ask.id)) return failure("The prompt is closed", 409);
+    if (ask.prompt == UacPrompt::Unreachable) return failure("Turn on Remote Unlock on this PC", 409);
+    if (!answerUacPrompt(std::move(answer), ask.pid)) return failure("Another reply is being typed", 409);
+    state.uacWatch.answered();
+    Outcome out;
+    out.doc.root().set("ok", true);
+    return out;
+}
+
 void registerUacRoutes(http::Server& srv, HostState& state) {
     srv.Get("/api/uac", [&state](const Req& req, Res& res) {
-        if (!mayAnswer(state, req)) return refuse(res);
-        UacAsk ask;
-        if (!state.uacWatch.wait(number(req, "seen"), holdTime(req), res.stopFlag, ask))
-            return replyError(res, "Too many devices are waiting", 503);
-        // The user may have removed the device in the meantime.
-        if (!mayAnswer(state, req)) return refuse(res);
-        auto doc = MutJsonDoc::object();
-        doc.root().set("revision", std::to_string(ask.revision))
-            .set("id", ask.id ? std::to_string(ask.id) : std::string())
-            .set("prompt", promptName(ask.prompt))
-            .set("image", base64(ask.image));
-        res.set_header("Cache-Control", "no-store");
-        reply(res, doc);
+        send(res, waitForUac(state, number(req, "seen"), number(req, "hold"), res.stopFlag,
+                             [&] { return mayAnswer(state, req); }));
     });
     srv.Post("/api/uac", [&state](const Req& req, Res& res) {
-        if (!mayAnswer(state, req)) return refuse(res);
-        const auto doc = parseBody(req.body);
-        const auto body = doc.root();
-        if (!body.isObject() || !body["allow"].isBool()) return replyError(res, "Invalid reply", 400);
-        UacReply answer;
-        answer.answer = body.boolean("allow") ? UacAnswer::Allow : UacAnswer::Deny;
-        std::string code = body.str("code");
-        const bool readable = answer.answer == UacAnswer::Deny || decodeUacSecret(code, answer.secret);
-        SecureZeroMemory(code.data(), code.size());
-        if (!readable) return replyError(res, "Invalid code", 400);
-        const UacAsk ask = state.uacWatch.current();
-        if (!ask.id || body.str("id") != std::to_string(ask.id)) return replyError(res, "The prompt is closed", 409);
-        if (ask.prompt == UacPrompt::Unreachable) return replyError(res, "Turn on Remote Unlock on this PC", 409);
-        if (!answerUacPrompt(std::move(answer), ask.pid)) return replyError(res, "Another reply is being typed", 409);
-        state.uacWatch.answered();
-        auto out = MutJsonDoc::object();
-        out.root().set("ok", true);
-        reply(res, out);
+        if (!mayAnswer(state, req)) return send(res, refusal());
+        send(res, answerUac(state, parseBody(req.body).root()));
     });
 }
 } // namespace tv::host_detail

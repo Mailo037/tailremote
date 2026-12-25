@@ -759,6 +759,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private HostApi.Answer askStatus(String rawUrl) throws Exception {
+        HostLink link = HostLink.of(rawUrl);
+        if (link != null) return link.request(this, "status", new JSONObject(), 4000, conn -> {});
+        HttpURLConnection conn = HostApi.open(HostApi.originOf(Uri.parse(rawUrl.trim())), "/api/status", 2500);
+        try {
+            return HostApi.read(conn);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
     private String ensureViewerControlAccess(String origin, String viewerKey) {
         try {
             HostApi.Answer answer = HostApi.post(origin, "/api/access/request", "{}", viewerKey, 3000);
@@ -1142,17 +1153,10 @@ public class MainActivity extends Activity {
             pingPool.execute(() -> {
                 JSONObject out = new JSONObject();
                 try {
-                    Uri parsed = Uri.parse(rawUrl.trim());
-                    String statusUrl = HostApi.originOf(parsed) + "/api/status";
-                    HttpURLConnection conn = (HttpURLConnection) new URL(statusUrl).openConnection();
-                    conn.setConnectTimeout(2500);
-                    conn.setReadTimeout(2500);
-                    conn.setInstanceFollowRedirects(false);
-                    conn.setRequestMethod("GET");
-                    int code = conn.getResponseCode();
+                    HostApi.Answer answer = askStatus(rawUrl);
+                    int code = answer.status;
                     if (code == 200) {
-                        String body = readResponseStream(conn);
-                        JSONObject doc = new JSONObject(body);
+                        JSONObject doc = new JSONObject(answer.body);
                         out.put("online", true);
                         out.put("name", doc.optString("name", ""));
                         out.put("platform", doc.optString("platform", ""));
@@ -1165,13 +1169,12 @@ public class MainActivity extends Activity {
                             out.put("updateNotes", upd.optString("notes", ""));
                             out.put("updateError", upd.optString("error", ""));
                         }
-                    } else if (code == 401) {
+                    } else if (code == 401 || code == 429) { // 429: the PC pauses after wrong passcodes
                         out.put("online", true);
                         out.put("authRequired", true);
                     } else {
                         out.put("online", false);
                     }
-                    conn.disconnect();
                 } catch (Exception e) {
                     try {
                         out.put("online", false);
@@ -1195,16 +1198,18 @@ public class MainActivity extends Activity {
                 JSONObject out = new JSONObject();
                 try {
                     out.put("action", action);
-                    Uri parsed = Uri.parse(rawUrl.trim());
-                    String origin = HostApi.originOf(parsed);
+                    HostLink link = HostLink.of(rawUrl);
+                    String origin = HostApi.originOf(Uri.parse(rawUrl.trim()));
                     String viewerKey = getOrCreateViewerKey();
-                    String access = ensureViewerControlAccess(origin, viewerKey);
+                    String access = link != null ? "ok" : ensureViewerControlAccess(origin, viewerKey);
                     if (!"ok".equals(access)) {
                         out.put("ok", false);
                         out.put("code", access);
                     } else {
                         String path = "install".equals(action) ? "/api/update/install" : "/api/update/check";
-                        HostApi.Answer answer = HostApi.post(origin, path, "{\"manual\":true}", viewerKey, 20000);
+                        HostApi.Answer answer = link != null
+                                ? link.request(MainActivity.this, action, new JSONObject(), 20000, conn -> {})
+                                : HostApi.post(origin, path, "{\"manual\":true}", viewerKey, 20000);
                         int code = answer.status;
                         String body = answer.body;
                         out.put("status", code);

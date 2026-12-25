@@ -162,6 +162,10 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         state.directCfg.token = generateDirectToken();
         if (!state.directCfg.token.empty()) saveDirectConfig(state.directCfg);
     }
+    if (!test) {
+        loadLink(state);
+        state.directCfg.linkId = state.link.fingerprint();
+    }
     state.restorePending = state.physicalModes;
 
     http::Server server;
@@ -414,6 +418,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         }
         registerDirectAuth(*srv, state);
         registerCommonRoutes(*srv, true, state);
+        registerLinkRoutes(*srv, state);
 
         if (!srv->bind_to_port(options ? "127.0.0.1" : "0.0.0.0", next.port)) {
             std::string err = "Could not bind Direct Network port " + std::to_string(next.port);

@@ -10,6 +10,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /** Requests to TailRemote on a PC. */
 final class HostApi {
@@ -18,6 +19,16 @@ final class HostApi {
         final String body;
 
         Answer(int status, String body) {
+            this.status = status;
+            this.body = body;
+        }
+    }
+
+    static final class Raw {
+        final int status;
+        final byte[] body;
+
+        Raw(int status, byte[] body) {
             this.status = status;
             this.body = body;
         }
@@ -44,9 +55,14 @@ final class HostApi {
     }
 
     static Answer read(HttpURLConnection conn) throws IOException {
+        Raw raw = readBytes(conn);
+        return new Answer(raw.status, new String(raw.body, StandardCharsets.UTF_8));
+    }
+
+    private static Raw readBytes(HttpURLConnection conn) throws IOException {
         int status = conn.getResponseCode();
         InputStream stream = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        if (stream == null) return new Answer(status, "");
+        if (stream == null) return new Raw(status, new byte[0]);
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try (InputStream in = stream) {
             byte[] buf = new byte[16384];
@@ -56,28 +72,45 @@ final class HostApi {
                 if (body.size() > MAX_BYTES) throw new IOException("Answer too large");
             }
         }
-        return new Answer(status, new String(body.toByteArray(), StandardCharsets.UTF_8));
+        return new Raw(status, body.toByteArray());
     }
 
     static Answer post(String origin, String path, String json, String viewerKey, int readTimeoutMs)
             throws IOException {
-        byte[] body = json.getBytes(StandardCharsets.UTF_8);
         HttpURLConnection conn = open(origin, path, readTimeoutMs);
         try {
-            conn.setRequestMethod("POST");
-            // The host refuses every change without its own origin.
-            conn.setRequestProperty("Origin", origin);
             conn.setRequestProperty("Content-Type", "application/json");
             if (viewerKey != null) conn.setRequestProperty("X-TailRemote-Viewer", viewerKey);
-            conn.setDoOutput(true);
-            // A fixed length also keeps Android from silently sending the request twice.
-            conn.setFixedLengthStreamingMode(body.length);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(body);
-            }
+            send(conn, origin, json.getBytes(StandardCharsets.UTF_8));
             return read(conn);
         } finally {
             conn.disconnect();
+        }
+    }
+
+    /** `opened` receives the connection, so the caller can close it early. */
+    static Raw postBytes(String origin, String path, byte[] body, int readTimeoutMs,
+                         Consumer<HttpURLConnection> opened) throws IOException {
+        HttpURLConnection conn = open(origin, path, readTimeoutMs);
+        opened.accept(conn);
+        try {
+            conn.setRequestProperty("Content-Type", "application/octet-stream");
+            send(conn, origin, body);
+            return readBytes(conn);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static void send(HttpURLConnection conn, String origin, byte[] body) throws IOException {
+        conn.setRequestMethod("POST");
+        // The host refuses every change without its own origin.
+        conn.setRequestProperty("Origin", origin);
+        conn.setDoOutput(true);
+        // A fixed length also keeps Android from silently sending the request twice.
+        conn.setFixedLengthStreamingMode(body.length);
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(body);
         }
     }
 }

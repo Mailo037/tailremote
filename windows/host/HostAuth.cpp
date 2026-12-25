@@ -245,6 +245,18 @@ DirectAuthResult attemptDirectTokenAuth(std::mutex& mutex, const DirectConfig& d
 }
 } // namespace
 
+int checkDirectToken(HostState& state, const Req& req, const std::string& token) {
+    int retryAfter = 0;
+    std::string matched;
+    switch (attemptDirectTokenAuth(state.mutex, state.directCfg, state.authFailures, directPeerIP(req), token,
+                                   retryAfter, matched)) {
+    case DirectAuthResult::Ok: return 200;
+    case DirectAuthResult::RateLimited: return 429;
+    case DirectAuthResult::Wrong: break;
+    }
+    return 401;
+}
+
 void registerTailnetAuth(http::Server& server, HostState& state) {
     server.set_pre_routing_handler([&state](const Req& r, Res& res) {
         bool hostLocal = state.local(r);
@@ -305,7 +317,8 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
         const std::string peer = directPeerIP(r);
 
         if (r.method == "GET" && (r.path.starts_with("/T/") || r.path.starts_with("/t/"))) {
-            const std::string pathToken = r.path.substr(3);
+            // The QR code also has the fingerprint of this PC's key, which only the app reads.
+            const std::string pathToken = r.path.substr(3, r.path.find('.', 3) - 3);
             if (!pathToken.empty() && pathToken.find('/') == std::string::npos) {
                 int retryAfter = 0;
                 std::string matchedToken;
@@ -375,6 +388,11 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
             replyError(res, "Local access required.", 403);
             return http::Server::HandlerResponse::Handled;
         }
+
+        // These requests bring their own encryption and the passcode inside of it.
+        if (r.method == "POST" && (r.path == "/api/link" || r.path == "/api/link/hello"))
+            return checkBodyLimit(r, res) ? http::Server::HandlerResponse::Unhandled
+                                          : http::Server::HandlerResponse::Handled;
 
         bool cookieAuth = false;
         std::string cookieVal;

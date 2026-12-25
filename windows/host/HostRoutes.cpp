@@ -395,9 +395,11 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                    .set("autoUpdateSilent", updater::canInstallSilently());
             std::vector<std::string> uacPeers;
             std::vector<TailnetPeer> phones;
+            std::vector<LanPhone> lanPhones;
             {
                 std::lock_guard lock(state.mutex);
                 uacPeers = state.uacPeers;
+                lanPhones = state.lanPhones;
                 for (const auto& peer : state.net.peers)
                     if (_stricmp(peer.os.c_str(), "android") == 0) phones.push_back(peer);
             }
@@ -407,6 +409,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             auto rows = payload.addArr("uacPhones");
             for (const auto& phone : phones)
                 rows.pushObj().set("id", phone.id).set("name", phone.name).set("dns", phone.dns);
+            for (const auto& phone : lanPhones)
+                rows.pushObj().set("id", phone.id).set("name", phone.name).set("lan", true);
             state.hubSeenAtMs.store(GetTickCount64(), std::memory_order_relaxed);
         }
         return doc;

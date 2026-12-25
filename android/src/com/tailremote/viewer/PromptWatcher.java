@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
@@ -33,12 +34,18 @@ final class PromptWatcher {
         final String name;
         final String origin;
         final boolean notify;
+        final HostLink link; // null for a PC reached through Tailscale
 
-        Host(String id, String name, String origin, boolean notify) {
+        Host(String id, String name, String origin, boolean notify, HostLink link) {
             this.id = id;
             this.name = name;
             this.origin = origin;
             this.notify = notify;
+            this.link = link;
+        }
+
+        boolean sameAddress(Host other) {
+            return origin.equals(other.origin) && Objects.equals(link, other.link);
         }
     }
 
@@ -74,6 +81,7 @@ final class PromptWatcher {
         return instance;
     }
 
+    private final Context context;
     private final SharedPreferences prefs;
     private final PowerManager.WakeLock wakeLock;
     private final Set<Listener> listeners = new CopyOnWriteArraySet<>();
@@ -83,6 +91,7 @@ final class PromptWatcher {
     private String sessionOrigin = "";
 
     private PromptWatcher(Context context) {
+        this.context = context;
         prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tailremote:prompt");
@@ -128,7 +137,7 @@ final class PromptWatcher {
         for (String id : new ArrayList<>(watches.keySet())) {
             Watch watch = watches.get(id);
             Host host = wanted.get(id);
-            if (host != null && host.origin.equals(watch.host.origin)) {
+            if (host != null && host.sameAddress(watch.host)) {
                 watch.host = host;
                 if (watch.prompt != null) watch.prompt = watch.prompt.on(host);
             } else {
@@ -187,8 +196,9 @@ final class PromptWatcher {
             if (saved.id.equals(hostId)) host = saved;
         }
         if (host == null) throw new IllegalArgumentException("Unknown PC");
-        String body = new JSONObject().put("id", promptId).put("allow", allow).put("code", code).toString();
-        return HostApi.post(host.origin, "/api/uac", body, null, 15000);
+        JSONObject body = new JSONObject().put("id", promptId).put("allow", allow).put("code", code);
+        if (host.link != null) return host.link.request(context, "answer", body, 15000, conn -> {});
+        return HostApi.post(host.origin, "/api/uac", body.toString(), null, 15000);
     }
 
     static boolean notificationsWanted(Context context) {
@@ -198,7 +208,10 @@ final class PromptWatcher {
         return false;
     }
 
-    /** The PCs that can have prompts: Windows, and reached through Tailscale, which proves who asks. */
+    /**
+     * The PCs that can have prompts: Windows, and reached in a way that proves who asks. That is
+     * Tailscale, or the QR code of the PC in the local network.
+     */
     static List<Host> savedHosts(SharedPreferences prefs) {
         List<Host> out = new ArrayList<>();
         try {
@@ -208,14 +221,19 @@ final class PromptWatcher {
                 if (row == null) continue;
                 String platform = row.optString("platform", "");
                 if (!platform.isEmpty() && !"windows".equalsIgnoreCase(platform)) continue;
-                String origin = HostApi.originOf(Uri.parse(row.optString("url", "")));
+                String url = row.optString("url", "");
+                HostLink link = HostLink.of(url);
+                String origin = HostApi.originOf(Uri.parse(url));
                 String authority = origin.replaceFirst(":\\d+$", "");
-                if (!authority.startsWith("https://") || !authority.endsWith(".ts.net")) continue;
+                if (link == null && (!authority.startsWith("https://") || !authority.endsWith(".ts.net"))) continue;
                 String id = row.optString("id", "");
                 if (id.isEmpty()) continue;
                 String name = row.optString("name", "").trim();
-                if (name.isEmpty()) name = authority.substring("https://".length()).replaceFirst("\\..*$", "");
-                out.add(new Host(id, name, origin, row.optBoolean("alerts", false)));
+                if (name.isEmpty()) {
+                    name = authority.replaceFirst("^https?://", "");
+                    if (link == null) name = name.replaceFirst("\\..*$", "");
+                }
+                out.add(new Host(id, name, origin, row.optBoolean("alerts", false), link));
             }
         } catch (Exception ignored) {}
         return out;
@@ -231,7 +249,7 @@ final class PromptWatcher {
 
     private final class Watch implements Runnable {
         volatile Host host;
-        String state = "checking"; // checking | ready | refused | unsupported | offline
+        String state = "checking"; // checking | ready | refused | passcode | unsupported | offline
         Prompt prompt;
 
         private volatile boolean stopped;
@@ -270,9 +288,14 @@ final class PromptWatcher {
 
         private HostApi.Answer ask() {
             HttpURLConnection conn = null;
+            Host pc = host;
             try {
+                if (pc.link != null) {
+                    JSONObject more = new JSONObject().put("hold", HOLD_SECONDS).put("seen", seen);
+                    return pc.link.request(context, "uac", more, (HOLD_SECONDS + 20) * 1000, open -> connection = open);
+                }
                 String path = "/api/uac?hold=" + HOLD_SECONDS + (seen.isEmpty() ? "" : "&seen=" + seen);
-                conn = HostApi.open(host.origin, path, (HOLD_SECONDS + 20) * 1000);
+                conn = HostApi.open(pc.origin, path, (HOLD_SECONDS + 20) * 1000);
                 connection = conn;
                 return HostApi.read(conn);
             } catch (Exception e) {
@@ -306,6 +329,8 @@ final class PromptWatcher {
                 } catch (Exception ignored) {}
             } else if (answer.status == 403) {
                 next = "refused";
+            } else if (answer.status == 401 || answer.status == 429) {
+                next = "passcode";
             } else if (answer.status == 404) {
                 next = "unsupported";
             }
@@ -334,6 +359,7 @@ final class PromptWatcher {
                     return tooFast ? 2000L : 0L;
                 case "refused":
                     return visible ? 5000L : 2 * 60_000L;
+                case "passcode": // until the user scans the new QR code, which starts another watch
                 case "unsupported":
                     return visible ? 60_000L : BACKGROUND_RETRY_MAX_MS;
                 default:

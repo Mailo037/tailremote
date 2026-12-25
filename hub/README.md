@@ -34,7 +34,7 @@ On Windows, `POST /api/settings` also takes `{"autoUpdate": bool}`. `GET /api/st
 
 A Windows host lets chosen devices answer its approval prompts (UAC) without a session. Both sides have to agree:
 
-- **The PC that asks** stores the Tailscale ids of these devices: `POST /api/settings {"uacPeers": ["<peer id>"]}`, reported back in `/api/status`. The list is separate from viewer access, and it is empty by default. A blocked device is always refused. `/api/peers` only lists computers, so `/api/status` also has `uacPhones` for the Hub: the Android devices of the tailnet as `{"id", "name", "dns"}`.
+- **The PC that asks** stores the Tailscale ids of these devices: `POST /api/settings {"uacPeers": ["<peer id>"]}`, reported back in `/api/status`. The list is separate from viewer access, and it is empty by default. A blocked device is always refused. `/api/peers` only lists computers, so `/api/status` also has `uacPhones` for the Hub: the Android devices of the tailnet as `{"id", "name", "dns"}`, and the phones that used the LAN / VPN passcode as `{"id": "lan:<fingerprint>", "name", "lan": true}`.
 - **The device that answers** turns on notifications. The Hub then keeps running without a window, starts at login with `--background`, and stores the setting in `alerts.json` in its config folder. The Android app asks while its device list is open. In the background a service (`PromptService`) waits, but only for the PCs turned on under Requests.
 
 | Route | Answer |
@@ -43,6 +43,8 @@ A Windows host lets chosen devices answer its approval prompts (UAC) without a s
 | `POST /api/uac` | `{"id", "allow": bool, "code"}`. The host types the reply only into the prompt with this id. |
 
 A prompt that is still open after a reply gets a new revision with the same id. The Hub then says that Windows is still asking. Both routes exist only on the Tailscale address, because the LAN / VPN address has no encryption of its own.
+
+There the Android app uses `POST /api/link/hello` and `POST /api/link`, which encrypt every request and answer (`windows/host/HostLink.h` describes how, `android/src/com/tailremote/viewer/HostLink.java` is the other side). The app gets the fingerprint of the PC's key from the QR code: `HTTP://<ip>:<port>/T/<passcode>.<fingerprint>`. The PC knows a phone by the fingerprint of the phone's key, which is its id in `uacPeers`. Every request also needs the current passcode. Only Windows hosts have these routes.
 
 ## Updating other devices
 

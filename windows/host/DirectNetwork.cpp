@@ -351,9 +351,9 @@ std::string directShareURL(const std::string& ip, uint16_t port, const std::stri
     return "http://" + ip + ":" + std::to_string(port) + "/?token=" + token;
 }
 
-std::string directQRURL(const std::string& ip, uint16_t port, const std::string& token) {
+std::string directQRURL(const std::string& ip, uint16_t port, const std::string& token, const std::string& linkId) {
     if (isShortDirectToken(token)) {
-        return "HTTP://" + ip + ":" + std::to_string(port) + "/T/" + token;
+        return "HTTP://" + ip + ":" + std::to_string(port) + "/T/" + token + (linkId.empty() ? "" : "." + linkId);
     }
     return directShareURL(ip, port, token);
 }
@@ -372,7 +372,7 @@ void writeDirectStatus(MutJsonVal payload, const DirectConfig& cfg, const std::s
         if (includeToken && !cfg.token.empty()) {
             auto share = directShareURL(iface.address, cfg.port, cfg.token);
             row.set("shareUrl", share);
-            row.set("qrUrl", directQRURL(iface.address, cfg.port, cfg.token));
+            row.set("qrUrl", directQRURL(iface.address, cfg.port, cfg.token, cfg.linkId));
             shareUrls.push_back(std::move(share));
         }
     }

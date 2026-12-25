@@ -1,5 +1,18 @@
 // Versions of the saved PCs, and what the Updates screen shows for each of them. No DOM.
 
+/**
+ * The fingerprint a Windows PC has in its LAN QR code, or an empty string. With it the app can reach
+ * the PC without Tailscale, see HostLink.java.
+ */
+export function lanKey(url) {
+  try {
+    const u = new URL(url);
+    return (u.protocol === 'http:' && /^\/T\/[0-9A-Z]{4,32}\.([0-9A-HJKMNP-TV-Z]{32})$/.exec(u.pathname)?.[1]) || '';
+  } catch {
+    return '';
+  }
+}
+
 function parse(raw) {
   const match = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-+].*)?$/i.exec(String(raw || '').trim());
   return match ? [Number(match[1]), Number(match[2]), Number(match[3] || 0)] : null;
@@ -27,13 +40,15 @@ export function updateTarget(status, newest) {
 const RUNNING = ['downloading', 'verifying', 'installing'];
 
 /**
- * What the row of a PC shows: `{ key, vars, progress, canUpdate, accent, error }`.
+ * What the row of a PC shows: `{ key, vars, progress, canUpdate, accent, error }`. The texts under
+ * `lan.` also need its name as `{name}`.
  * `updating` is true from the tap on Update until the PC runs the new version. It restarts in
  * between, so being offline is normal then.
  */
 export function updateRow(host, status, newest, updating = false) {
   const online = status?.state === 'online';
-  const ver = status?.version || host.version || '';
+  // A PC that is online but silent about its version may have changed since the last answer.
+  const ver = status?.version || (online ? '' : host.version) || '';
   if (online && RUNNING.includes(status.updateState)) {
     const pct = Math.round(Math.max(0, Math.min(1, Number(status.updateProgress || 0))) * 100);
     return {
@@ -45,7 +60,9 @@ export function updateRow(host, status, newest, updating = false) {
   if (updating) return { key: online ? 'update.preparing' : 'update.restarting' };
   if (status?.state === 'checking') return { key: 'status.checking' };
   if (!online) return ver ? { key: 'updates.offline', vars: { ver } } : { key: 'status.offline' };
-  if (!ver) return { key: 'updates.unknown' };
+  // In the local network a PC only tells its version to a phone that scanned its current QR code.
+  if (!ver && /^https:/i.test(host.url)) return { key: 'status.online' };
+  if (!ver) return { key: lanKey(host.url) ? 'lan.passcode' : 'lan.scan' };
   const target = updateTarget(status, newest);
   if (target) return { key: 'updates.available', vars: { ver, next: target }, canUpdate: true, accent: true };
   if (status.updateState === 'error') return { key: 'updates.error', vars: { ver }, error: true };

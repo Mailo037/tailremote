@@ -83,6 +83,7 @@
 - An open prompt is a card with the same order as in the Hub: title, picture, field, note, then Deny and Allow. It opens the Requests screen by itself. The code is never kept, neither in the page nor on the phone.
 - Notifications carry no picture and no reply field, because they can show up on the lock screen. Tapping one opens Requests.
 - Online devices show a Connect button; tapping the row always connects. Offline devices only dim their icon.
+- A PC saved from its LAN / VPN QR code can do the same as one reached through Tailscale. When the QR code is old or missing its key, the row says to scan it again.
 - Devices shows Tailscale only when it is off or missing and a saved device needs it (or none is saved yet).
 - Android Back closes an open sheet or menu first, then returns to Devices, then leaves the app.
 

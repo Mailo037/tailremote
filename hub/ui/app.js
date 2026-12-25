@@ -1177,7 +1177,7 @@ function peerSwitchRow(peer, on) {
   icon.appendChild(createIcon(peerIconInfo(peer).icon || 'laptop'));
   const title = document.createElement('div');
   title.className = 'row-text row-title';
-  title.textContent = peerDisplayName(peer);
+  title.textContent = peer.lan ? `${peerDisplayName(peer)} · LAN` : peerDisplayName(peer);
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'switch';

@@ -1,5 +1,5 @@
 import { createPromptsScreen } from './prompts.js';
-import { isNewerVersion, updateRow, updateTarget } from './updates.js';
+import { isNewerVersion, lanKey, updateRow, updateTarget } from './updates.js';
 
 export const DICT = {
   en: {
@@ -58,7 +58,8 @@ export const DICT = {
     'prompts.ready': 'Ready',
     'prompts.refused': 'Allow this phone in TailRemote on {name} under Notifications',
     'prompts.old': 'Update TailRemote on {name} first',
-    'prompts.tailscaleOnly': 'Only works through Tailscale',
+    'lan.scan': 'Over LAN this needs a Windows PC with TailRemote 2.7.3. Then scan its QR code again.',
+    'lan.passcode': '{name} has a new QR code. Scan it again.',
     'prompts.blocked': 'Notifications are off',
     'prompts.blockedSub': 'Android does not show prompts yet',
     'prompts.battery': 'Run in the background',
@@ -72,7 +73,6 @@ export const DICT = {
     'updates.available': 'v{ver} · v{next} available',
     'updates.offline': 'v{ver} · Offline',
     'updates.error': 'v{ver} · Update failed',
-    'updates.unknown': 'Updates only work through Tailscale',
     'update.preparing': 'Preparing update…',
     'update.restarting': 'Restarting…',
     'update.done': '{name} now runs v{ver}',
@@ -187,7 +187,8 @@ export const DICT = {
     'prompts.ready': 'Bereit',
     'prompts.refused': 'Erlaube dieses Handy in TailRemote auf {name} unter Benachrichtigungen',
     'prompts.old': 'Aktualisiere zuerst TailRemote auf {name}',
-    'prompts.tailscaleOnly': 'Geht nur über Tailscale',
+    'lan.scan': 'Im WLAN braucht das einen Windows-PC mit TailRemote 2.7.3. Scanne danach seinen QR-Code neu.',
+    'lan.passcode': '{name} hat einen neuen QR-Code. Scanne ihn neu.',
     'prompts.blocked': 'Benachrichtigungen sind aus',
     'prompts.blockedSub': 'Android zeigt Abfragen noch nicht an',
     'prompts.battery': 'Im Hintergrund laufen',
@@ -201,7 +202,6 @@ export const DICT = {
     'updates.available': 'v{ver} · v{next} verfügbar',
     'updates.offline': 'v{ver} · Offline',
     'updates.error': 'v{ver} · Update fehlgeschlagen',
-    'updates.unknown': 'Updates gehen nur über Tailscale',
     'update.preparing': 'Update wird vorbereitet…',
     'update.restarting': 'Startet neu…',
     'update.done': '{name} läuft jetzt mit v{ver}',
@@ -513,7 +513,7 @@ function originOfUrl(url) {
 function displayHostAddress(url) {
   try {
     const u = new URL(url);
-    return u.host + (u.pathname && u.pathname !== '/' ? u.pathname : '');
+    return u.host + (u.pathname !== '/' && !lanKey(url) ? u.pathname : '');
   } catch {
     return url;
   }
@@ -809,7 +809,7 @@ function createUpdateRow(host) {
   title.textContent = hostLabel(host);
   const sub = document.createElement('span');
   sub.className = 'rowSub' + (view.accent ? ' isAccent' : '') + (view.error ? ' isError' : '');
-  sub.textContent = t(view.key, view.vars);
+  sub.textContent = t(view.key, { name: hostLabel(host), ...view.vars });
   info.append(title, sub);
   if (typeof view.progress === 'number') {
     const track = document.createElement('div');
@@ -1230,7 +1230,10 @@ function handleScannedQrValue(rawValue) {
   }
 
   const origin = originOfUrl(url);
-  let target = hosts.find((h) => h.url === url || (origin && originOfUrl(h.url) === origin));
+  // The address of a PC in the local network can change, its key stays.
+  const key = lanKey(url);
+  let target = hosts.find((h) => h.url === url || (key && lanKey(h.url) === key))
+    || hosts.find((h) => origin && originOfUrl(h.url) === origin);
   if (target) {
     target.url = url;
   } else {
@@ -1547,6 +1550,10 @@ window.__onHostUpdateResult = (id, rawJson) => {
         showToast(t('update.approvalRequired', { name }));
       } else if (res?.code === 'access_denied') {
         showToast(t('update.accessDenied', { name }));
+      } else if (res?.code === 'uac-not-allowed') {
+        showToast(t('prompts.refused', { name }));
+      } else if (res?.code === 'wrong-passcode') {
+        showToast(t('lan.passcode', { name }));
       } else {
         showToast(res?.error || t('update.failed'));
       }

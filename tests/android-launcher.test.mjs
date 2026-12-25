@@ -26,7 +26,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
 const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
 const { canHavePrompts, promptAccess, promptNote, takePrompt } = await import('../android/assets/prompts.js');
-const { isNewerVersion, updateRow, updateTarget } = await import('../android/assets/updates.js');
+const { isNewerVersion, lanKey, updateRow, updateTarget } = await import('../android/assets/updates.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
   assert.ok(HOST_ICON_KEYS.includes('gaming'));
@@ -95,7 +95,7 @@ test('the app has every text in both languages', () => {
   for (const [, key] of html.matchAll(/data-i18n(?:-label)?="([^"]+)"/g)) assert.ok(DICT.en[key], key);
 });
 
-test('approval prompts only come from Windows PCs reached through Tailscale', () => {
+test('approval prompts come from Windows PCs that can tell who asks', () => {
   assert.equal(canHavePrompts({}), true);
   assert.equal(canHavePrompts({ platform: 'windows' }), true);
   assert.equal(canHavePrompts({ platform: 'macos' }), false);
@@ -109,6 +109,12 @@ test('approval prompts only come from Windows PCs reached through Tailscale', ()
   assert.deepEqual(promptAccess(pc, 'offline'), { key: 'status.offline', usable: true });
   assert.equal(promptAccess({ url: 'http://192.168.1.42:7443' }, undefined).usable, false);
   assert.equal(promptAccess({ url: 'http://pc.tail123.ts.net:7443' }, 'ready').usable, false);
+
+  // The QR code of a PC has the fingerprint of its key, so the local network is enough.
+  const lan = { url: 'http://192.168.1.42:7444/T/A3K9M7.TGSYG3R9W3KRC87T5QPRKVV130VJAD2Z' };
+  assert.deepEqual(promptAccess(lan, 'ready'), { key: 'prompts.ready', usable: true });
+  assert.deepEqual(promptAccess(lan, 'passcode'), { key: 'lan.passcode', usable: false });
+  assert.deepEqual(promptAccess({ url: 'http://192.168.1.42:7444/t/A3K9M7' }, undefined), { key: 'lan.scan', usable: false });
 });
 
 test('a prompt that stays open after a reply asks to try again', () => {
@@ -144,5 +150,19 @@ test('the Updates screen offers what is newer than the PC', () => {
   // The PC restarts during an update.
   assert.equal(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.3', true).key, 'update.restarting');
   assert.deepEqual(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.3').vars, { ver: '2.7.0' });
-  assert.equal(updateRow({}, { state: 'online', version: '' }, '2.7.3').key, 'updates.unknown');
+  const quiet = { state: 'online', version: '' };
+  assert.equal(updateRow({ url: 'http://192.168.1.42:7444/t/A3K9M7' }, quiet, '2.7.3').key, 'lan.scan');
+  const lan = { url: 'http://192.168.1.42:7444/T/A3K9M7.TGSYG3R9W3KRC87T5QPRKVV130VJAD2Z' };
+  assert.equal(updateRow({ ...lan, version: '2.7.3' }, quiet, '2.7.3').key, 'lan.passcode');
+  assert.equal(updateRow({ url: 'https://pc.tail123.ts.net:7443' }, quiet, '2.7.3').key, 'status.online');
+});
+
+test('the QR code of a PC keeps its key through scanning', () => {
+  const key = 'TGSYG3R9W3KRC87T5QPRKVV130VJAD2Z';
+  const url = extractScannedHostUrl(`HTTP://192.168.1.42:7444/T/A3K9M7.${key}`);
+  assert.equal(url, `http://192.168.1.42:7444/T/A3K9M7.${key}`);
+  assert.equal(lanKey(url), key);
+  assert.equal(lanKey('http://192.168.1.42:7444/T/A3K9M7'), '');
+  assert.equal(lanKey(`https://192.168.1.42:7444/T/A3K9M7.${key}`), '');
+  assert.equal(lanKey('garbage'), '');
 });

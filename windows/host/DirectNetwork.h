@@ -12,6 +12,8 @@ struct DirectConfig {
     bool enabled = false;
     uint16_t port = kDefaultPort;
     std::string token;
+    // Fingerprint of the key for the Android app. Not a setting of its own.
+    std::string linkId;
 };
 
 struct DirectInterface {
@@ -43,7 +45,8 @@ std::string resolveDirectHostIP(const std::string& hostHeader,
                                 const std::vector<DirectInterface>& linkLocal);
 std::string directBaseURL(const std::string& ip, uint16_t port);
 std::string directShareURL(const std::string& ip, uint16_t port, const std::string& token);
-std::string directQRURL(const std::string& ip, uint16_t port, const std::string& token);
+std::string directQRURL(const std::string& ip, uint16_t port, const std::string& token,
+                        const std::string& linkId = {});
 void writeDirectStatus(MutJsonVal out, const DirectConfig& cfg, const std::string& error, bool includeToken);
 MutJsonDoc directStatusDoc(const DirectConfig& cfg, const std::string& error, bool includeToken);
 

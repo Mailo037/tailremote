@@ -10,6 +10,7 @@ Each release section is the single source of truth for GitHub Release notes (ext
 ### Highlights
 - **Answer Windows approval prompts on your phone**: The Android app has a new **Requests** tab. When Windows asks for approval (UAC) on one of your PCs, you see a picture of the prompt there and allow or deny it, with the password or PIN if Windows wants one. You do not have to connect. The code is never saved.
 - **Notifications on your phone**: Turn on a PC under Requests, and the phone notifies you even when the app is closed. This is off by default. The PC also has to allow the phone: open **Notifications** in TailRemote on the PC, where Android phones now show up in the list.
+- **Works without Tailscale in your own Wi-Fi**: Switch TailRemote on a Windows PC to **LAN / VPN** and scan its QR code with the app. Prompts, notifications, and updates then work in the same network. The QR code now contains the key of the PC, so everything the phone sends is encrypted. Scan the QR code again for PCs you saved before.
 - **Updates tab in the Android app**: See which version the app and each PC run, and update them one by one or all at once.
 
 ### Fixes
