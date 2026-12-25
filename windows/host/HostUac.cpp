@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <charconv>
 
-// Lets chosen computers of the tailnet answer this PC's approval prompts without opening a session.
+// Lets chosen devices of the tailnet answer this PC's approval prompts without opening a session.
 namespace tv::host_detail {
 namespace {
 constexpr auto kLongPoll = std::chrono::seconds(25);
+// Phones ask for a longer wait, because every request wakes their radio.
+constexpr auto kMaxLongPoll = std::chrono::seconds(120);
 
 const char* promptName(UacPrompt prompt) {
     switch (prompt) {
@@ -33,7 +35,7 @@ std::string base64(const std::string& data) {
     return out;
 }
 
-// The computer must be on the user's list. The general viewer access does not count here.
+// The device must be on the user's list. The general viewer access does not count here.
 bool mayAnswer(HostState& state, const Req& req) {
     const std::string address = peerIP(req);
     if (address.empty()) return false;
@@ -44,6 +46,19 @@ bool mayAnswer(HostState& state, const Req& req) {
         return std::find(state.uacPeers.begin(), state.uacPeers.end(), peer.id) != state.uacPeers.end();
     }
     return false;
+}
+
+uint64_t number(const Req& req, const char* name) {
+    uint64_t out = 0;
+    const std::string value = req.get_param_value(name);
+    std::from_chars(value.data(), value.data() + value.size(), out);
+    return out;
+}
+
+std::chrono::seconds holdTime(const Req& req) {
+    if (!req.has_param("hold")) return kLongPoll;
+    const auto most = static_cast<uint64_t>(kMaxLongPoll.count());
+    return std::chrono::seconds(std::clamp<uint64_t>(number(req, "hold"), 1, most));
 }
 
 void refuse(Res& res) {
@@ -66,11 +81,8 @@ void loadUacPeers(HostState& state) {
 void registerUacRoutes(http::Server& srv, HostState& state) {
     srv.Get("/api/uac", [&state](const Req& req, Res& res) {
         if (!mayAnswer(state, req)) return refuse(res);
-        uint64_t seen = 0;
-        const std::string value = req.get_param_value("seen");
-        std::from_chars(value.data(), value.data() + value.size(), seen);
         UacAsk ask;
-        if (!state.uacWatch.wait(seen, kLongPoll, res.stopFlag, ask))
+        if (!state.uacWatch.wait(number(req, "seen"), holdTime(req), res.stopFlag, ask))
             return replyError(res, "Too many devices are waiting", 503);
         // The user may have removed the device in the meantime.
         if (!mayAnswer(state, req)) return refuse(res);

@@ -149,6 +149,13 @@ void testRoutes() {
     CHECK(opened.status == 200 && GetTickCount64() - started < 5000);
     CHECK(opened.json.root().str("prompt") == "credentials" && opened.json.root().str("image") == "anBn");
 
+    // A device may choose how long the answer can take, and counts as waiting for all of it.
+    const std::string held = "/api/uac?hold=1&seen=" + std::to_string(state.uacWatch.current().revision);
+    const uint64_t holding = GetTickCount64();
+    CHECK(ask(port, "GET", held, kLaptop).status == 200);
+    CHECK(GetTickCount64() - holding >= 900 && GetTickCount64() - holding < 5000);
+    CHECK(state.uacWatch.watched());
+
     CHECK(ask(port, "POST", "/api/uac", kLaptop, "{\"id\":\"1\",\"allow\":true}").status == 409);
     CHECK(ask(port, "POST", "/api/uac", kLaptop, "{\"id\":\"1\"}").status == 400);
     CHECK(ask(port, "POST", "/api/uac", kLaptop, "{\"id\":\"1\",\"allow\":true,\"code\":\"a\\tb\"}").status == 400);

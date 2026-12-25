@@ -3,6 +3,7 @@ package com.tailremote.viewer;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
@@ -17,6 +18,7 @@ import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
@@ -46,14 +48,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -65,16 +65,19 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
-    private static final String PREFS_NAME = "tailremote_viewer";
-    private static final String KEY_HOSTS = "hosts";
+    static final String PREFS_NAME = "tailremote_viewer";
+    static final String KEY_HOSTS = "hosts";
+    static final String ACTION_REQUESTS = "com.tailremote.viewer.REQUESTS";
     private static final String KEY_SETTINGS = "settings";
     private static final String KEY_VIEWER_KEY = "viewer_key";
+    private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     private static final String TAILSCALE_PKG = "com.tailscale.ipn";
     private static final String GITHUB_RELEASES_API = "https://api.github.com/repos/Mailo037/tailremote/releases/latest";
     private static final String LAUNCHER_HOST = "appassets.tailremote.local";
     private static final String LAUNCHER_URL = "https://" + LAUNCHER_HOST + "/launcher.html";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA = 1002;
+    private static final int REQ_NOTIFICATIONS = 1003;
 
     private WebView webView;
     private SharedPreferences prefs;
@@ -86,7 +89,10 @@ public class MainActivity extends Activity {
     private volatile boolean launcherOverlayOpen = false;
     private final AtomicBoolean appUpdateDownloading = new AtomicBoolean(false);
     private volatile boolean pendingApkInstallAfterPermission = false;
-    private String activeHostOrigin = "";
+    private volatile String activeHostOrigin = "";
+    private boolean started = false;
+    private PromptWatcher prompts;
+    private final PromptWatcher.Listener promptListener = () -> runOnUiThread(this::deliverPrompts);
     private String pendingExternalUrl = null;
     private long lastBackPressAt = 0L;
 
@@ -101,8 +107,86 @@ public class MainActivity extends Activity {
         setContentView(webView);
 
         configureWebView();
+        prompts = PromptWatcher.get(this);
+        prompts.addListener(promptListener);
+        PromptService.sync(this);
         pendingExternalUrl = extractIncomingUrl(getIntent());
-        loadLauncher(false, null);
+        if (savedInstanceState == null && asksForRequests(getIntent())) {
+            openLauncher("manual=1&screen=requests");
+        } else {
+            loadLauncher(false, null);
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        syncPromptsOnScreen();
+    }
+
+    @Override
+    protected void onStop() {
+        started = false;
+        syncPromptsOnScreen();
+        super.onStop();
+    }
+
+    // Reopening the app from the list of recent apps repeats the old intent.
+    private static boolean asksForRequests(Intent intent) {
+        return intent != null && ACTION_REQUESTS.equals(intent.getAction())
+                && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
+    }
+
+    private void syncPromptsOnScreen() {
+        prompts.setOnScreen(started && onLauncher, started && !onLauncher ? activeHostOrigin : "");
+    }
+
+    private void deliverPrompts() {
+        callLauncher("__onPrompts", prompts.toJson());
+    }
+
+    private void deliverAlertsSetup() {
+        callLauncher("__onAlertsSetup", alertsSetupJson());
+    }
+
+    /** Calls a function of the launcher page with one string. */
+    private void callLauncher(String function, String payload) {
+        if (!onLauncher || webView == null) return;
+        webView.evaluateJavascript(
+                "window." + function + " && window." + function + "(" + JSONObject.quote(payload) + ");", null);
+    }
+
+    private String alertsSetupJson() {
+        JSONObject out = new JSONObject();
+        try {
+            PowerManager power = getSystemService(PowerManager.class);
+            out.put("notifications", getSystemService(NotificationManager.class).areNotificationsEnabled());
+            out.put("battery", power.isIgnoringBatteryOptimizations(getPackageName()));
+        } catch (Exception ignored) {}
+        return out.toString();
+    }
+
+    private void openAlertsSetting(String which) {
+        try {
+            if ("battery".equals(which)) {
+                startActivity(new Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    && (!prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
+                        || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+                prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply();
+                requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQ_NOTIFICATIONS);
+                return;
+            }
+            // Android asks only twice. After that only its settings can turn notifications on.
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -117,7 +201,18 @@ public class MainActivity extends Activity {
             } else {
                 loadLauncher(true, null);
             }
+        } else if (asksForRequests(intent)) {
+            if (onLauncher) callLauncher("__showScreen", "requests");
+            // A session shows the prompts of its own PC. Leave it only for another PC.
+            else if (!sessionHasPrompt()) openLauncher("manual=1&screen=requests");
         }
+    }
+
+    private boolean sessionHasPrompt() {
+        for (PromptWatcher.Prompt prompt : prompts.prompts()) {
+            if (prompt.host.origin.equals(activeHostOrigin)) return true;
+        }
+        return false;
     }
 
     @Override
@@ -137,6 +232,7 @@ public class MainActivity extends Activity {
             webView.evaluateJavascript(
                     "window.__onTailscaleStatus && window.__onTailscaleStatus(" + JSONObject.quote(tsJson) + ");",
                     null);
+            deliverAlertsSetup();
         }
     }
 
@@ -155,6 +251,7 @@ public class MainActivity extends Activity {
             try { pendingCameraRequest.deny(); } catch (Exception ignored) {}
             pendingCameraRequest = null;
         }
+        prompts.removeListener(promptListener);
         if (pingPool != null) pingPool.shutdownNow();
         if (webView != null) {
             webView.destroy();
@@ -189,6 +286,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIFICATIONS) {
+            deliverAlertsSetup();
+            PromptService.sync(this);
+            return;
+        }
         if (requestCode != REQ_CAMERA) return;
         PermissionRequest req = pendingCameraRequest;
         pendingCameraRequest = null;
@@ -342,7 +444,7 @@ public class MainActivity extends Activity {
                 if (LAUNCHER_HOST.equalsIgnoreCase(uri.getHost())) {
                     return false;
                 }
-                String origin = originOf(uri);
+                String origin = HostApi.originOf(uri);
                 if (!activeHostOrigin.isEmpty() && origin.equalsIgnoreCase(activeHostOrigin)) {
                     return false;
                 }
@@ -420,6 +522,15 @@ public class MainActivity extends Activity {
     }
 
     private void loadLauncher(boolean manual, String failedUrl) {
+        StringBuilder query = new StringBuilder(manual ? "manual=1" : "");
+        if (failedUrl != null && !failedUrl.isEmpty()) {
+            if (query.length() > 0) query.append('&');
+            query.append("failed=").append(Uri.encode(failedUrl));
+        }
+        openLauncher(query.toString());
+    }
+
+    private void openLauncher(String query) {
         onLauncher = true;
         launcherOverlayOpen = false;
         if (pendingCameraRequest != null) {
@@ -428,23 +539,9 @@ public class MainActivity extends Activity {
         }
         activeHostOrigin = "";
         setRemoteMode(false);
-        StringBuilder target = new StringBuilder(LAUNCHER_URL);
-        List<String> params = new ArrayList<>();
-        if (manual) params.add("manual=1");
-        if (failedUrl != null && !failedUrl.isEmpty()) {
-            try {
-                params.add("failed=" + URLEncoder.encode(failedUrl, "UTF-8"));
-            } catch (Exception ignored) {}
-        }
-        if (!params.isEmpty()) {
-            target.append('?');
-            for (int i = 0; i < params.size(); i++) {
-                if (i > 0) target.append('&');
-                target.append(params.get(i));
-            }
-        }
+        syncPromptsOnScreen();
         webView.stopLoading();
-        webView.loadUrl(target.toString());
+        webView.loadUrl(query.isEmpty() ? LAUNCHER_URL : LAUNCHER_URL + "?" + query);
     }
 
     private void connectHostInternal(String rawUrl) {
@@ -459,7 +556,8 @@ public class MainActivity extends Activity {
             try { pendingCameraRequest.deny(); } catch (Exception ignored) {}
             pendingCameraRequest = null;
         }
-        activeHostOrigin = originOf(uri);
+        activeHostOrigin = HostApi.originOf(uri);
+        syncPromptsOnScreen();
         setRemoteMode(true);
         webView.loadUrl(rawUrl.trim());
     }
@@ -526,13 +624,6 @@ public class MainActivity extends Activity {
             }
         }
         return null;
-    }
-
-    private static String originOf(Uri uri) {
-        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
-        String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.US) : "";
-        int port = uri.getPort();
-        return port > 0 ? scheme + "://" + host + ":" + port : scheme + "://" + host;
     }
 
     private String getOrCreateViewerKey() {
@@ -667,31 +758,16 @@ public class MainActivity extends Activity {
 
     private String ensureViewerControlAccess(String origin, String viewerKey) {
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(origin + "/api/access/request").openConnection();
-            conn.setConnectTimeout(3000);
-            conn.setReadTimeout(3000);
-            conn.setInstanceFollowRedirects(false);
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("X-TailRemote-Viewer", viewerKey);
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setDoOutput(true);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write("{}".getBytes(StandardCharsets.UTF_8));
-            }
-            int code = conn.getResponseCode();
-            String body = readResponseStream(conn);
-            conn.disconnect();
-            if (code == 404) return "ok"; // Older host without Viewer Access
-            if (code == 200 && !body.isEmpty()) {
-                JSONObject doc = new JSONObject(body);
-                String role = doc.optString("role", "");
+            HostApi.Answer answer = HostApi.post(origin, "/api/access/request", "{}", viewerKey, 3000);
+            if (answer.status == 200 && !answer.body.isEmpty()) {
+                String role = new JSONObject(answer.body).optString("role", "");
                 if ("control".equals(role)) return "ok";
                 if ("ask".equals(role)) return "approval_required";
                 return "access_denied";
             }
-            if (code == 401) return "auth_required";
+            if (answer.status == 401) return "auth_required";
         } catch (Exception ignored) {}
-        return "ok";
+        return "ok"; // Older hosts have no Viewer Access. Others explain a refusal in the next answer.
     }
 
     private String getInstalledAppVersion() {
@@ -976,6 +1052,41 @@ public class MainActivity extends Activity {
         public void saveHosts(String json) {
             if (!onLauncher || json == null) return;
             prefs.edit().putString(KEY_HOSTS, json).apply();
+            prompts.sync();
+            PromptService.sync(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String getPrompts() {
+            return onLauncher ? prompts.toJson() : "[]";
+        }
+
+        @JavascriptInterface
+        public String getAlertsSetup() {
+            return onLauncher ? alertsSetupJson() : "{}";
+        }
+
+        @JavascriptInterface
+        public void openAlertsSetting(String which) {
+            if (onLauncher) runOnUiThread(() -> MainActivity.this.openAlertsSetting(which));
+        }
+
+        @JavascriptInterface
+        public void answerPrompt(String hostId, String promptId, boolean allow, String code) {
+            if (!onLauncher || hostId == null || promptId == null || code == null) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("host", hostId);
+                    out.put("prompt", promptId);
+                    out.put("ok", prompts.answer(hostId, promptId, allow, code).status == 200);
+                } catch (Exception e) {
+                    try {
+                        out.put("ok", false);
+                    } catch (Exception ignored) {}
+                }
+                runOnUiThread(() -> callLauncher("__onPromptAnswer", out.toString()));
+            });
         }
 
         @JavascriptInterface
@@ -1029,7 +1140,7 @@ public class MainActivity extends Activity {
                 JSONObject out = new JSONObject();
                 try {
                     Uri parsed = Uri.parse(rawUrl.trim());
-                    String statusUrl = originOf(parsed) + "/api/status";
+                    String statusUrl = HostApi.originOf(parsed) + "/api/status";
                     HttpURLConnection conn = (HttpURLConnection) new URL(statusUrl).openConnection();
                     conn.setConnectTimeout(2500);
                     conn.setReadTimeout(2500);
@@ -1082,7 +1193,7 @@ public class MainActivity extends Activity {
                 try {
                     out.put("action", action);
                     Uri parsed = Uri.parse(rawUrl.trim());
-                    String origin = originOf(parsed);
+                    String origin = HostApi.originOf(parsed);
                     String viewerKey = getOrCreateViewerKey();
                     String access = ensureViewerControlAccess(origin, viewerKey);
                     if (!"ok".equals(access)) {
@@ -1090,20 +1201,9 @@ public class MainActivity extends Activity {
                         out.put("code", access);
                     } else {
                         String path = "install".equals(action) ? "/api/update/install" : "/api/update/check";
-                        HttpURLConnection conn = (HttpURLConnection) new URL(origin + path).openConnection();
-                        conn.setConnectTimeout(4000);
-                        conn.setReadTimeout(20000);
-                        conn.setInstanceFollowRedirects(false);
-                        conn.setRequestMethod("POST");
-                        conn.setRequestProperty("Content-Type", "application/json");
-                        conn.setRequestProperty("X-TailRemote-Viewer", viewerKey);
-                        conn.setDoOutput(true);
-                        try (OutputStream os = conn.getOutputStream()) {
-                            os.write("{\"manual\":true}".getBytes(StandardCharsets.UTF_8));
-                        }
-                        int code = conn.getResponseCode();
-                        String body = readResponseStream(conn);
-                        conn.disconnect();
+                        HostApi.Answer answer = HostApi.post(origin, path, "{\"manual\":true}", viewerKey, 20000);
+                        int code = answer.status;
+                        String body = answer.body;
                         out.put("status", code);
                         JSONObject doc = body.isEmpty() ? new JSONObject() : new JSONObject(body);
                         out.put("ok", code >= 200 && code < 300);

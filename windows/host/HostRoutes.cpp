@@ -394,12 +394,19 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                    .set("autoUpdate", autoUpdateEnabled())
                    .set("autoUpdateSilent", updater::canInstallSilently());
             std::vector<std::string> uacPeers;
+            std::vector<TailnetPeer> phones;
             {
                 std::lock_guard lock(state.mutex);
                 uacPeers = state.uacPeers;
+                for (const auto& peer : state.net.peers)
+                    if (_stricmp(peer.os.c_str(), "android") == 0) phones.push_back(peer);
             }
             auto ids = payload.addArr("uacPeers");
             for (const auto& id : uacPeers) ids.push(id);
+            // /api/peers only lists computers, but the Android app can answer prompts too.
+            auto rows = payload.addArr("uacPhones");
+            for (const auto& phone : phones)
+                rows.pushObj().set("id", phone.id).set("name", phone.name).set("dns", phone.dns);
             state.hubSeenAtMs.store(GetTickCount64(), std::memory_order_relaxed);
         }
         return doc;

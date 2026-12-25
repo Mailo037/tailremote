@@ -31,6 +31,11 @@ if ! pgrep -x tailremote-hub; then
     timeout 5 "$HUB" || true
     exit 1
 fi
+# The web view of a first start can take a while on a busy machine.
+for _ in $(seq 50); do
+    pgrep -f WebKitWebProcess >/dev/null && break
+    sleep 0.5
+done
 pgrep -f WebKitWebProcess >/dev/null || { echo "The Hub has no web view." >&2; exit 1; }
 
 # A second launch raises the first window instead of opening another one.

@@ -363,7 +363,8 @@ function peerIconInfo(peer) {
   const ov = peerOverride(peer);
   if (ov?.customImage) return { customImage: ov.customImage };
   if (ov?.icon && DEVICE_ICONS[ov.icon]) return { icon: ov.icon };
-  return { icon: peer.deviceType === 'desktop' ? 'desktop' : 'laptop' };
+  if (DEVICE_ICONS[peer.deviceType]) return { icon: peer.deviceType };
+  return { icon: 'laptop' };
 }
 
 function controllingPeerIds() {
@@ -1198,7 +1199,9 @@ function renderAlertsPage() {
   const chosen = state.reachable ? state.status?.uacPeers : null;
   $('alertsSendSection').hidden = !Array.isArray(chosen);
   if (!Array.isArray(chosen)) return;
-  const peers = state.peers.filter((peer) => peer.id);
+  // The device list only has computers. The Android app can answer prompts as well.
+  const phones = (state.status.uacPhones || []).map((phone) => ({ ...phone, deviceType: 'phone' }));
+  const peers = [...state.peers, ...phones].filter((peer) => peer.id);
   $('alertsUnlockRow').hidden = effectiveRemoteUnlock() || !chosen.length;
   $('alertsUnlockBtn').disabled = state.unlockBusy;
   $('alertsPeersEmpty').hidden = peers.length > 0;

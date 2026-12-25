@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TailRemote</string>
+    <string name="channel_prompts">Approval prompts</string>
+    <string name="channel_waiting">Waiting for prompts</string>
+    <string name="waiting_title">Waiting for approval prompts</string>
+    <string name="prompt_title">%1$s asks for approval</string>
+    <string name="prompt_confirm">Tap to allow or deny</string>
+    <string name="prompt_code">Tap to enter the password or PIN</string>
+    <string name="prompt_unreachable">Turn on Remote Unlock on this PC to answer from here</string>
 </resources>

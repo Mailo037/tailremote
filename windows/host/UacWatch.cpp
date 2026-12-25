@@ -3,7 +3,7 @@
 
 namespace tv {
 namespace {
-// Longer than the pause a computer makes between two requests.
+// Longer than the pause a device makes between two requests.
 constexpr uint64_t kWatchedMs = 45000;
 // Windows needs a moment to check a password.
 constexpr uint64_t kReplyMs = 2500;
@@ -62,6 +62,7 @@ bool UacWatch::wait(uint64_t seen, std::chrono::milliseconds limit, const std::a
            !(stop && stop->load(std::memory_order_relaxed))) {
         // Short steps, because the server does not wake this when it stops.
         changed_.wait_for(lock, std::chrono::milliseconds(250));
+        lastAskedMs_.store(GetTickCount64(), std::memory_order_relaxed);
     }
     --waiting_;
     out = ask_;

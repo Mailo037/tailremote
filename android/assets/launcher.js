@@ -1,4 +1,7 @@
-const DICT = {
+import { createPromptsScreen } from './prompts.js';
+import { isNewerVersion, updateRow, updateTarget } from './updates.js';
+
+export const DICT = {
   en: {
     'empty.title': 'No devices yet',
     'empty.sub': 'Scan the QR code in TailRemote on your PC or enter your Tailscale/LAN address.',
@@ -33,11 +36,47 @@ const DICT = {
     'setting.autoConnectSub': 'As soon as the app opens',
     'setting.device': 'Start device',
     'setting.connection': 'Connection',
-    'setting.updates': 'Updates',
     'devices.title': 'My devices',
     'nav.label': 'Main navigation',
     'nav.devices': 'Devices',
     'nav.settings': 'Settings',
+    'nav.requests': 'Requests',
+    'nav.updates': 'Updates',
+    'prompts.empty': 'No open prompts',
+    'prompts.emptySub': 'When Windows asks for a password, a PIN, or your approval on one of your PCs, answer it here.',
+    'prompts.title': '{name} asks for approval',
+    'prompts.code': 'Enter password or PIN',
+    'prompts.codeNote': 'Typed into the prompt on {name}, never saved.',
+    'prompts.allow': 'Allow',
+    'prompts.deny': 'Deny',
+    'prompts.sending': 'Answering on {name}…',
+    'prompts.failed': 'Could not answer on {name}. Try again.',
+    'prompts.retry': 'Windows is still asking. Check your entry and try again.',
+    'prompts.unreachable': 'Turn on Remote Unlock in TailRemote on {name} to answer from here.',
+    'prompts.notify': 'Notifications',
+    'prompts.notifySub': 'For the PCs you turn on, this phone notifies you even when the app is closed.',
+    'prompts.ready': 'Ready',
+    'prompts.refused': 'Allow this phone in TailRemote on {name} under Notifications',
+    'prompts.old': 'Update TailRemote on {name} first',
+    'prompts.tailscaleOnly': 'Only works through Tailscale',
+    'prompts.blocked': 'Notifications are off',
+    'prompts.blockedSub': 'Android does not show prompts yet',
+    'prompts.battery': 'Run in the background',
+    'prompts.batterySub': 'Otherwise Android may delay prompts',
+    'prompts.permit': 'Allow',
+    'updates.app': 'This app',
+    'updates.pcs': 'My PCs',
+    'updates.all': 'Update all',
+    'updates.current': 'v{ver} · Up to date',
+    'updates.version': 'v{ver}',
+    'updates.available': 'v{ver} · v{next} available',
+    'updates.offline': 'v{ver} · Offline',
+    'updates.error': 'v{ver} · Update failed',
+    'updates.unknown': 'Updates only work through Tailscale',
+    'update.preparing': 'Preparing update…',
+    'update.restarting': 'Restarting…',
+    'update.done': '{name} now runs v{ver}',
+    'update.timeout': '{name} did not come back with the new version',
     'action.refresh': 'Refresh',
     'action.close': 'Close',
     'action.more': 'Options for {name}',
@@ -126,11 +165,47 @@ const DICT = {
     'setting.autoConnectSub': 'Sobald die App geöffnet wird',
     'setting.device': 'Startgerät',
     'setting.connection': 'Verbindung',
-    'setting.updates': 'Updates',
     'devices.title': 'Meine Geräte',
     'nav.label': 'Hauptnavigation',
     'nav.devices': 'Geräte',
     'nav.settings': 'Einstellungen',
+    'nav.requests': 'Anfragen',
+    'nav.updates': 'Updates',
+    'prompts.empty': 'Keine offenen Abfragen',
+    'prompts.emptySub': 'Fragt Windows auf einem deiner PCs nach Passwort, PIN oder Bestätigung, antwortest du hier.',
+    'prompts.title': '{name} fragt nach Bestätigung',
+    'prompts.code': 'Passwort oder PIN eingeben',
+    'prompts.codeNote': 'Wird auf {name} in die Abfrage getippt und nie gespeichert.',
+    'prompts.allow': 'Zulassen',
+    'prompts.deny': 'Ablehnen',
+    'prompts.sending': 'Antwort geht an {name}…',
+    'prompts.failed': 'Antworten auf {name} hat nicht geklappt. Versuche es erneut.',
+    'prompts.retry': 'Windows fragt noch immer. Prüfe die Eingabe und versuche es erneut.',
+    'prompts.unreachable': 'Aktiviere „Fernentsperrung“ in TailRemote auf {name}, um von hier aus zu antworten.',
+    'prompts.notify': 'Benachrichtigungen',
+    'prompts.notifySub': 'Bei eingeschalteten PCs meldet sich dieses Handy auch, wenn die App geschlossen ist.',
+    'prompts.ready': 'Bereit',
+    'prompts.refused': 'Erlaube dieses Handy in TailRemote auf {name} unter Benachrichtigungen',
+    'prompts.old': 'Aktualisiere zuerst TailRemote auf {name}',
+    'prompts.tailscaleOnly': 'Geht nur über Tailscale',
+    'prompts.blocked': 'Benachrichtigungen sind aus',
+    'prompts.blockedSub': 'Android zeigt Abfragen noch nicht an',
+    'prompts.battery': 'Im Hintergrund laufen',
+    'prompts.batterySub': 'Sonst kommen Abfragen eventuell verspätet',
+    'prompts.permit': 'Erlauben',
+    'updates.app': 'Diese App',
+    'updates.pcs': 'Meine PCs',
+    'updates.all': 'Alle updaten',
+    'updates.current': 'v{ver} · Aktuell',
+    'updates.version': 'v{ver}',
+    'updates.available': 'v{ver} · v{next} verfügbar',
+    'updates.offline': 'v{ver} · Offline',
+    'updates.error': 'v{ver} · Update fehlgeschlagen',
+    'updates.unknown': 'Updates gehen nur über Tailscale',
+    'update.preparing': 'Update wird vorbereitet…',
+    'update.restarting': 'Startet neu…',
+    'update.done': '{name} läuft jetzt mit v{ver}',
+    'update.timeout': '{name} hat sich nicht mit der neuen Version zurückgemeldet',
     'action.refresh': 'Aktualisieren',
     'action.close': 'Schließen',
     'action.more': 'Optionen für {name}',
@@ -283,6 +358,13 @@ const UI_ICONS = {
     ['path', { d: 'M6.34 3.6L6.73 1.73L9.27 1.73L9.66 3.6A4.7 4.7 0 0 1 10.98 4.37L12.8 3.76L14.07 5.96L12.64 7.23A4.7 4.7 0 0 1 12.64 8.77L14.07 10.04L12.8 12.24L10.98 11.63A4.7 4.7 0 0 1 9.66 12.4L9.27 14.27L6.73 14.27L6.34 12.4A4.7 4.7 0 0 1 5.02 11.63L3.2 12.24L1.93 10.04L3.36 8.77A4.7 4.7 0 0 1 3.36 7.23L1.93 5.96L3.2 3.76L5.02 4.37A4.7 4.7 0 0 1 6.34 3.6Z', class: 'iconFill' }],
     ['circle', { cx: '8', cy: '8', r: '1.9' }],
   ],
+  bell: [
+    ['path', { d: 'M4 7a4 4 0 0 1 8 0c0 3 1.25 3.75 1.25 4.5H2.75C2.75 10.75 4 10 4 7Z', class: 'iconFill' }],
+    ['path', { d: 'M6.75 13.75h2.5' }],
+  ],
+  shield: [
+    ['path', { d: 'M8 2.1 13 4.2v3.6c0 3.1-2 5.2-5 6.1-3-.9-5-3-5-6.1V4.2L8 2.1Z', class: 'iconFill' }],
+  ],
   auto: [
     ['path', { d: 'M9 2 3.75 9H8l-1 5 5.25-7H8Z', class: 'iconFill' }],
   ],
@@ -334,12 +416,17 @@ const statusById = new Map();
 const updateBusyIds = new Set();
 let tailscaleStatus = { state: 'unknown', installed: false, ip: '' };
 let updatePollTimer = 0;
+// PCs that install an update right now: id -> { from: version before, until: time limit }.
+const updatesRunning = new Map();
+const UPDATE_TIMEOUT_MS = 10 * 60 * 1000;
 let editingId = null;
 let selectedIcon = '';
 let selectedCustomImage = '';
 let lastFailedUrl = '';
 let toastTimer = 0;
-let activeScreen = 'devices'; // devices | settings
+const SCREENS = { devices: 'Devices', requests: 'Requests', updates: 'Updates', settings: 'Settings' };
+let activeScreen = 'devices';
+let openPrompts = 0;
 
 let appUpdateState = {
   currentVersion: '',
@@ -530,14 +617,31 @@ function autoConnectHost() {
 }
 
 function showScreen(name) {
+  if (!SCREENS[name]) return;
   activeScreen = name;
-  const onSettings = name === 'settings';
-  $('screenDevices').hidden = onSettings;
-  $('screenSettings').hidden = !onSettings;
-  $('tabDevices').setAttribute('aria-current', onSettings ? 'false' : 'page');
-  $('tabSettings').setAttribute('aria-current', onSettings ? 'page' : 'false');
+  for (const [key, id] of Object.entries(SCREENS)) {
+    $('screen' + id).hidden = key !== name;
+    $('tab' + id).setAttribute('aria-current', key === name ? 'page' : 'false');
+  }
   syncNativeOverlayFlag();
 }
+
+const promptsScreen = createPromptsScreen({
+  t,
+  $,
+  native: nativeBridge,
+  getHosts: () => hosts,
+  hostLabel,
+  hostVersion: (host) => statusById.get(host.id)?.version || host.version || '',
+  createHostIcon,
+  saveData,
+  onCount(count) {
+    $('requestsBadge').hidden = count === 0;
+    // On this screen the prompt itself appears. Elsewhere only the dot would tell.
+    if (count > openPrompts && activeScreen !== 'requests') showScreen('requests');
+    openPrompts = count;
+  },
+});
 
 function renderAutoConnect() {
   const target = autoConnectHost();
@@ -577,25 +681,56 @@ function renderTailscale() {
   $('emptyScanBtn').classList.toggle('btnNeutral', notice);
 }
 
+function requestHostUpdate(host, action) {
+  updateBusyIds.add(host.id);
+  nativeBridge.hostUpdateAction(host.id, host.url, action);
+}
+
 function triggerHostUpdate(host, action) {
   if (!host?.id || !host?.url) return;
   if (!nativeBridge?.hostUpdateAction) {
     showToast(t('update.failed'));
     return;
   }
-  updateBusyIds.add(host.id);
-  if (action === 'check') showToast(t('update.checking'));
-  else showToast(t('update.started', { name: hostLabel(host) }));
+  if (action === 'install') {
+    if (updatesRunning.has(host.id)) return;
+    updatesRunning.set(host.id, {
+      from: statusById.get(host.id)?.version || host.version || '',
+      until: Date.now() + UPDATE_TIMEOUT_MS,
+    });
+    // The PC installs what its own last check found, and that can be hours old.
+    requestHostUpdate(host, 'check');
+  } else {
+    showToast(t('update.checking'));
+    requestHostUpdate(host, 'check');
+  }
   renderHosts();
-  nativeBridge.hostUpdateAction(host.id, host.url, action);
+}
+
+/** Ends updates that arrived, failed, or took too long. */
+function settleUpdate(host) {
+  const running = updatesRunning.get(host.id);
+  if (!running || updateBusyIds.has(host.id)) return;
+  const status = statusById.get(host.id);
+  const name = hostLabel(host);
+  let message = '';
+  if (status?.state === 'online' && isNewerVersion(status.version, running.from)) {
+    message = t('update.done', { name, ver: status.version });
+  } else if (status?.state === 'online' && status.updateState === 'error') {
+    message = status.updateError || t('update.failed');
+  } else if (Date.now() > running.until) {
+    message = t('update.timeout', { name });
+  }
+  if (!message) return;
+  updatesRunning.delete(host.id);
+  showToast(message);
 }
 
 function scheduleUpdatePollIfNeeded() {
   clearTimeout(updatePollTimer);
   const active = hosts.filter((h) => {
     const st = statusById.get(h.id);
-    const u = st?.updateState;
-    return u === 'downloading' || u === 'verifying' || u === 'installing';
+    return updatesRunning.has(h.id) || ['downloading', 'verifying', 'installing'].includes(st?.updateState);
   });
   if (!active.length) return;
   updatePollTimer = setTimeout(() => {
@@ -605,7 +740,8 @@ function scheduleUpdatePollIfNeeded() {
   }, 1800);
 }
 
-function hostSubText(state) {
+function hostSubText(host, state) {
+  if (updatesRunning.has(host.id)) return t('update.installing');
   if (state.state === 'online') {
     return state.version ? `${t('status.online')} · v${state.version}` : t('status.online');
   }
@@ -632,7 +768,7 @@ function createHostRow(host) {
   title.textContent = hostLabel(host);
   const sub = document.createElement('span');
   sub.className = 'rowSub';
-  sub.textContent = hostSubText(state);
+  sub.textContent = hostSubText(host, state);
   info.append(title, sub);
   main.append(tile, info);
   main.onclick = () => connectToHost(host);
@@ -649,7 +785,7 @@ function createHostRow(host) {
 
   const more = document.createElement('button');
   more.type = 'button';
-  more.className = 'btn btnNeutral btnIcon';
+  more.className = 'btn btnIcon';
   more.setAttribute('aria-label', t('action.more', { name: hostLabel(host) }));
   more.append(createIcon('more'));
   more.onclick = () => openHostMenu(host);
@@ -659,43 +795,54 @@ function createHostRow(host) {
   return row;
 }
 
-// Shown under a device while an update is available or being installed on it.
-function createHostUpdateBar(host) {
-  const state = statusById.get(host.id);
-  const phase = state?.updateState;
-  if (state?.state !== 'online' || !['available', 'downloading', 'verifying', 'installing'].includes(phase)) return null;
-  const ver = state.updateAvailable || '';
-  const pct = Math.round(Math.max(0, Math.min(1, Number(state.updateProgress || 0))) * 100);
-
-  const bar = document.createElement('div');
-  bar.className = 'hostUpdateBar';
+function createUpdateRow(host) {
+  const view = updateRow(host, statusById.get(host.id), appUpdateState.latestVersion, updatesRunning.has(host.id));
+  const row = document.createElement('div');
+  row.className = 'settingRow';
+  const icon = document.createElement('span');
+  icon.className = 'iconTile';
+  icon.append(createHostIcon(host));
   const info = document.createElement('div');
-  info.className = 'hostUpdateInfo';
-  const text = document.createElement('span');
-  text.className = 'hostUpdateText' + (phase === 'available' ? ' isAccent' : '');
-  text.textContent = t('update.' + phase, { ver, pct });
-  info.append(text);
-  bar.append(info);
-
-  if (phase === 'downloading') {
+  info.className = 'rowInfo';
+  const title = document.createElement('span');
+  title.className = 'rowTitle';
+  title.textContent = hostLabel(host);
+  const sub = document.createElement('span');
+  sub.className = 'rowSub' + (view.accent ? ' isAccent' : '') + (view.error ? ' isError' : '');
+  sub.textContent = t(view.key, view.vars);
+  info.append(title, sub);
+  if (typeof view.progress === 'number') {
     const track = document.createElement('div');
     track.className = 'progressTrack';
     const fill = document.createElement('div');
     fill.className = 'progressFill';
-    fill.style.width = `${pct}%`;
+    fill.style.width = `${view.progress}%`;
     track.append(fill);
     info.append(track);
   }
-  if (phase === 'available') {
+  row.append(icon, info);
+  if (view.canUpdate) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btnNeutral';
-    btn.disabled = updateBusyIds.has(host.id);
     btn.textContent = t('update.installShort');
+    btn.disabled = updateBusyIds.has(host.id);
     btn.onclick = () => triggerHostUpdate(host, 'install');
-    bar.append(btn);
+    row.append(btn);
   }
-  return bar;
+  return row;
+}
+
+function outdatedHosts() {
+  return hosts.filter((h) => !updatesRunning.has(h.id) && updateTarget(statusById.get(h.id), appUpdateState.latestVersion));
+}
+
+function renderUpdates() {
+  const outdated = outdatedHosts();
+  $('hostUpdates').hidden = hosts.length === 0;
+  $('hostUpdateList').replaceChildren(...hosts.map(createUpdateRow));
+  $('updateAllBtn').hidden = outdated.length < 2;
+  $('updatesBadge').hidden = !outdated.length && !(appUpdateState.updateAvailable && appUpdateState.apkUrl);
 }
 
 function renderHosts() {
@@ -708,9 +855,9 @@ function renderHosts() {
   list.replaceChildren();
   for (const host of hosts) {
     list.append(createHostRow(host));
-    const updateBar = createHostUpdateBar(host);
-    if (updateBar) list.append(updateBar);
   }
+  renderUpdates();
+  promptsScreen.render();
 }
 
 function renderIconPicker() {
@@ -881,12 +1028,14 @@ function fillHostMenu(host, addItem, menu) {
   });
   const hostSt = statusById.get(host.id);
   if (hostSt?.state === 'online') {
-    if (hostSt.updateState === 'available' && hostSt.updateAvailable) {
-      addItem(t('update.install', { ver: hostSt.updateAvailable }), {
+    const target = updatesRunning.has(host.id) ? '' : updateTarget(hostSt, appUpdateState.latestVersion);
+    if (target) {
+      addItem(t('update.install', { ver: target }), {
         icon: createIcon('download'),
         accent: true,
         onClick: (_, __, done) => {
           done();
+          showScreen('updates');
           triggerHostUpdate(host, 'install');
         },
       });
@@ -972,7 +1121,6 @@ function renderAppUpdateCard() {
     sub = avail ? t('appUpdate.available', { ver: latest }) : t('appUpdate.upToDate');
   }
 
-  $('settingsBadge').hidden = !avail;
   $('appUpdateVersion').textContent = `TailRemote v${cur}`;
   $('appUpdateChip').textContent = chip;
   $('appUpdateChip').hidden = !chip;
@@ -982,10 +1130,9 @@ function renderAppUpdateCard() {
   $('appUpdateIcon').classList.toggle('isActive', avail);
   $('appUpdateProgressTrack').hidden = phase !== 'downloading' && phase !== 'verifying';
   $('appUpdateProgressBar').style.width = `${pct}%`;
-  $('appUpdateCheckBtn').hidden = avail && phase !== 'error';
-  $('appUpdateCheckBtn').disabled = busy;
-  $('appUpdateInstallBtn').hidden = !avail;
+  $('appUpdateActions').hidden = !avail;
   $('appUpdateInstallBtn').disabled = busy;
+  renderUpdates();
 }
 
 function checkAppUpdate(manual = false) {
@@ -1386,7 +1533,16 @@ window.__onHostUpdateResult = (id, rawJson) => {
       });
     }
 
-    if (!res?.ok) {
+    const running = updatesRunning.has(id);
+    if (running && res?.ok && res.action === 'check' && host && res.updateState === 'available') {
+      requestHostUpdate(host, 'install');
+    } else if (running && res?.ok && res.action === 'install') {
+      showToast(t('update.started', { name }));
+    } else if (running && res?.ok) {
+      updatesRunning.delete(id);
+      showToast(t('update.upToDate', { name, ver: res.version || prev.version || '—' }));
+    } else if (!res?.ok) {
+      updatesRunning.delete(id);
       if (res?.code === 'approval_required') {
         showToast(t('update.approvalRequired', { name }));
       } else if (res?.code === 'access_denied') {
@@ -1400,8 +1556,6 @@ window.__onHostUpdateResult = (id, rawJson) => {
       } else {
         showToast(t('update.upToDate', { name, ver: res.version || prev.version || '—' }));
       }
-    } else if (res.action === 'install') {
-      showToast(t('update.started', { name }));
     }
     renderHosts();
     scheduleUpdatePollIfNeeded();
@@ -1444,10 +1598,13 @@ window.__onHostPingResult = (id, rawJson) => {
     } else {
       statusById.set(id, { state: 'offline' });
     }
+    settleUpdate(host);
     renderHosts();
     scheduleUpdatePollIfNeeded();
   } catch {}
 };
+
+window.__showScreen = showScreen;
 
 window.__onExternalUrl = (rawUrl) => {
   const normalized = normalizeHostUrl(rawUrl);
@@ -1492,9 +1649,11 @@ function refreshTailscaleStatus() {
 
 function pingAllHosts() {
   refreshTailscaleStatus();
-  const btn = $('refreshBtn');
-  btn.classList.add('spinning');
-  setTimeout(() => btn.classList.remove('spinning'), 700);
+  for (const id of ['refreshBtn', 'updatesRefreshBtn']) {
+    const btn = $(id);
+    btn.classList.add('spinning');
+    setTimeout(() => btn.classList.remove('spinning'), 700);
+  }
   for (const host of hosts) {
     // Keep a device usable while it is being re-checked.
     if (statusById.get(host.id)?.state !== 'online') statusById.set(host.id, { state: 'checking' });
@@ -1515,8 +1674,7 @@ function init() {
   for (const el of document.querySelectorAll('[data-icon]')) {
     el.replaceChildren(createIcon(el.dataset.icon));
   }
-  $('tabDevices').onclick = () => showScreen('devices');
-  $('tabSettings').onclick = () => showScreen('settings');
+  for (const [name, id] of Object.entries(SCREENS)) $('tab' + id).onclick = () => showScreen(name);
   $('autoConnectDevice').onclick = () => openAutoConnectMenu();
   $('addBtn').onclick = () => openHostSheet();
   $('emptyAddBtn').onclick = () => openHostSheet();
@@ -1544,7 +1702,13 @@ function init() {
     const file = e.target.files?.[0];
     if (file) scanQrFromPhotoFile(file);
   });
-  $('appUpdateCheckBtn').onclick = () => checkAppUpdate(true);
+  $('updatesRefreshBtn').onclick = () => {
+    pingAllHosts();
+    checkAppUpdate(true);
+  };
+  $('updateAllBtn').onclick = () => {
+    for (const host of outdatedHosts()) triggerHostUpdate(host, 'install');
+  };
   $('appUpdateInstallBtn').onclick = () => installAppUpdate();
   $('refreshBtn').onclick = () => {
     pingAllHosts();
@@ -1638,10 +1802,12 @@ function init() {
   loadData();
   renderHosts();
   renderAppUpdateCard();
+  promptsScreen.start();
   pingAllHosts();
   checkAppUpdate(false);
 
   const params = new URLSearchParams(location.search);
+  if (params.get('screen')) showScreen(params.get('screen'));
   const failed = params.get('failed');
   if (failed) window.__onConnectionError(failed);
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_prompts">Admin-Abfragen</string>
+    <string name="channel_waiting">Warten auf Abfragen</string>
+    <string name="waiting_title">Wartet auf Admin-Abfragen</string>
+    <string name="prompt_title">%1$s fragt nach einer Bestätigung</string>
+    <string name="prompt_confirm">Tippen, um zuzulassen oder abzulehnen</string>
+    <string name="prompt_code">Tippen, um Passwort oder PIN einzugeben</string>
+    <string name="prompt_unreachable">Aktiviere „Fernentsperrung“ auf diesem PC, um von hier aus zu antworten</string>
+</resources>

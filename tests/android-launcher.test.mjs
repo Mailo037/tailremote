@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'en' } });
 globalThis.document = {
@@ -23,7 +24,9 @@ globalThis.window = {};
 globalThis.location = { search: '' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
-const { HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
+const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
+const { canHavePrompts, promptAccess, promptNote, takePrompt } = await import('../android/assets/prompts.js');
+const { isNewerVersion, updateRow, updateTarget } = await import('../android/assets/updates.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
   assert.ok(HOST_ICON_KEYS.includes('gaming'));
@@ -82,4 +85,64 @@ test('extractScannedHostUrl handles direct URLs, tokens, deep links, and rejects
   assert.equal(extractScannedHostUrl('192.168.0.10'), 'http://192.168.0.10:7443');
   assert.equal(extractScannedHostUrl('not a url at all'), null);
   assert.equal(extractScannedHostUrl('1234567890123'), null);
+});
+
+test('the app has every text in both languages', () => {
+  assert.deepEqual(Object.keys(DICT.de).sort(), Object.keys(DICT.en).sort());
+  const placeholders = (text) => (text.match(/\{\w+\}/g) || []).sort();
+  for (const key of Object.keys(DICT.en)) assert.deepEqual(placeholders(DICT.de[key]), placeholders(DICT.en[key]), key);
+  const html = readFileSync(new URL('../android/assets/launcher.html', import.meta.url), 'utf8');
+  for (const [, key] of html.matchAll(/data-i18n(?:-label)?="([^"]+)"/g)) assert.ok(DICT.en[key], key);
+});
+
+test('approval prompts only come from Windows PCs reached through Tailscale', () => {
+  assert.equal(canHavePrompts({}), true);
+  assert.equal(canHavePrompts({ platform: 'windows' }), true);
+  assert.equal(canHavePrompts({ platform: 'macos' }), false);
+
+  const pc = { url: 'https://pc.tail123.ts.net:7443' };
+  assert.deepEqual(promptAccess(pc, 'ready'), { key: 'prompts.ready', usable: true });
+  assert.deepEqual(promptAccess(pc, 'refused', '2.7.1'), { key: 'prompts.refused', usable: false });
+  // Hosts before 2.7.1 cannot offer the phone in their list yet.
+  assert.deepEqual(promptAccess(pc, 'refused', '2.7.0'), { key: 'prompts.old', usable: false });
+  assert.deepEqual(promptAccess(pc, 'unsupported'), { key: 'prompts.old', usable: false });
+  assert.deepEqual(promptAccess(pc, 'offline'), { key: 'status.offline', usable: true });
+  assert.equal(promptAccess({ url: 'http://192.168.1.42:7443' }, undefined).usable, false);
+  assert.equal(promptAccess({ url: 'http://pc.tail123.ts.net:7443' }, 'ready').usable, false);
+});
+
+test('a prompt that stays open after a reply asks to try again', () => {
+  const prompt = { id: '5', revision: '10', kind: 'credentials', image: '' };
+  let entry = takePrompt(null, prompt);
+  assert.equal(promptNote(entry), 'prompts.codeNote');
+  entry = { ...entry, sending: true };
+  assert.equal(promptNote(takePrompt(entry, prompt)), 'prompts.sending');
+  const again = takePrompt(entry, { ...prompt, revision: '11' });
+  assert.equal(again.sending, false);
+  assert.equal(promptNote(again), 'prompts.retry');
+  // Another prompt starts clean.
+  assert.deepEqual(takePrompt(again, { ...prompt, id: '6' }).error, '');
+  assert.equal(promptNote(takePrompt(null, { ...prompt, kind: 'unreachable' })), 'prompts.unreachable');
+  assert.equal(promptNote(takePrompt(null, { ...prompt, kind: 'confirm' })), '');
+});
+
+test('the Updates screen offers what is newer than the PC', () => {
+  assert.equal(isNewerVersion('2.10.0', '2.9.9'), true);
+  assert.equal(isNewerVersion('2.7.0', '2.7.0'), false);
+  const online = { state: 'online', version: '2.7.0', updateState: 'idle' };
+  assert.equal(updateTarget(online, '2.7.1'), '2.7.1');
+  assert.equal(updateTarget({ ...online, updateAvailable: '2.8.0' }, '2.7.1'), '2.8.0');
+  assert.equal(updateTarget({ ...online, state: 'offline' }, '2.7.1'), '');
+
+  const row = updateRow({}, online, '2.7.1');
+  assert.equal(row.canUpdate, true);
+  assert.deepEqual(row.vars, { ver: '2.7.0', next: '2.7.1' });
+  assert.equal(updateRow({}, online, '2.7.0').key, 'updates.current');
+  // Without a finished check nobody knows whether this is the newest version.
+  assert.equal(updateRow({}, online, '').key, 'updates.version');
+  assert.equal(updateRow({}, { ...online, updateState: 'downloading', updateProgress: 0.42 }, '2.7.1').progress, 42);
+  // The PC restarts during an update.
+  assert.equal(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.1', true).key, 'update.restarting');
+  assert.deepEqual(updateRow({ version: '2.7.0' }, { state: 'offline' }, '2.7.1').vars, { ver: '2.7.0' });
+  assert.equal(updateRow({}, { state: 'online', version: '' }, '2.7.1').key, 'updates.unknown');
 });

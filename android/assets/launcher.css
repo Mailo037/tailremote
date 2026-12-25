@@ -177,15 +177,6 @@ button:disabled {
   gap: 10px;
 }
 
-.brandTile {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  background: var(--s2);
-  display: grid;
-  place-items: center;
-}
-
 .screenTitle {
   font-size: 17px;
   font-weight: 600;
@@ -194,7 +185,6 @@ button:disabled {
 
 .topActions {
   display: flex;
-  gap: 8px;
 }
 
 .iconBtn {
@@ -204,12 +194,16 @@ button:disabled {
   display: grid;
   place-items: center;
   border-radius: var(--inner);
-  background: var(--s1);
   color: var(--t2);
 }
 
+/* Without a fill the icon itself lines up with the content below. */
+.topActions {
+  margin-right: -12px;
+}
+
 .iconBtn:hover {
-  background: var(--s2);
+  background: var(--s1);
   color: var(--t1);
 }
 
@@ -220,24 +214,27 @@ button:disabled {
   max-width: 488px;
   margin: 8px auto calc(12px + env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
   padding: 6px;
   border-radius: var(--radius);
   background: var(--s1);
 }
 
 .tabBtn {
+  position: relative;
   min-width: 0;
-  height: 44px;
+  height: 50px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 3px;
   border-radius: var(--inner);
   color: var(--t3);
-  font-size: 13.5px;
+  font-size: clamp(10px, 3vw, 11.5px);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .tabBtn[aria-current='page'] {
@@ -247,9 +244,11 @@ button:disabled {
 }
 
 .tabBadge {
+  position: absolute;
+  top: 8px;
+  left: calc(50% + 12px);
   width: 6px;
   height: 6px;
-  flex: none;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -290,7 +289,8 @@ button:disabled {
   height: 16px;
 }
 
-.ghostIconBtn.spinning .icon {
+.ghostIconBtn.spinning .icon,
+.iconBtn.spinning .icon {
   animation: spin 0.7s linear infinite;
 }
 
@@ -298,6 +298,12 @@ button:disabled {
   to {
     transform: rotate(360deg);
   }
+}
+
+.groupNote {
+  padding: 0 2px;
+  font-size: 12.5px;
+  color: var(--t3);
 }
 
 .card {
@@ -324,29 +330,37 @@ button:disabled {
   gap: 8px;
 }
 
-.listCard {
-  padding: 6px;
+.listCard,
+.rowList {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+.listCard {
+  padding: 6px;
+}
+
+/* Icons stand on their own, without a filled tile. */
 .iconTile {
-  width: 40px;
-  height: 40px;
+  width: 24px;
+  height: 24px;
   flex: none;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  border-radius: var(--inner);
-  background: var(--s2);
   color: var(--t1);
 }
 
+.iconTile .icon {
+  width: 20px;
+  height: 20px;
+}
+
 .iconTile img {
-  width: 100%;
-  height: 100%;
+  width: 24px;
+  height: 24px;
   display: block;
+  border-radius: var(--radius-sm);
   object-fit: cover;
 }
 
@@ -359,7 +373,6 @@ button:disabled {
 }
 
 .iconTile.isActive {
-  background: var(--accent-tint);
   color: var(--accent);
 }
 
@@ -398,6 +411,10 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.rowSub.isAccent {
+  color: var(--accent);
+}
+
 .rowSub.isError {
   color: var(--danger);
 }
@@ -421,8 +438,8 @@ button:disabled {
 .deviceRow,
 .settingRow {
   width: 100%;
-  min-height: 60px;
-  padding: 10px;
+  min-height: 56px;
+  padding: 8px 10px;
   display: flex;
   align-items: center;
   border-radius: var(--inner);
@@ -438,7 +455,8 @@ button:disabled {
 }
 
 .deviceRow {
-  gap: 6px;
+  gap: 4px;
+  padding-right: 4px;
   -webkit-touch-callout: none;
 }
 
@@ -466,9 +484,7 @@ button:disabled {
   background: var(--s2);
 }
 
-.deviceRow:active .btnNeutral,
-.settingLink:active .iconTile,
-.deviceRow:active .iconTile {
+.deviceRow:active .btnNeutral {
   background: var(--s3);
 }
 
@@ -478,9 +494,7 @@ button:disabled {
     background: var(--s2);
   }
 
-  .deviceRow:hover .btnNeutral,
-  .deviceRow:hover .iconTile,
-  .settingLink:hover .iconTile {
+  .deviceRow:hover .btnNeutral {
     background: var(--s3);
   }
 }
@@ -492,34 +506,6 @@ button:disabled {
   }
 }
 
-.hostUpdateBar {
-  margin: 0 4px 6px;
-  padding: 8px 8px 8px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border-radius: var(--inner);
-  background: var(--bg);
-}
-
-.hostUpdateInfo {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.hostUpdateText {
-  font-size: 12.5px;
-  color: var(--t2);
-}
-
-.hostUpdateText.isAccent {
-  color: var(--accent);
-}
-
 .progressTrack {
   width: 100%;
   height: 6px;
@@ -528,8 +514,8 @@ button:disabled {
   background: var(--bg);
 }
 
-.hostUpdateBar .progressTrack {
-  background: var(--s2);
+.rowInfo .progressTrack {
+  margin-top: 4px;
 }
 
 .progressFill {
@@ -575,8 +561,15 @@ button:disabled {
 }
 
 .btnIcon {
-  width: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
+  color: var(--t3);
+}
+
+.groupHead .btn {
+  height: 32px;
+  padding: 0 12px;
 }
 
 .switch {
@@ -613,6 +606,48 @@ button:disabled {
 .switch[aria-checked='true'] .switchKnob {
   background: var(--bg);
   transform: translateX(18px);
+}
+
+/* Approval prompts */
+.promptList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.promptList:empty {
+  display: none;
+}
+
+.promptCard {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.promptTitle {
+  font-size: 15.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.promptImage {
+  width: 100%;
+  max-height: 46dvh;
+  display: block;
+  border-radius: var(--inner);
+  object-fit: contain;
+  background: var(--bg);
+}
+
+.promptNote {
+  font-size: 12.5px;
+  color: var(--t3);
+}
+
+.promptNote.isError {
+  color: var(--danger);
 }
 
 .errorBanner {
