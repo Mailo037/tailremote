@@ -37,6 +37,7 @@ final class HostController {
     var access: TSAccess?
     // Used by the Hub window through local-only routes.
     var services = ServiceHooks()
+    var power = PowerHooks()
     var requestPermission: @MainActor (String) -> Bool = PlatformPermissions.request
     var onOpenPeer: (@MainActor (_ id: String, _ name: String) -> Void)?
     /// Reconnects to Tailscale if needed before the Hub gets the device list.
@@ -285,6 +286,8 @@ final class HostController {
                 }
             case ("POST", "/api/wake"):
                 response = try await handleWake(req)
+            case ("POST", "/api/power"):
+                response = try handlePower(req)
             case ("POST", "/api/update/check"):
                 guard !req.direct else { throw PlatformError("Tailnet access required.", status: 403) }
                 let checkError: String? = await withCheckedContinuation { cont in

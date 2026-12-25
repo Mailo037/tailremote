@@ -50,6 +50,12 @@ There the Android app uses `POST /api/link/hello` and `POST /api/link`, which en
 
 The Info page reads `/api/status` of every device that is online. To update one, the Hub asks for access like a viewer does, so the device needs to give this PC full control. If the device is set to **Ask first**, someone has to allow it there once.
 
+## Turning other devices off and on
+
+The device menu offers Sleep and Shut down when the device lists them in the `power` array of its `/api/status`. The Hub then asks for access as above and sends `POST /api/power` with `{"action": "sleep" | "shutdown", "force": false}`. Windows answers `409` with the code `force-needed` when someone else is signed in; the next Shut down sends `force`. Code: `windows/host/Power.cpp`, `linux/src/host/tr_host_power.c`, `macos/Sources/TailRemote/HostControllerPower.swift`.
+
+Waking goes through the local host, which knows the network cards of every device it has seen online. If this computer is in another network, it asks an online device there to send the packet, and that device must give this computer full control.
+
 ## Command line
 
 `tailremote devices`, `info`, `connect`, `ssh`, and `update` run in the Hub (`src/cli.rs`), so there is one version for all systems. Each host starts `tailremote-hub cli <command>` and passes on its input, output, and exit code. No window opens and the "only one Hub" rule does not apply. To add a command, extend `cli.rs` and the short lists in `windows/host/cli/CliService.cpp`, `linux/src/tr_hub.c`, and `macos/Sources/TailRemote/CLI.swift`.

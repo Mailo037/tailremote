@@ -1,4 +1,5 @@
-//! Requests to TailRemote on the user's other devices: which version they run, and updating them.
+//! Requests to TailRemote on the user's other devices: which version they run, updating them, and
+//! turning them off.
 //!
 //! The system's curl makes the request, so the Hub needs no TLS library of its own.
 
@@ -33,6 +34,9 @@ fn page_call(action: &str) -> Option<Call> {
         "access" => post("/api/access/request", 6),
         "check" => post("/api/update/check", 25),
         "install" => post("/api/update/install", 25),
+        "sleep" => Some(Call::post("/api/power", r#"{"action":"sleep"}"#, 10)),
+        "shutdown" => Some(Call::post("/api/power", r#"{"action":"shutdown"}"#, 10)),
+        "shutdown-force" => Some(Call::post("/api/power", r#"{"action":"shutdown","force":true}"#, 10)),
         _ => None,
     }
 }
@@ -194,6 +198,12 @@ mod tests {
         assert!(install.contains("header = \"Origin: https://box.ts.net:7443\""));
         assert!(install.contains(&format!("X-TailRemote-Viewer: {key}")));
         assert!(page_call("../settings").is_none());
+        let shutdown = curl_config(origin, &page_call("shutdown").unwrap(), Some(&key)).unwrap();
+        assert!(shutdown.contains("url = \"https://box.ts.net:7443/api/power\""));
+        assert!(shutdown.contains(r#"data-raw = "{\"action\":\"shutdown\"}""#));
+        for (action, forced) in [("sleep", false), ("shutdown", false), ("shutdown-force", true)] {
+            assert_eq!(page_call(action).unwrap().body.unwrap().contains("force"), forced, "{action}");
+        }
         assert!(curl_config(origin, &call, Some("x\"\nurl = \"")).is_none());
     }
 

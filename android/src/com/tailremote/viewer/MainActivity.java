@@ -784,6 +784,65 @@ public class MainActivity extends Activity {
         return "ok"; // Older hosts have no Viewer Access. Others explain a refusal in the next answer.
     }
 
+    /**
+     * Sends a request that needs full control. Fills `out` with ok, status, error and code. Returns the
+     * answer, or null when the PC has not allowed this phone.
+     */
+    private JSONObject controlHost(String rawUrl, String action, JSONObject more, String path, JSONObject json,
+                                   int timeoutMs, JSONObject out) throws Exception {
+        HostLink link = HostLink.of(rawUrl);
+        String origin = HostApi.originOf(Uri.parse(rawUrl.trim()));
+        String viewerKey = getOrCreateViewerKey();
+        String access = link != null ? "ok" : ensureViewerControlAccess(origin, viewerKey);
+        if (!"ok".equals(access)) {
+            out.put("ok", false);
+            out.put("code", access);
+            return null;
+        }
+        HostApi.Answer answer = link != null
+                ? link.request(this, action, more, timeoutMs, conn -> {})
+                : HostApi.post(origin, path, json.toString(), viewerKey, timeoutMs);
+        out.put("status", answer.status);
+        out.put("ok", answer.status >= 200 && answer.status < 300);
+        JSONObject doc = answer.body.isEmpty() ? new JSONObject() : new JSONObject(answer.body);
+        if (doc.has("error")) out.put("error", doc.optString("error", ""));
+        if (doc.has("code")) out.put("code", doc.optString("code", ""));
+        return doc;
+    }
+
+    private void wake(JSONArray cards, JSONArray relays, JSONObject out) throws Exception {
+        if (WakePacket.send(this, cards)) {
+            out.put("ok", true);
+            return;
+        }
+        out.put("ok", false);
+        out.put("code", "other-network");
+        for (int i = 0; i < relays.length(); i++) {
+            JSONObject relay = relays.getJSONObject(i);
+            // The answer of this PC replaces the one before.
+            for (String key : new String[] {"code", "error", "status"}) out.remove(key);
+            out.put("via", relay.optString("name", ""));
+            try {
+                for (int j = 0; j < cards.length(); j++) {
+                    JSONObject card = cards.getJSONObject(j);
+                    JSONObject body = new JSONObject().put("mac", card.getString("mac"))
+                            .put("broadcast", card.getString("broadcast"));
+                    if (controlHost(relay.getString("url"), "wake", new JSONObject(), "/api/wake", body, 8000, out) == null) break;
+                    if (out.optBoolean("ok")) return;
+                }
+            } catch (Exception e) {
+                putFailure(out, e);
+            }
+        }
+    }
+
+    private static void putFailure(JSONObject out, Exception e) {
+        try {
+            out.put("ok", false);
+            out.put("error", e.getMessage() != null ? e.getMessage() : "Request failed");
+        } catch (Exception ignored) {}
+    }
+
     private String getInstalledAppVersion() {
         try {
             PackageManager pm = getPackageManager();
@@ -1160,6 +1219,8 @@ public class MainActivity extends Activity {
                         out.put("online", true);
                         out.put("name", doc.optString("name", ""));
                         out.put("platform", doc.optString("platform", ""));
+                        if (doc.has("lan")) out.put("lan", doc.optJSONArray("lan"));
+                        if (doc.has("power")) out.put("power", doc.optJSONArray("power"));
                         JSONObject upd = doc.optJSONObject("update");
                         if (upd != null) {
                             out.put("version", upd.optString("current", ""));
@@ -1198,25 +1259,10 @@ public class MainActivity extends Activity {
                 JSONObject out = new JSONObject();
                 try {
                     out.put("action", action);
-                    HostLink link = HostLink.of(rawUrl);
-                    String origin = HostApi.originOf(Uri.parse(rawUrl.trim()));
-                    String viewerKey = getOrCreateViewerKey();
-                    String access = link != null ? "ok" : ensureViewerControlAccess(origin, viewerKey);
-                    if (!"ok".equals(access)) {
-                        out.put("ok", false);
-                        out.put("code", access);
-                    } else {
-                        String path = "install".equals(action) ? "/api/update/install" : "/api/update/check";
-                        HostApi.Answer answer = link != null
-                                ? link.request(MainActivity.this, action, new JSONObject(), 20000, conn -> {})
-                                : HostApi.post(origin, path, "{\"manual\":true}", viewerKey, 20000);
-                        int code = answer.status;
-                        String body = answer.body;
-                        out.put("status", code);
-                        JSONObject doc = body.isEmpty() ? new JSONObject() : new JSONObject(body);
-                        out.put("ok", code >= 200 && code < 300);
-                        if (doc.has("error")) out.put("error", doc.optString("error", ""));
-                        if (doc.has("code")) out.put("code", doc.optString("code", ""));
+                    String path = "install".equals(action) ? "/api/update/install" : "/api/update/check";
+                    JSONObject doc = controlHost(rawUrl, action, new JSONObject(), path,
+                            new JSONObject().put("manual", true), 20000, out);
+                    if (doc != null) {
                         if (doc.has("updateAvailable")) out.put("updateAvailableFlag", doc.optBoolean("updateAvailable", false));
                         JSONObject upd = doc.optJSONObject("update");
                         if (upd != null) {
@@ -1229,10 +1275,7 @@ public class MainActivity extends Activity {
                         }
                     }
                 } catch (Exception e) {
-                    try {
-                        out.put("ok", false);
-                        out.put("error", e.getMessage() != null ? e.getMessage() : "Request failed");
-                    } catch (Exception ignored) {}
+                    putFailure(out, e);
                 }
                 String payload = out.toString();
                 runOnUiThread(() -> {
@@ -1241,6 +1284,43 @@ public class MainActivity extends Activity {
                             + JSONObject.quote(id) + "," + JSONObject.quote(payload) + ");";
                     webView.evaluateJavascript(js, null);
                 });
+            });
+        }
+
+        /** Puts a PC to sleep or shuts it down. */
+        @JavascriptInterface
+        public void powerHost(String id, String rawUrl, String action, boolean force) {
+            if (!onLauncher || id == null || rawUrl == null) return;
+            if (!"sleep".equals(action) && !"shutdown".equals(action)) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("host", id);
+                    JSONObject what = new JSONObject().put("action", action).put("force", force);
+                    controlHost(rawUrl, "power", new JSONObject().put("power", what), "/api/power", what, 10000, out);
+                } catch (Exception e) {
+                    putFailure(out, e);
+                }
+                runOnUiThread(() -> callLauncher("__onPowerResult", out.toString()));
+            });
+        }
+
+        /**
+         * Wakes a PC. `cards` are its network cards, `relays` the addresses of PCs in its network that
+         * can do it when this phone is somewhere else.
+         */
+        @JavascriptInterface
+        public void wakeHost(String id, String cards, String relays) {
+            if (!onLauncher || id == null || cards == null || relays == null) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("host", id);
+                    wake(new JSONArray(cards), new JSONArray(relays), out);
+                } catch (Exception e) {
+                    putFailure(out, e);
+                }
+                runOnUiThread(() -> callLauncher("__onPowerResult", out.toString()));
             });
         }
     }

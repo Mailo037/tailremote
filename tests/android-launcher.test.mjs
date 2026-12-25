@@ -26,6 +26,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
 const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
 const { canHavePrompts, promptAccess, promptNote, takePrompt } = await import('../android/assets/prompts.js');
+const { followRun, readLan, startRun, wakeRelays } = await import('../android/assets/power.js');
 const { isNewerVersion, lanKey, updateRow, updateTarget } = await import('../android/assets/updates.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
@@ -165,4 +166,45 @@ test('the QR code of a PC keeps its key through scanning', () => {
   assert.equal(lanKey('http://192.168.1.42:7444/T/A3K9M7'), '');
   assert.equal(lanKey(`https://192.168.1.42:7444/T/A3K9M7.${key}`), '');
   assert.equal(lanKey('garbage'), '');
+});
+
+test('the app keeps only usable network cards of a PC', () => {
+  const card = { mac: 'AA:BB:CC:DD:EE:01', ip: '192.168.1.5', broadcast: '192.168.1.255', subnet: '192.168.1.0/24' };
+  const kept = { mac: card.mac, broadcast: card.broadcast, subnet: card.subnet };
+  assert.deepEqual(readLan([card]), [kept]);
+  assert.deepEqual(readLan(undefined), []);
+  assert.deepEqual(readLan({ 0: card }), []);
+  for (const bad of [null, { ...card, mac: 'AA-BB' }, { ...card, broadcast: '300.1.1.1' }, { ...card, broadcast: '1.1.1.1.' },
+    { ...card, subnet: '192.168.1.0' }, { ...card, subnet: '192.168.1.0/32' }]) {
+    assert.deepEqual(readLan([bad, card]), [kept], JSON.stringify(bad));
+  }
+});
+
+test('only an online PC in the same network can wake another one', () => {
+  const lan = (subnet) => [{ mac: 'AA:BB:CC:DD:EE:01', broadcast: '192.168.1.255', subnet }];
+  const host = { url: 'https://a.ts.net:7443', lan: lan('192.168.1.0/24') };
+  const near = { url: 'https://b.ts.net:7443', lan: lan('192.168.1.7/24') };
+  const off = { url: 'https://c.ts.net:7443', lan: lan('192.168.1.0/24') };
+  const far = { url: 'https://d.ts.net:7443', lan: lan('192.168.2.0/24') };
+  const plain = { url: 'http://192.168.1.9:7443', lan: lan('192.168.1.0/24') };
+  const unknown = { url: 'https://e.ts.net:7443' };
+  const all = [host, near, off, far, plain, unknown];
+  assert.deepEqual(wakeRelays(host, all, (h) => h !== off), [near]);
+  assert.deepEqual(wakeRelays(unknown, all, () => true), []);
+});
+
+test('a power action ends when the PC is on or off as wanted', () => {
+  const off = startRun('sleep', 0);
+  assert.equal(followRun(off, false, 1), 'wait'); // the PC did not confirm yet
+  off.sent = true;
+  assert.equal(followRun(off, true, 2), 'wait');
+  assert.equal(followRun(off, false, 3), 'wait');
+  assert.equal(followRun(off, true, 4), 'wait');
+  assert.equal(followRun(off, false, 5), 'wait');
+  assert.equal(followRun(off, false, 6), 'done');
+  const wake = { ...startRun('wake', 0), sent: true };
+  assert.equal(followRun(wake, false, 1), 'wait');
+  assert.equal(followRun(wake, false, 2), 'wait');
+  assert.equal(followRun(wake, true, 3), 'done');
+  assert.equal(followRun({ ...startRun('shutdown', 0), sent: true }, true, 10 * 60 * 1000), 'late');
 });

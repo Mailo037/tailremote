@@ -2,7 +2,8 @@
 """Runs the Android app in an emulator against a pretend PC.
 
 Covers what the JavaScript tests cannot: the background service, the notification, the reply to an
-approval prompt, and updating a PC from the phone, through Tailscale and in the local network. Needs a
+approval prompt, updating a PC, and turning it off and on again from the phone, through Tailscale and in
+the local network. Needs a
 booted emulator that allows `adb root`, and the Python package `cryptography`.
 
 Usage: emulator_test.py <apk> <folder for screenshots>
@@ -62,6 +63,21 @@ class Pc:
         self.calls: list[str] = []
         self.problems: list[str] = []
         self.version = "2.7.0"
+        self.asleep = False
+        self.power: list[dict] = []
+        self.wakes: list[dict] = []
+        self.subnet = "192.168.77.0/24"  # not the network of the emulator
+
+    def lan(self) -> list[dict]:
+        return [{"mac": "AA:BB:CC:DD:EE:01", "ip": self.subnet.replace("0/24", "5"),
+                 "broadcast": self.subnet.replace("0/24", "255"), "subnet": self.subnet}]
+
+    def turn_off(self, body: dict) -> tuple[int, dict]:
+        self.power.append(body)
+        if body["action"] == "shutdown" and not body.get("force"):
+            return 409, {"error": "Someone else is signed in", "code": "force-needed"}
+        self.asleep = True
+        return 200, {"ok": True}
 
     def show(self, kind: str) -> None:
         with self.changed:
@@ -89,7 +105,8 @@ class Pc:
         update = {"current": self.version, "state": "idle"}
         if self.version != "9.9.9":
             update.update(state="available", available="9.9.9")
-        return {"name": "Office", "platform": "windows", "update": update}
+        return {"name": "Office", "platform": "windows", "update": update, "lan": self.lan(),
+                "power": ["sleep", "shutdown"]}
 
     def install(self) -> dict:
         threading.Timer(4, lambda: setattr(self, "version", "9.9.9")).start()
@@ -112,6 +129,7 @@ class LanPc(Pc):
         self.sessions: dict[bytes, tuple[str, bytes, bytes, set[bytes]]] = {}
         self.allowed = False
         self.phones: set[tuple[str, str]] = set()
+        self.subnet = "10.0.2.0/24"
 
     @staticmethod
     def point(key) -> bytes:
@@ -174,6 +192,8 @@ class LanPc(Pc):
             return 200, {"ok": True, "updateAvailable": True, "update": self.status()["update"]}
         if action == "install":
             return 200, self.install()
+        if action == "power":
+            return self.turn_off(request["power"])
         return 400, {"error": "Invalid request"}
 
 
@@ -188,6 +208,9 @@ class LanHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if LAN.asleep:
+            self.close_connection = True
+            return
         for secret in (LAN.passcode, CODE):
             if secret.encode() in body:
                 LAN.problems.append(f"{self.path} has a readable secret")
@@ -221,6 +244,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
+        if PC.asleep:
+            self.close_connection = True
+            return
         if url.path == "/api/status":
             return self.send(200, PC.status())
         if url.path == "/api/uac":
@@ -232,6 +258,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         PC.calls.append(self.path)
+        if PC.asleep:
+            self.close_connection = True
+            return
         # The same rule as in registerTailnetAuth.
         if self.headers.get("Origin") != ORIGIN or self.headers.get("Host") != f"{NAME}:{PORT}":
             PC.problems.append(f"{self.path}: Origin {self.headers.get('Origin')}, Host {self.headers.get('Host')}")
@@ -245,6 +274,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "updateAvailable": True, "update": PC.status()["update"]})
         if self.path == "/api/update/install":
             return self.send(200, PC.install())
+        if self.path == "/api/power":
+            return self.send(*PC.turn_off(json.loads(body)))
+        if self.path == "/api/wake":
+            PC.wakes.append(json.loads(body))
+            LAN.asleep = False
+            return self.send(200, {"ok": True})
         self.send(404, {"error": "Not found"})
 
 
@@ -346,10 +381,10 @@ def main() -> int:
         shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
         data = f"/data/data/{APP}"
 
-        def save(host: dict) -> None:
+        def save(*hosts: dict) -> None:
             prefs = folder / "prefs.xml"
             prefs.write_text("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>"
-                             f'<string name="hosts">{escape(json.dumps([host]))}</string></map>')
+                             f'<string name="hosts">{escape(json.dumps(hosts))}</string></map>')
             shell(f"mkdir -p {data}/shared_prefs")
             adb("push", str(prefs), f"{data}/shared_prefs/tailremote_viewer.xml")
             shell(f"chown -R $(stat -c %u:%g {data}) {data}/shared_prefs && restorecon -R {data}")
@@ -445,11 +480,50 @@ def main() -> int:
         tap("Update", "Button")
         until("the PC installs the update over LAN", lambda: "install" in LAN.calls, 20)
         until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
+
+        # Turning the PC off and on again.
+        tap("Devices")
+        tap("Options for Studio")
+        tap("Shut down")
+        shot("11-lan-shutdown")
+        tap("Tap again to shut down")
+        until("the PC says that someone else is signed in", lambda: shows("Someone else is signed in on Studio"), 15)
+        tap("Options for Studio")
+        tap("Shut down")
+        tap("Tap again to shut down")
+        until("the PC shuts down anyway", lambda: LAN.asleep, 15)
+        until("it can be woken", lambda: find("Wake up", "Button"), 40)
+        assert [r["force"] for r in LAN.power] == [False, True], LAN.power
+        shot("12-lan-off")
+        # The emulator is in this network, so the phone wakes the PC itself.
+        tap("Wake up", "Button")
+        until("the phone waits for the PC", lambda: shows("Waking up"), 15)
+        LAN.asleep = False
+        until("the PC is back", lambda: shows("Online · v9.9.9"), 40)
+        assert not PC.wakes, PC.wakes
+
         LAN.passcode = "B4M7N9"
+        tap("Updates")
         tap("Check for updates")
         until("the app asks for the new QR code", lambda: shows("Studio has a new QR code"), 20)
-        shot("11-lan-passcode")
+        shot("13-lan-passcode")
         assert len(LAN.phones) == 1, LAN.phones
+
+        # A PC in another network is woken by a PC that is on there.
+        shell(f"am force-stop {APP}")
+        LAN.passcode, LAN.subnet, LAN.asleep = "A3K9M7", PC.subnet, True
+        save({"id": "h-1", "url": ORIGIN, "name": "Office", "customName": True, "platform": "windows"},
+             {"id": "h-2", "url": LAN.url(), "name": "Studio", "customName": True, "lan": LAN.lan()})
+        shell(f"am start -W -n {APP}/.MainActivity")
+        until("one PC is online", lambda: shows("Online · v9.9.9"), 60)
+        tap("Wake up", "Button")
+        until("the other PC sends the packet", lambda: len(PC.wakes) == 1, 20)
+        assert PC.wakes[0] == {"mac": "AA:BB:CC:DD:EE:01", "broadcast": "192.168.77.255"}, PC.wakes
+        tap("Options for Office")
+        tap("Sleep")
+        until("the PC goes to sleep", lambda: PC.asleep, 15)
+        until("it can be woken", lambda: find("Wake up", "Button"), 40)
+        shot("14-asleep")
 
         stored = shell(f"grep -r {CODE} {data} || true")
         assert not stored.strip(), f"The code was saved: {stored}"

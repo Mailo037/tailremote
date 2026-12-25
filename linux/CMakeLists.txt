@@ -130,6 +130,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_tailscale_proxy_peer.c
   src/host/tr_host_status.c
   src/host/tr_host_wake.c
+  src/host/tr_host_power.c
   src/host/tr_host_peers.c
   src/host/tr_host_media.c
   src/host/tr_host_offer.c

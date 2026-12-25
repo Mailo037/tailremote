@@ -252,9 +252,10 @@ void testRoutes() {
     const JsonDoc status = phone.request("status");
     CHECK(code(status) == 200 && status.root()["body"].str("platform") == "windows");
     CHECK(!status.root()["body"]["update"].str("current").empty());
+    CHECK(status.root()["body"]["lan"].isArray() && status.root()["body"]["power"].isArray());
 
     // The passcode opens sessions. Prompts and updates also need the user's consent.
-    for (const char* action : {"uac", "answer", "check", "install"}) {
+    for (const char* action : {"uac", "answer", "check", "install", "power"}) {
         const JsonDoc refused = phone.request(action, ",\"id\":\"1\",\"allow\":true");
         CHECK(code(refused) == 403 && refused.root()["body"].str("code") == "uac-not-allowed");
     }
@@ -284,6 +285,10 @@ void testRoutes() {
     CHECK(code(phone.request("answer", ",\"id\":\"1\"")) == 400);
     CHECK(code(phone.request("install")) == 409);
     CHECK(code(phone.request("format")) == 400);
+    // state.test keeps this PC on.
+    CHECK(code(phone.request("power", ",\"power\":{\"action\":\"sleep\"}")) == 200);
+    CHECK(code(phone.request("power", ",\"power\":{\"action\":\"restart\"}")) == 400);
+    CHECK(code(phone.request("power")) == 400);
 
     // Nobody can send a recorded message again, or change one.
     const std::string once = phone.message("{\"token\":\"A3K9M7\",\"action\":\"status\"}");

@@ -28,7 +28,7 @@ Este fork começou a partir do TailRemote 2.4.0.
 
 - **Uma única janela de desktop:** o Hub tem o mesmo design e o mesmo código no Windows, macOS e Linux. As versões para Windows já o incluem. macOS e Linux vão recebê-lo na próxima versão.
 - **Acesso dos espectadores:** escolha entre Controle total, Somente ver e Perguntar antes. Você pode alterar ou desconectar um espectador a qualquer momento.
-- **App para Android:** salve seus computadores, escaneie códigos QR, veja quem está online, responda às confirmações do Windows e atualize seus computadores e o app.
+- **App para Android:** salve seus computadores, escaneie códigos QR, veja quem está online, responda às confirmações do Windows, desligue e acorde seus computadores e atualize seus computadores e o app.
 - **Novo design do visualizador:** cinza e preto tranquilos, com uma barra de ferramentas que você pode mover ou encaixar em qualquer borda.
 - **Seus nomes e ícones de dispositivos:** escolha um nome, um ícone ou sua própria imagem para cada computador.
 
@@ -67,10 +67,12 @@ Se a conexão travar por causa de regras rígidas do Tailscale ou de um firewall
 - Compartilha a área de transferência e envia arquivos arrastando e soltando
 - Controles de toque para celulares e tablets
 - Adiciona telas virtuais, também para computadores sem monitor
-- Acorda computadores em suspensão pela rede
+- Suspende, desliga e acorda de novo seus outros computadores, pela janela de desktop e pelo app para Android
 - Desbloqueia remotamente a tela de bloqueio no Windows e no macOS
 
 Alguns recursos dependem do seu sistema e da sua placa de vídeo.
+
+Para acordar um computador, é usado o Wake-on-LAN. Funciona melhor a partir da suspensão. Depois de desligado, o Wake-on-LAN precisa estar ativado no BIOS do computador, e muitos só acordam então por cabo de rede. Um Mac desligado não pode ser acordado. Para acordar um computador de outro lugar, outro computador com TailRemote precisa estar ligado na rede dele.
 
 ## Decida quem pode fazer o quê
 

@@ -28,7 +28,7 @@ This fork started from TailRemote 2.4.0.
 
 - **One desktop window:** the Hub has the same design and the same code on Windows, macOS and Linux.
 - **Viewer access:** choose between full control, view only and ask first. You can change or disconnect a viewer at any time.
-- **Android app:** save your computers, scan QR codes, see who is online, answer Windows approval prompts, and update your computers and the app.
+- **Android app:** save your computers, scan QR codes, see who is online, answer Windows approval prompts, turn computers off and wake them, and update your computers and the app.
 - **New viewer design:** calm grey and black, with a toolbar you can move or dock to any edge.
 - **Your own device names and icons:** pick a name, an icon or your own image for each computer.
 
@@ -67,12 +67,14 @@ If the connection hangs with strict Tailscale rules or a firewall, allow `tcp:74
 - Share the clipboard and send files by drag and drop
 - Touch controls for phones and tablets
 - Add virtual displays, also for computers without a monitor
-- Wake sleeping computers over the network
+- Put your other computers to sleep, shut them down, and wake them again, from the desktop window and the Android app
 - Unlock the lock screen remotely on Windows and macOS
 - List, open and update your computers from the terminal, also with AI agents
 - Answer Windows approval prompts (UAC) from the viewer or from a notification on your other computers and your Android phone, including the password or PIN
 
 Some features depend on your system and graphics card.
+
+Waking a computer uses Wake-on-LAN. It works best from sleep. After a shutdown, Wake-on-LAN must be on in the computer's BIOS, and many computers then only wake over a network cable. A Mac cannot be woken after a shutdown. To wake a computer from another place, one more computer with TailRemote must be on in its network.
 
 ## Decide who may do what
 

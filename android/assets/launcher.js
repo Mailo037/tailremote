@@ -1,4 +1,5 @@
 import { createPromptsScreen } from './prompts.js';
+import { followRun, readLan, startRun, wakeRelays } from './power.js';
 import { isNewerVersion, lanKey, updateRow, updateTarget } from './updates.js';
 
 export const DICT = {
@@ -77,6 +78,19 @@ export const DICT = {
     'update.restarting': 'Restarting…',
     'update.done': '{name} now runs v{ver}',
     'update.timeout': '{name} did not come back with the new version',
+    'power.wake': 'Wake up',
+    'power.sleep': 'Sleep',
+    'power.shutdown': 'Shut down',
+    'power.confirmShutdown': 'Tap again to shut down',
+    'power.running.wake': 'Waking up…',
+    'power.running.sleep': 'Going to sleep…',
+    'power.running.shutdown': 'Shutting down…',
+    'power.force': 'Someone else is signed in on {name}. Shut down again to do it anyway.',
+    'power.failed': 'That did not work on {name}',
+    'power.otherNetwork': 'To wake {name}, this phone or another PC that is on must be in its network',
+    'power.late.wake': '{name} did not wake up. After a shutdown, Wake-on-LAN must be on in its BIOS.',
+    'power.late.sleep': '{name} is still online',
+    'power.late.shutdown': '{name} is still on. An open program may be holding it up.',
     'action.refresh': 'Refresh',
     'action.close': 'Close',
     'action.more': 'Options for {name}',
@@ -206,6 +220,19 @@ export const DICT = {
     'update.restarting': 'Startet neu…',
     'update.done': '{name} läuft jetzt mit v{ver}',
     'update.timeout': '{name} hat sich nicht mit der neuen Version zurückgemeldet',
+    'power.wake': 'Aufwecken',
+    'power.sleep': 'Energie sparen',
+    'power.shutdown': 'Herunterfahren',
+    'power.confirmShutdown': 'Nochmal tippen zum Herunterfahren',
+    'power.running.wake': 'Wacht auf…',
+    'power.running.sleep': 'Geht schlafen…',
+    'power.running.shutdown': 'Fährt herunter…',
+    'power.force': 'Auf {name} ist noch jemand angemeldet. Fahre noch einmal herunter, um es trotzdem zu tun.',
+    'power.failed': 'Das hat auf {name} nicht geklappt',
+    'power.otherNetwork': 'Zum Aufwecken von {name} muss dieses Handy oder ein anderer eingeschalteter PC in dessen Netzwerk sein',
+    'power.late.wake': '{name} ist nicht aufgewacht. Nach dem Herunterfahren muss Wake-on-LAN im BIOS eingeschaltet sein.',
+    'power.late.sleep': '{name} ist noch online',
+    'power.late.shutdown': '{name} ist noch an. Vielleicht hält ein offenes Programm es auf.',
     'action.refresh': 'Aktualisieren',
     'action.close': 'Schließen',
     'action.more': 'Optionen für {name}',
@@ -343,6 +370,12 @@ const UI_ICONS = {
   edit: [
     ['path', { d: 'M10.8 2.8a1.5 1.5 0 0 1 2.1 2.1l-6.6 6.6-2.9.8.8-2.9 6.6-6.6Z', class: 'iconFill' }],
   ],
+  power: [
+    ['path', { d: 'M8 2.25v5.25M5 4.1a5.25 5.25 0 1 0 6 0' }],
+  ],
+  sleep: [
+    ['path', { d: 'M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z', class: 'iconFill' }],
+  ],
   connect: [
     ['path', { d: 'M6 3.75h6.25V10M12.25 3.75 5.25 10.75M4.5 6.25H3.75a1.5 1.5 0 0 0-1.5 1.5v4.5a1.5 1.5 0 0 0 1.5 1.5h4.5a1.5 1.5 0 0 0 1.5-1.5v-.75' }],
   ],
@@ -419,6 +452,10 @@ let updatePollTimer = 0;
 // PCs that install an update right now: id -> { from: version before, until: time limit }.
 const updatesRunning = new Map();
 const UPDATE_TIMEOUT_MS = 10 * 60 * 1000;
+// PCs that wake up or turn off right now: id -> the run from startRun().
+const powerRuns = new Map();
+// PCs where someone else is signed in. The next Shut down goes ahead anyway.
+const forceShutdown = new Set();
 let editingId = null;
 let selectedIcon = '';
 let selectedCustomImage = '';
@@ -559,7 +596,7 @@ function saveData() {
   } catch {}
 }
 
-function showToast(msg) {
+function showToast(msg, ms = 2400) {
   const el = $('toast');
   el.textContent = msg;
   el.hidden = false;
@@ -570,7 +607,7 @@ function showToast(msg) {
     setTimeout(() => {
       if (!el.classList.contains('visible')) el.hidden = true;
     }, 200);
-  }, 2400);
+  }, ms);
 }
 
 function connectToHost(host) {
@@ -730,7 +767,7 @@ function scheduleUpdatePollIfNeeded() {
   clearTimeout(updatePollTimer);
   const active = hosts.filter((h) => {
     const st = statusById.get(h.id);
-    return updatesRunning.has(h.id) || ['downloading', 'verifying', 'installing'].includes(st?.updateState);
+    return updatesRunning.has(h.id) || powerRuns.has(h.id) || ['downloading', 'verifying', 'installing'].includes(st?.updateState);
   });
   if (!active.length) return;
   updatePollTimer = setTimeout(() => {
@@ -740,7 +777,53 @@ function scheduleUpdatePollIfNeeded() {
   }, 1800);
 }
 
+/** `action` is `wake`, `sleep` or `shutdown`. */
+function powerHost(host, action) {
+  if (powerRuns.has(host.id) || !nativeBridge?.powerHost) return;
+  powerRuns.set(host.id, startRun(action, Date.now()));
+  if (action === 'wake') {
+    const relays = wakeRelays(host, hosts, (h) => statusById.get(h.id)?.state === 'online');
+    nativeBridge.wakeHost(host.id, JSON.stringify(host.lan),
+      JSON.stringify(relays.map((h) => ({ url: h.url, name: hostLabel(h) }))));
+  } else {
+    nativeBridge.powerHost(host.id, host.url, action, action === 'shutdown' && forceShutdown.delete(host.id));
+  }
+  renderHosts();
+}
+
+function powerErrorText(res, name) {
+  // When another PC was asked to wake this one, that PC is the one that refused.
+  const asked = res.via || name;
+  switch (res.code) {
+    case 'force-needed': return t('power.force', { name });
+    case 'other-network': return t('power.otherNetwork', { name });
+    case 'approval_required': return t('update.approvalRequired', { name: asked });
+    case 'access_denied':
+    case 'access-denied': return t('update.accessDenied', { name: asked });
+    case 'uac-not-allowed': return t('prompts.refused', { name });
+    case 'wrong-passcode': return t('lan.passcode', { name });
+    default: return res.error || t('power.failed', { name });
+  }
+}
+
+/** Ends a power action when the PC is on or off as wanted, or takes too long. */
+function settlePower(host) {
+  const run = powerRuns.get(host.id);
+  if (!run) return;
+  const outcome = followRun(run, statusById.get(host.id)?.state === 'online', Date.now());
+  if (outcome === 'wait') return;
+  powerRuns.delete(host.id);
+  if (outcome === 'late') showToast(t('power.late.' + run.action, { name: hostLabel(host) }), 6000);
+}
+
+function canWake(host) {
+  const state = statusById.get(host.id);
+  return Boolean(host.lan?.length && nativeBridge?.wakeHost && !updatesRunning.has(host.id)
+    && (state?.state === 'offline' || state?.wasOffline));
+}
+
 function hostSubText(host, state) {
+  if (powerRuns.has(host.id)) return t('power.running.' + powerRuns.get(host.id).action);
   if (updatesRunning.has(host.id)) return t('update.installing');
   if (state.state === 'online') {
     return state.version ? `${t('status.online')} · v${state.version}` : t('status.online');
@@ -781,6 +864,14 @@ function createHostRow(host) {
     connect.textContent = t('action.connect');
     connect.onclick = () => connectToHost(host);
     row.append(connect);
+  } else if (canWake(host)) {
+    const wake = document.createElement('button');
+    wake.type = 'button';
+    wake.className = 'btn btnNeutral';
+    wake.textContent = t('power.wake');
+    wake.disabled = powerRuns.has(host.id);
+    wake.onclick = () => powerHost(host, 'wake');
+    row.append(wake);
   }
 
   const more = document.createElement('button');
@@ -1018,6 +1109,12 @@ function openHostMenu(host) {
 
 function fillHostMenu(host, addItem, menu) {
   let confirmDelete = false;
+  let confirmShutdown = false;
+  const addGap = () => {
+    const gap = document.createElement('div');
+    gap.className = 'menuGap';
+    menu.append(gap);
+  };
 
   addItem(t('action.connect'), {
     icon: createIcon('connect'),
@@ -1027,6 +1124,15 @@ function fillHostMenu(host, addItem, menu) {
     },
   });
   const hostSt = statusById.get(host.id);
+  if (canWake(host) && !powerRuns.has(host.id)) {
+    addItem(t('power.wake'), {
+      icon: createIcon('power'),
+      onClick: (_, __, done) => {
+        done();
+        powerHost(host, 'wake');
+      },
+    });
+  }
   if (hostSt?.state === 'online') {
     const target = updatesRunning.has(host.id) ? '' : updateTarget(hostSt, appUpdateState.latestVersion);
     if (target) {
@@ -1068,10 +1174,34 @@ function fillHostMenu(host, addItem, menu) {
     },
   });
 
-  const gap = document.createElement('div');
-  gap.className = 'menuGap';
-  menu.append(gap);
+  const power = hostSt?.state === 'online' && !powerRuns.has(host.id) ? hostSt.power || [] : [];
+  if (power.length) addGap();
+  if (power.includes('sleep')) {
+    addItem(t('power.sleep'), {
+      icon: createIcon('sleep'),
+      onClick: (_, __, done) => {
+        done();
+        powerHost(host, 'sleep');
+      },
+    });
+  }
+  if (power.includes('shutdown')) {
+    addItem(t('power.shutdown'), {
+      icon: createIcon('power'),
+      danger: true,
+      onClick: (_, span, done) => {
+        if (!confirmShutdown) {
+          confirmShutdown = true;
+          span.textContent = t('power.confirmShutdown');
+          return;
+        }
+        done();
+        powerHost(host, 'shutdown');
+      },
+    });
+  }
 
+  addGap();
   addItem(t('action.remove'), {
     icon: createIcon('remove'),
     danger: true,
@@ -1572,6 +1702,24 @@ window.__onHostUpdateResult = (id, rawJson) => {
   }
 };
 
+window.__onPowerResult = (rawJson) => {
+  try {
+    const res = JSON.parse(rawJson);
+    const host = hosts.find((h) => h.id === res?.host);
+    const run = powerRuns.get(res?.host);
+    if (!host || !run) return;
+    if (res.ok) {
+      run.sent = true;
+    } else {
+      powerRuns.delete(host.id);
+      if (res.code === 'force-needed') forceShutdown.add(host.id);
+      showToast(powerErrorText(res, hostLabel(host)), 6000);
+    }
+    renderHosts();
+    scheduleUpdatePollIfNeeded();
+  } catch {}
+};
+
 window.__onHostPingResult = (id, rawJson) => {
   try {
     const res = JSON.parse(rawJson);
@@ -1587,8 +1735,14 @@ window.__onHostPingResult = (id, rawJson) => {
         updateProgress: Number(res.updateProgress || 0),
         updateNotes: res.updateNotes || '',
         updateError: res.updateError || '',
+        power: Array.isArray(res.power) ? res.power : [],
       });
       let changed = false;
+      const lan = readLan(res.lan);
+      if (lan.length && JSON.stringify(lan) !== JSON.stringify(host.lan)) {
+        host.lan = lan;
+        changed = true;
+      }
       if (res.name && !host.customName && host.name !== res.name) {
         host.name = res.name;
         changed = true;
@@ -1606,6 +1760,7 @@ window.__onHostPingResult = (id, rawJson) => {
       statusById.set(id, { state: 'offline' });
     }
     settleUpdate(host);
+    settlePower(host);
     renderHosts();
     scheduleUpdatePollIfNeeded();
   } catch {}
@@ -1663,7 +1818,10 @@ function pingAllHosts() {
   }
   for (const host of hosts) {
     // Keep a device usable while it is being re-checked.
-    if (statusById.get(host.id)?.state !== 'online') statusById.set(host.id, { state: 'checking' });
+    const before = statusById.get(host.id);
+    if (before?.state !== 'online') {
+      statusById.set(host.id, { state: 'checking', wasOffline: before?.state === 'offline' || before?.wasOffline });
+    }
     if (nativeBridge?.pingHost) {
       nativeBridge.pingHost(host.id, host.url);
     }
@@ -1767,6 +1925,8 @@ function init() {
     if (editingId) {
       const target = hosts.find((h) => h.id === editingId);
       if (target) {
+        // Another address can be another PC. Its next answer brings its own network cards.
+        if (target.url !== url) delete target.lan;
         target.url = url;
         target.name = enteredName || defaultHostName(url);
         target.customName = Boolean(enteredName);

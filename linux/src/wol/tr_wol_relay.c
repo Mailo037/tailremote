@@ -1,9 +1,12 @@
 #include "tr_wol_internal.h"
 #include "util/tr_curl.h"
+#include "../../../shared/viewer_access.h"
 
 #include <ctype.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/random.h>
 #include <time.h>
 
 static int64_t wol_now_ms(void) {
@@ -19,6 +22,62 @@ static bool is_valid_relay_host(const char *dns) {
         if (!(isalnum(c) || c == '.' || c == '-')) return false;
     }
     return true;
+}
+
+/* Identifies this program to other hosts while it runs, like the viewer does in a browser. */
+static char g_viewer_key[33];
+
+static void make_viewer_key(void) {
+    uint8_t raw[16];
+    if (getrandom(raw, sizeof(raw), 0) != (ssize_t)sizeof(raw)) return;
+    for (size_t i = 0; i < sizeof(raw); ++i) {
+        snprintf(g_viewer_key + 2 * i, 3, "%02x", raw[i]);
+    }
+}
+
+/* Returns the HTTP status, or -1 without an answer. */
+static long relay_post(const tr_curl_api_t *curl, const char *dns, const char *path,
+                       const char *body, size_t body_len, long conn_ms, long total_ms,
+                       tr_curl_buf_t *resp) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, make_viewer_key);
+    void *easy = curl->easy_init();
+    if (!easy) return -1;
+
+    char url[340];
+    char origin_hdr[340];
+    char key_hdr[80];
+    snprintf(url, sizeof(url), "https://%s:7443%s", dns, path);
+    snprintf(origin_hdr, sizeof(origin_hdr), "Origin: https://%s:7443", dns);
+    snprintf(key_hdr, sizeof(key_hdr), TR_VIEWER_HEADER ": %s", g_viewer_key);
+
+    void *hdrs = NULL;
+    hdrs = curl->slist_append(hdrs, origin_hdr);
+    hdrs = curl->slist_append(hdrs, key_hdr);
+    hdrs = curl->slist_append(hdrs, "Content-Type: application/json");
+
+    resp->buf[0] = '\0';
+    resp->len = 0;
+    (void)curl->easy_setopt(easy, TR_CURLOPT_URL, url);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_POST, 1L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_POSTFIELDS, body);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_POSTFIELDSIZE, (long)body_len);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_HTTPHEADER, hdrs);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_FOLLOWLOCATION, 0L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_NOSIGNAL, 1L);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_PROXY, "");
+    (void)curl->easy_setopt(easy, TR_CURLOPT_CONNECTTIMEOUT_MS, conn_ms);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_TIMEOUT_MS, total_ms);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEFUNCTION, tr_curl_write_buf_cb);
+    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEDATA, resp);
+
+    long code = -1;
+    if (curl->easy_perform(easy) == 0) {
+        (void)curl->easy_getinfo(easy, TR_CURLINFO_RESPONSE_CODE, &code);
+    }
+    curl->slist_free_all(hdrs);
+    curl->easy_cleanup(easy);
+    return code;
 }
 
 int tr_wol_relay_https_timeout(const char *peer_dns, const char *mac, const char *broadcast,
@@ -43,10 +102,26 @@ int tr_wol_relay_https_timeout(const char *peer_dns, const char *mac, const char
         return -1;
     }
 
-    void *easy = curl->easy_init();
-    if (!easy) {
-        wol_set_error(err_buf, err_cap, NULL, 502, "Could not initialize HTTP client for WoL relay.");
-        return -1;
+    const int64_t give_up = wol_now_ms() + total_ms;
+    char resp_buf[8192];
+    tr_curl_buf_t resp = { .buf = resp_buf, .cap = sizeof(resp_buf), .len = 0 };
+
+    /* Only a viewer with full control may wake devices through another computer. */
+    long code = relay_post(curl, peer_dns, "/api/access/request", "{}", 2, conn_ms, total_ms, &resp);
+    if (code == 200) {
+        tr_jv_t *access = tr_json_parse(resp.buf, resp.len);
+        char role[16];
+        snprintf(role, sizeof(role), "%s", tr_jv_is_obj(access) ? tr_jv_str(tr_jv_get(access, "role"), "") : "");
+        tr_json_free(access);
+        if (strcmp(role, "control") != 0) {
+            char msg[192];
+            snprintf(msg, sizeof(msg),
+                     strcmp(role, "ask") == 0 ? "Allow this device in TailRemote on %.100s first."
+                                              : "%.100s does not let this device wake others.",
+                     peer_dns);
+            wol_set_error(err_buf, err_cap, NULL, 502, msg);
+            return -1;
+        }
     }
 
     tr_jb_t jb;
@@ -59,42 +134,14 @@ int tr_wol_relay_https_timeout(const char *peer_dns, const char *mac, const char
     tr_jb_obj_end(&jb);
     size_t blen = 0;
     char *body = tr_jb_take(&jb, &blen);
-
-    char url[340];
-    char origin_hdr[340];
-    snprintf(url, sizeof(url), "https://%s:7443/api/wake", peer_dns);
-    snprintf(origin_hdr, sizeof(origin_hdr), "Origin: https://%s:7443", peer_dns);
-
-    void *hdrs = NULL;
-    hdrs = curl->slist_append(hdrs, origin_hdr);
-    hdrs = curl->slist_append(hdrs, "Content-Type: application/json");
-
-    char resp_buf[8192];
-    resp_buf[0] = '\0';
-    tr_curl_buf_t resp = { .buf = resp_buf, .cap = sizeof(resp_buf), .len = 0 };
-
-    (void)curl->easy_setopt(easy, TR_CURLOPT_URL, url);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_POST, 1L);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_POSTFIELDS, body ? body : "{}");
-    (void)curl->easy_setopt(easy, TR_CURLOPT_POSTFIELDSIZE, (long)blen);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_HTTPHEADER, hdrs);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_FOLLOWLOCATION, 0L);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_NOSIGNAL, 1L);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_PROXY, "");
-    (void)curl->easy_setopt(easy, TR_CURLOPT_CONNECTTIMEOUT_MS, conn_ms);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_TIMEOUT_MS, total_ms);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEFUNCTION, tr_curl_write_buf_cb);
-    (void)curl->easy_setopt(easy, TR_CURLOPT_WRITEDATA, &resp);
-
-    int rc = curl->easy_perform(easy);
-    long code = 0;
-    (void)curl->easy_getinfo(easy, TR_CURLINFO_RESPONSE_CODE, &code);
-
-    curl->slist_free_all(hdrs);
-    curl->easy_cleanup(easy);
+    const int64_t left_ms = give_up - wol_now_ms();
+    if (code >= 0) {
+        code = left_ms > 0 && body
+                   ? relay_post(curl, peer_dns, "/api/wake", body, blen, conn_ms, (long)left_ms, &resp)
+                   : -1;
+    }
     free(body);
-
-    if (rc != 0) {
+    if (code < 0) {
         wol_set_error(err_buf, err_cap, NULL, 502, "Relay peer did not respond.");
         return -1;
     }

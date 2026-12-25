@@ -72,6 +72,7 @@
 - Three levels, in this order: the page title (`18px`), section titles (`13.5px`, bold), and groups. A group is one `--s1` surface with `--radius` that holds rows of at least `44px` with `2px` above and below, divided by `--s2` lines. Do not put a group into a group.
 - Icons stand on their own: a plain glyph in the text colour, never on a filled tile.
 - An approval prompt of another PC opens its own `380px` window in the bottom right corner. It shows a picture of the prompt, then the field, then Deny and Allow. It never takes the focus by itself.
+- Sleep and Shut down sit at the end of the device menu, below a gap. Shut down is red and asks once more in the same place. The row then says what happens until the device is really off or on.
 - The selected page has an `--s2` fill. An accent dot marks a page that needs attention: a waiting request on Access, an update on Info.
 - Info is the only place for versions and updates: this PC, its other devices, and the update button of each.
 
@@ -85,6 +86,7 @@
 - Online devices show a Connect button; tapping the row always connects. Offline devices only dim their icon.
 - A PC saved from its LAN / VPN QR code can do the same as one reached through Tailscale. When the QR code is old or missing its key, the row says to scan it again.
 - Devices shows Tailscale only when it is off or missing and a saved device needs it (or none is saved yet).
+- An offline PC shows **Wake up** in its row where an online one shows Connect. Sleep and Shut down form their own group in the menu, above Remove.
 - Android Back closes an open sheet or menu first, then returns to Devices, then leaves the app.
 
 ## Exceptions & Reasons

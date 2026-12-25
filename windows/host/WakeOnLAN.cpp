@@ -13,9 +13,11 @@
 #include "HttpClient.h"
 #include "I18n.h"
 #include "Json.h"
+#include "ProtectedFs.h"
 #include "SettingsStore.h"
 #include "SmallContainers.h"
 #include "Tailnet.h"
+#include "../../shared/viewer_access.h"
 #else
 #include <arpa/inet.h>
 #endif
@@ -86,20 +88,33 @@ bool relayWakeHttp(const std::string& dns, std::string_view mac, std::string_vie
         return false;
     }
     std::wstring hostW(dns.begin(), dns.end());
+    // Only a viewer with full control may wake devices through another one.
+    static const std::wstring viewerKey = fs::randomHexNonce(16);
+    const std::wstring headers = L"Origin: https://" + hostW + L":7443\r\nContent-Type: application/json\r\n" +
+                                 L"" TR_VIEWER_HEADER ": " + viewerKey + L"\r\n";
+    const auto post = [&](const wchar_t* path, const std::string& body) {
+        tv::http::RequestOptions opts;
+        opts.method = L"POST";
+        opts.path = path;
+        opts.headers = headers.c_str();
+        opts.body = body;
+        opts.secure = true;
+        opts.maxBytes = 32768;
+        return tv::http::requestDirect(hostW.c_str(), 7443, opts, 2000, 2000, 3000, 5000);
+    };
+    auto access = post(L"/api/access/request", "{}");
+    if (access.transportOk && access.status == 200) {
+        const auto role = JsonDoc::parse(access.body).root().str("role");
+        if (role != "control") {
+            errOut = role == "ask" ? "Allow this device in TailRemote on " + dns + " first."
+                                   : dns + " does not let this device wake others.";
+            return false;
+        }
+    }
     auto bodyDoc = MutJsonDoc::object();
     bodyDoc.root().set("mac", mac);
     if (!broadcast.empty()) bodyDoc.root().set("broadcast", broadcast);
-    std::string body = bodyDoc.dump();
-    std::wstring headers = L"Origin: https://" + hostW + L":7443\r\nContent-Type: application/json\r\n";
-
-    tv::http::RequestOptions opts;
-    opts.method = L"POST";
-    opts.path = L"/api/wake";
-    opts.headers = headers.c_str();
-    opts.body = body;
-    opts.secure = true;
-    opts.maxBytes = 32768;
-    auto resp = tv::http::requestDirect(hostW.c_str(), 7443, opts, 2000, 2000, 3000, 5000);
+    auto resp = post(L"/api/wake", bodyDoc.dump());
     if (!resp.transportOk) {
         errOut = "Relay peer did not respond.";
         return false;
@@ -416,17 +431,22 @@ WakeResult wakeInterfaces(const std::vector<LanInterface>& interfaces, std::stri
         return {false, false, {}, {}, "Invalid broadcast IPv4 address.", 400};
     }
     const auto localLANs = activeLanInterfaces();
+    // A PC with cable and Wi-Fi may only listen on one of them, so every matching adapter gets a packet.
+    std::string wokenMac, localErr;
+    int localStatus = 500;
     for (const auto& iface : interfaces) {
         if ((iface.subnet.empty() && iface.ip.empty()) || matchesSubnet(localLANs, iface.subnet, iface.ip)) {
             const std::string_view bcast = !broadcastOverride.empty() ? broadcastOverride : std::string_view(iface.broadcast);
-            std::string err;
-            int status = 500;
-            if (!sendMagicPacket(iface.mac, bcast, &err, &status)) {
-                return {false, false, {}, {}, err.empty() ? "Could not send Wake-on-LAN packet." : std::move(err), status};
+            if (sendMagicPacket(iface.mac, bcast, &localErr, &localStatus)) {
+                if (wokenMac.empty()) wokenMac = iface.mac;
+            } else if (localErr.empty()) {
+                localErr = "Could not send Wake-on-LAN packet.";
             }
-            return {true, false, iface.mac, localDeviceName.empty() ? "This PC" : std::string(localDeviceName), {}, 200};
         }
     }
+    if (!wokenMac.empty())
+        return {true, false, wokenMac, localDeviceName.empty() ? "This PC" : std::string(localDeviceName), {}, 200};
+    if (!localErr.empty()) return {false, false, {}, {}, std::move(localErr), localStatus};
     std::string lastErr;
     for (const auto& iface : interfaces) {
         const std::string_view bcast = !broadcastOverride.empty() ? broadcastOverride : std::string_view(iface.broadcast);

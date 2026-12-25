@@ -43,5 +43,6 @@ export function readPeerStatus(json) {
     phase: typeof update.state === 'string' ? update.state : 'idle',
     progress: Math.max(0, Math.min(1, Number(update.progress) || 0)),
     error: typeof update.error === 'string' ? update.error : '',
+    power: ['sleep', 'shutdown'].filter((action) => Array.isArray(json?.power) && json.power.includes(action)),
   };
 }

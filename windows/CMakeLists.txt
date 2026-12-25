@@ -144,6 +144,7 @@ add_library(host STATIC
   host/HttpClient.cpp
   host/Preferences.cpp
   host/Peer.cpp
+  host/Power.cpp
   host/Service.cpp
   host/cli/Cli.cpp
   host/cli/CliStatus.cpp

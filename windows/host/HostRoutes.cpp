@@ -1,6 +1,7 @@
 #include "HostInternal.h"
 #include "DisplayModes.h"
 #include "media/DesktopSync.h"
+#include "Power.h"
 #include "Service.h"
 #include "VirtualDisplay.h"
 #include "WakeOnLAN.h"
@@ -164,6 +165,33 @@ void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s) {
     }
 }
 
+void writeLanList(MutJsonVal arr, const std::vector<LanInterface>& lans) {
+    for (const auto& iface : lans) {
+        arr.pushObj().set("mac", iface.mac)
+            .set("ip", iface.ip)
+            .set("broadcast", iface.broadcast)
+            .set("subnet", iface.subnet);
+    }
+}
+void writePowerActions(MutJsonVal arr) {
+    if (power::canSleep()) arr.push("sleep");
+    arr.push("shutdown");
+}
+Outcome changePower(HostState& state, JsonVal body) {
+    const auto action = body.isObject() ? power::parse(body.str("action")) : std::nullopt;
+    power::Result result{400, "invalid", "Expected sleep or shutdown"};
+    // Tests must never turn off the PC they run on.
+    if (action) result = state.test ? power::Result{} : power::request(*action, body.boolean("force", false));
+    Outcome out{result.status};
+    if (result.status == 200) {
+        out.doc.root().set("ok", true);
+    } else {
+        out.doc.root().set("error", result.error);
+        if (!result.code.empty()) out.doc.root().set("code", result.code);
+    }
+    return out;
+}
+
 void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     registerAccessRoutes(srv, isDirect, state);
     auto& test = state.test;
@@ -184,16 +212,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     auto& restorePending = state.restorePending;
     auto& idleSince = state.idleSince;
     auto ownerOf = [isDirect](const Req& r) { return isDirect ? directPeerIP(r) : peerIP(r); };
-    auto writeLanList = [](MutJsonVal arr, const std::vector<LanInterface>& lans) {
-        for (const auto& iface : lans) {
-            auto row = arr.pushObj();
-            row.set("mac", iface.mac)
-               .set("ip", iface.ip)
-               .set("broadcast", iface.broadcast)
-               .set("subnet", iface.subnet);
-        }
-    };
-    srv.Get("/api/device", [&, ownerOf, isDirect, writeLanList](const Req& r, Res& res){
+    srv.Get("/api/device", [&, ownerOf, isDirect](const Req& r, Res& res){
         const std::string caller = ownerOf(r);
         bool viewing = false;
         if (!caller.empty()) {
@@ -346,6 +365,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         writeUpdateStatus(payload.addObj("update"), updateSnap);
         writeDirectStatus(payload.addObj("direct"), directCfgSnap, directErrSnap, hostLocal);
         writeLanList(payload.addArr("lan"), localLans);
+        writePowerActions(payload.addArr("power"));
         if (!cachedPeers.empty()) {
             struct WakeableRow {
                 std::string id, name, deviceType, mac, broadcast, subnet, lastSeen;
@@ -483,6 +503,10 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         auto out = MutJsonDoc::object();
         out.root().set("ok", true).set("mac", *mac).set("via", deviceName()).set("relayed", false);
         reply(res, out);
+    });
+    srv.Post("/api/power", [&state](const Req& r, Res& res) {
+        const Outcome out = changePower(state, parseBody(r.body).root());
+        reply(res, out.doc, out.status);
     });
     srv.Post("/api/update/check", [&, isDirect](const Req& r, Res& res) {
         if (isDirect) return replyError(res, "Tailnet access required.", 403);

@@ -28,7 +28,7 @@ Este fork partió de TailRemote 2.4.0.
 
 - **Una sola ventana de escritorio:** el Hub tiene el mismo diseño y el mismo código en Windows, macOS y Linux. Las versiones de Windows ya lo incluyen. macOS y Linux lo tendrán con la próxima versión.
 - **Acceso de los espectadores:** elige entre Control total, Solo ver y Preguntar antes. Puedes cambiar o desconectar a un espectador en cualquier momento.
-- **App para Android:** guarda tus ordenadores, escanea códigos QR, mira quién está en línea, responde a las confirmaciones de Windows y actualiza tus ordenadores y la app.
+- **App para Android:** guarda tus ordenadores, escanea códigos QR, mira quién está en línea, responde a las confirmaciones de Windows, apaga y despierta tus ordenadores y actualiza tus ordenadores y la app.
 - **Nuevo diseño del visor:** gris y negro tranquilos, con una barra de herramientas que puedes mover o acoplar a cualquier borde.
 - **Tus propios nombres e iconos:** elige un nombre, un icono o tu propia imagen para cada ordenador.
 
@@ -67,10 +67,12 @@ Si la conexión se queda colgada por reglas estrictas de Tailscale o un cortafue
 - Compartir el portapapeles y enviar archivos arrastrando y soltando
 - Controles táctiles para teléfonos y tabletas
 - Añadir pantallas virtuales, también para ordenadores sin monitor
-- Despertar ordenadores en suspensión a través de la red
+- Suspender, apagar y volver a despertar tus otros ordenadores desde la ventana de escritorio y la app para Android
 - Desbloquear a distancia la pantalla de bloqueo en Windows y macOS
 
 Algunas funciones dependen de tu sistema y tu tarjeta gráfica.
+
+Para despertar un ordenador se usa Wake-on-LAN. Funciona mejor desde la suspensión. Tras apagarlo, Wake-on-LAN debe estar activado en la BIOS del ordenador, y muchos solo se despiertan entonces por cable de red. Un Mac apagado no se puede despertar. Para despertar un ordenador desde otro lugar, debe haber otro ordenador con TailRemote encendido en su red.
 
 ## Decide quién puede hacer qué
 

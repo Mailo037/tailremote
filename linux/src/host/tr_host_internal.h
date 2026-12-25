@@ -194,6 +194,10 @@ void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
 void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
                          const tailhttp_req_t *req, bool is_direct_req, bool local);
 
+/* tr_host_power.c */
+void tr_host_power_support(bool *can_sleep, bool *can_shut_down);
+void tr_host_handle_power(tailhttp_conn_t *conn, const tailhttp_req_t *req);
+
 /* tr_host_wake.c: also used by `tailremote wake` without a running host. */
 void tr_host_wake_mac(const char *mac, const char *broadcast, const char *hostname,
                       tr_wol_wake_result_t *out);

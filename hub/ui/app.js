@@ -19,6 +19,10 @@ const STORAGE_ONBOARDED = 'tailremote.hub.onboarded';
 const REPO_URL = 'https://github.com/Mailo037/tailremote';
 const PEER_VERSION_MAX_AGE_MS = 5 * 60 * 1000;
 const PEER_UPDATE_TIMEOUT_MS = 6 * 60 * 1000;
+const POWER_POLL_MS = 2500;
+const SLEEP_TIMEOUT_MS = 45 * 1000;
+const SHUTDOWN_TIMEOUT_MS = 2 * 60 * 1000;
+const WAKE_TIMEOUT_MS = 2 * 60 * 1000;
 
 const PAGES = [
   ['share', 'connect', 'navShare'],
@@ -82,7 +86,12 @@ const state = {
   settingsBusy: false,
   unlockBusy: false,
   wakingPeers: new Set(),
-  wakeFeedback: new Map(),
+  /** Text under a device name for a while: waking, sleeping, or why it did not work. */
+  peerFeedback: new Map(),
+  /** The newest power action of each device. An older one stops following it. */
+  powerRuns: new Map(),
+  /** Devices where someone else is signed in. The next Shut down goes ahead anyway. */
+  forceShutdown: new Set(),
   overrides: loadOverrides(),
   qrCache: new Map(),
   editingPeerKey: null,
@@ -743,7 +752,7 @@ function renderDevices() {
     const isOnline = peer.available !== false;
     const isControlling = Boolean(peer.id && controlling.has(peer.id));
     const isWaking = state.wakingPeers.has(key);
-    const feedback = state.wakeFeedback.get(key);
+    const feedback = state.peerFeedback.get(key);
     const version = versionLabel(state.peerInfo.get(key)?.version);
 
     const row = document.createElement('div');
@@ -781,6 +790,7 @@ function renderDevices() {
     if (feedback && feedback.expiresAt > Date.now()) {
       subEl.textContent = feedback.text;
       subEl.classList.toggle('is-error', feedback.isError);
+      subEl.classList.add('is-wrapped');
     } else if (isControlling) {
       subEl.classList.add('is-accent');
       subEl.textContent = [t('controllingThisPc'), version].filter(Boolean).join(' · ');
@@ -1681,6 +1691,16 @@ async function watchPeerUpdate(peer, before, deadline) {
   if (state.page === 'info') renderPage();
 }
 
+/** Sends a request to another device as this Hub, which that device may have to allow first. */
+async function askPeer(peer, action) {
+  const res = await invoke('peer_request', { url: peerUrl(peer), action, viewerKey: viewerKey() });
+  let json = null;
+  try {
+    json = JSON.parse(res.body);
+  } catch {}
+  return { ...res, json };
+}
+
 async function updatePeer(peer) {
   const key = peerKey(peer);
   const before = state.peerInfo.get(key)?.version;
@@ -1689,31 +1709,22 @@ async function updatePeer(peer) {
     setPeerInfo(peer, { busy: false, message });
     renderPage();
   };
-  const request = async (action) => {
-    const res = await invoke('peer_request', { url: peerUrl(peer), action, viewerKey: viewerKey() });
-    let json = null;
-    try {
-      json = JSON.parse(res.body);
-    } catch {}
-    return { ...res, json };
-  };
-
   setPeerInfo(peer, { busy: true, message: '' });
   renderPage();
   try {
     const name = peerDisplayName(peer);
-    const access = await request('access');
+    const access = await askPeer(peer, 'access');
     // Hosts from before viewer access answer 404 and let every tailnet device update them.
     if (access.status !== 404) {
       const role = access.json?.role;
       if (role === 'ask') return fail(t('peerUpdateAsk', { name }));
       if (role !== 'control') return fail(access.json?.role ? t('peerUpdateDenied', { name }) : access.json?.error || access.error || t('updateFailed'));
     }
-    const check = await request('check');
+    const check = await askPeer(peer, 'check');
     if (!check.ok || !check.json?.updateAvailable) {
       return fail(check.json?.error || check.error || t('updateNoneForPeer', { name }));
     }
-    const install = await request('install');
+    const install = await askPeer(peer, 'install');
     if (!install.ok) return fail(install.json?.error || install.error || t('updateFailed'));
   } catch (err) {
     return fail(String(err || t('updateFailed')));
@@ -1973,20 +1984,75 @@ async function wakePeer(peer) {
     : await hostApi('POST', '/api/wake', { peer: target }, 12000);
   state.wakingPeers.delete(key);
   if (res.ok && res.json?.ok) {
-    state.wakeFeedback.set(key, {
-      text: t('wakeSent', { host: res.json.via || 'LAN' }),
-      isError: false,
-      expiresAt: Date.now() + 4500,
-    });
+    showPeerFeedback(peer, t('wakeSent', { host: res.json.via || 'LAN' }), { ms: WAKE_TIMEOUT_MS + 10000 });
+    followPower(peer, true, WAKE_TIMEOUT_MS, t('wakeLate', { name: peerDisplayName(peer) }));
   } else {
-    state.wakeFeedback.set(key, {
-      text: res.error || t('wakeFailed'),
-      isError: true,
-      expiresAt: Date.now() + 4500,
-    });
+    showPeerFeedback(peer, res.error || t('wakeFailed'), { isError: true });
   }
+}
+
+function showPeerFeedback(peer, text, { isError = false, ms = 9000 } = {}) {
+  state.peerFeedback.set(peerKey(peer), { text, isError, expiresAt: Date.now() + ms });
   renderDevices();
-  setTimeout(renderDevices, 4600);
+  setTimeout(renderDevices, ms + 100);
+}
+
+/** Waits until a device answers again, or no longer does. */
+async function followPower(peer, wantOnline, timeoutMs, lateText) {
+  const key = peerKey(peer);
+  const run = {};
+  state.powerRuns.set(key, run);
+  const deadline = Date.now() + timeoutMs;
+  let missed = 0;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, POWER_POLL_MS));
+    const answered = Boolean(invoke) && (await fetchPeerVersion(peer));
+    if (state.powerRuns.get(key) !== run) return;
+    missed = answered ? 0 : missed + 1;
+    // One lost answer is not enough to call a device off.
+    if (wantOnline ? answered : missed >= 2) {
+      state.powerRuns.delete(key);
+      state.peerFeedback.delete(key);
+      const shown = state.peers.find((p) => peerKey(p) === key);
+      if (shown) shown.available = wantOnline;
+      renderDevices();
+      discoverPeers();
+      return;
+    }
+  }
+  state.powerRuns.delete(key);
+  showPeerFeedback(peer, lateText, { isError: true, ms: 15000 });
+}
+
+/** Puts another device to sleep or shuts it down. */
+async function turnOffPeer(peer, action) {
+  const key = peerKey(peer);
+  if (!invoke || state.powerRuns.has(key)) return;
+  state.powerRuns.set(key, {});
+  const name = peerDisplayName(peer);
+  const sleep = action === 'sleep';
+  const fail = (message) => {
+    state.powerRuns.delete(key);
+    showPeerFeedback(peer, message, { isError: true });
+  };
+  const timeoutMs = sleep ? SLEEP_TIMEOUT_MS : SHUTDOWN_TIMEOUT_MS;
+  showPeerFeedback(peer, sleep ? t('sleeping') : t('shuttingDown'), { ms: timeoutMs + 30000 });
+  try {
+    const access = await askPeer(peer, 'access');
+    const role = access.json?.role;
+    if (role === 'ask') return fail(t('peerUpdateAsk', { name }));
+    if (role !== 'control') return fail(role ? t('powerDenied', { name }) : access.json?.error || access.error || t('powerFailed'));
+    const force = !sleep && state.forceShutdown.delete(key);
+    const res = await askPeer(peer, force ? 'shutdown-force' : action);
+    if (res.json?.code === 'force-needed') {
+      state.forceShutdown.add(key);
+      return fail(t('shutDownForce', { name }));
+    }
+    if (!res.ok) return fail(res.json?.error || res.error || t('powerFailed'));
+  } catch (err) {
+    return fail(String(err || t('powerFailed')));
+  }
+  followPower(peer, false, timeoutMs, sleep ? t('sleepLate', { name }) : t('shutDownLate', { name }));
 }
 
 // Custom Popup Menu (zero native dropdowns or context menus)
@@ -2009,6 +2075,7 @@ function openPopupMenu(items, x, y, alignRight = false) {
     btn.className = 'popup-item';
     if (item.selected) btn.classList.add('is-selected');
     if (item.danger) btn.classList.add('is-danger');
+    if (item.separated) btn.classList.add('is-separated');
     if (item.icon) btn.appendChild(createIcon(item.icon));
     const lbl = document.createElement('span');
     lbl.className = 'popup-item-label';
@@ -2016,6 +2083,11 @@ function openPopupMenu(items, x, y, alignRight = false) {
     btn.appendChild(lbl);
     if (item.selected) btn.appendChild(createIcon('check'));
     btn.addEventListener('click', () => {
+      // The first click asks, the second one does it.
+      if (item.confirm && lbl.textContent !== item.confirm) {
+        lbl.textContent = item.confirm;
+        return;
+      }
       closePopupMenu();
       item.onSelect();
     });
@@ -2077,6 +2149,20 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
     label: t('editDevice'),
     onSelect: () => openEditDeviceModal(peer),
   });
+  const power = isOnline ? state.peerInfo.get(peerKey(peer))?.power || [] : [];
+  if (power.includes('sleep')) {
+    items.push({ icon: 'sleep', label: t('sleep'), separated: true, onSelect: () => turnOffPeer(peer, 'sleep') });
+  }
+  if (power.includes('shutdown')) {
+    items.push({
+      icon: 'power',
+      label: t('shutDown'),
+      confirm: t('shutDownConfirm'),
+      danger: true,
+      separated: !power.includes('sleep'),
+      onSelect: () => turnOffPeer(peer, 'shutdown'),
+    });
+  }
   openPopupMenu(items, x, y, alignRight);
 }
 

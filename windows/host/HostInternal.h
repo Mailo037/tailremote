@@ -9,6 +9,7 @@
 #include "TailHTTP.h"
 #include "SmallContainers.h"
 #include "UacWatch.h"
+#include "WakeOnLAN.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -139,6 +140,10 @@ void registerUacRoutes(http::Server& srv, HostState& state);
 Outcome waitForUac(HostState& state, uint64_t seen, uint64_t holdSeconds, const std::atomic<bool>* stop,
                    const std::function<bool()>& allowed);
 Outcome answerUac(HostState& state, JsonVal body);
+void writeLanList(MutJsonVal arr, const std::vector<LanInterface>& lans);
+// What `POST /api/power` can do on this PC.
+void writePowerActions(MutJsonVal arr);
+Outcome changePower(HostState& state, JsonVal body);
 // Requests of the Android app in the local network.
 void loadLink(HostState& state);
 void registerLinkRoutes(http::Server& srv, HostState& state);

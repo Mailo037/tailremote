@@ -144,7 +144,8 @@ else
 fi
 # Sign from the inside out: the app's signature covers the signed Hub.
 codesign "${sign_flags[@]}" "$hub_app"
-codesign "${sign_flags[@]}" "$app"
+# The hardened runtime needs the entitlement to ask loginwindow for a shutdown.
+codesign "${sign_flags[@]}" --entitlements Packaging/TailRemote.entitlements "$app"
 codesign --verify --deep --strict "$app"
 # Finder tracks the bundle's modification time when refreshing its icon.
 touch "$app"

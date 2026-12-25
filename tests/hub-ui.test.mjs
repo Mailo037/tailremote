@@ -121,6 +121,8 @@ test('a device can update when it or this computer knows a newer version', () =>
 
 test('another host cannot send odd values into the Hub', () => {
   const info = readPeerStatus({ update: { current: '<img>', state: 5, progress: 'x', error: {} } });
-  assert.deepEqual(info, { version: '', available: '', phase: 'idle', progress: 0, error: '' });
+  assert.deepEqual(info, { version: '', available: '', phase: 'idle', progress: 0, error: '', power: [] });
+  assert.deepEqual(readPeerStatus({ power: 'sleep' }).power, []);
+  assert.deepEqual(readPeerStatus({ power: ['format', 'shutdown', 'sleep'] }).power, ['sleep', 'shutdown']);
   assert.ok(isUpdateRunning('downloading') && !isUpdateRunning('available'));
 });

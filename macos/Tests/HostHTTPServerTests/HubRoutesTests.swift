@@ -49,6 +49,30 @@ final class HubRoutesTests: XCTestCase {
     }
 
     @MainActor
+    func testPowerNeedsFullControl() async throws {
+        let host = HostController()
+        var calls: [String] = []
+        host.power.sleep = { calls.append("sleep") }
+        host.power.shutDown = { calls.append("shutdown") }
+        for mode in [TR_ASK, TR_VIEW] {
+            host.viewerAccess = tr_access()
+            host.viewerAccess.mode = mode
+            _ = try addViewer(host, address: "100.64.0.2")
+            let refused = try await post(host, "/api/power", ["action": "sleep"], local: false)
+            XCTAssertEqual(refused.status, 403)
+        }
+        XCTAssertEqual(calls, [])
+        host.viewerAccess = tr_access()
+        host.viewerAccess.mode = TR_CONTROL
+        _ = try addViewer(host, address: "100.64.0.2")
+        for (action, status) in [("sleep", 200), ("shutdown", 200), ("restart", 400)] {
+            let reply = try await post(host, "/api/power", ["action": action], local: false)
+            XCTAssertEqual(reply.status, status, action)
+        }
+        XCTAssertEqual(calls, ["sleep", "shutdown"])
+    }
+
+    @MainActor
     func testAccessChanges() async throws {
         let defaults = UserDefaults.standard
         let savedMode = defaults.string(forKey: "ViewerAccess")

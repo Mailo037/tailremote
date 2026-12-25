@@ -278,13 +278,37 @@ enum WakeOnLAN {
 
     // MARK: - Local vs Relay Routing
 
+    /// Identifies this app to other hosts while it runs, like the viewer does in a browser.
+    private static let viewerKey = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+
+    /// Only a viewer with full control may wake devices through another computer.
     static func relayWake(to peerURL: URL, mac: String, broadcast: String?) throws -> String {
-        var req = URLRequest(url: peerURL.appendingPathComponent("api/wake"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        let host = peerURL.host ?? "peer"
+        let access = try relayPost(to: peerURL, path: "api/access/request", payload: [:])
+        if access.code == 200, let role = access.json?["role"] as? String, role != "control" {
+            throw PlatformError(
+                role == "ask" ? "Allow this device in TailRemote on \(host) first." : "\(host) does not let this device wake others.",
+                status: 502
+            )
+        }
+        var payload: [String: Any] = ["mac": mac]
+        if let broadcast, !broadcast.isEmpty { payload["broadcast"] = broadcast }
+        let reply = try relayPost(to: peerURL, path: "api/wake", payload: payload)
+        guard reply.code == 200 else {
+            throw PlatformError((reply.json?["error"] as? String) ?? "Relay host returned HTTP \(reply.code).", status: 502)
+        }
+        if let via = reply.json?["via"] as? String, !via.isEmpty { return via }
+        return host
+    }
+
+    private static func relayPost(
+        to peerURL: URL, path: String, payload: [String: Any]
+    ) throws -> (code: Int, json: [String: Any]?) {
+        var req = URLRequest(url: peerURL.appendingPathComponent(path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
         req.httpMethod = "POST"
         req.setValue(peerURL.absoluteString, forHTTPHeaderField: "Origin")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var payload: [String: Any] = ["mac": mac]
-        if let broadcast, !broadcast.isEmpty { payload["broadcast"] = broadcast }
+        req.setValue(viewerKey, forHTTPHeaderField: "X-TailRemote-Viewer")
         req.httpBody = try JSONSerialization.data(withJSONObject: payload)
         final class Box: @unchecked Sendable {
             var data: Data?
@@ -301,13 +325,7 @@ enum WakeOnLAN {
         }.resume()
         sem.wait()
         if let error = box.error { throw error }
-        let code = (box.response as? HTTPURLResponse)?.statusCode ?? 0
-        let dict = box.data.flatMap { try? JSONObject.decode($0) }
-        guard code == 200 else {
-            throw PlatformError((dict?["error"] as? String) ?? "Relay host returned HTTP \(code).", status: 502)
-        }
-        if let via = dict?["via"] as? String, !via.isEmpty { return via }
-        return peerURL.host ?? "peer"
+        return ((box.response as? HTTPURLResponse)?.statusCode ?? 0, box.data.flatMap { try? JSONObject.decode($0) })
     }
 
     static func wake(

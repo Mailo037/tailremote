@@ -318,11 +318,16 @@ class HTTPContract(unittest.TestCase):
         for path, method in [('clipboard', 'GET'), ('clipboard', 'POST'), ('drop-target', 'GET'),
                              ('files/upload', 'POST'), ('files/download?token=known', 'GET'),
                              ('displays', 'POST'), ('displays/virtual', 'DELETE'), ('displays/1/mode', 'POST'),
-                             ('control-state', 'POST'), ('update/install', 'POST'), ('wake', 'POST')]:
+                             ('control-state', 'POST'), ('update/install', 'POST'), ('wake', 'POST'),
+                             ('power', 'POST')]:
             self.assertEqual(remote(path, method)[0], 403, path)
         self.assertEqual(manage(id=pending['id'], role='control'), 200)
         self.assertEqual(remote('access', 'POST')[0], 403)
         self.assertEqual(remote('files/download?token=missing')[0], 404)
+        self.assertIn('shutdown', json.loads(remote('status')[2])['power'])
+        for body, status in [(b'{"action":"sleep"}', 200), (b'{"action":"shutdown"}', 200),
+                             (b'{"action":"restart"}', 400), (b'{}', 400), (b'', 400)]:
+            self.assertEqual(self.request('/api/power', 'POST', h, body, port=p)[0], status, body)
         other = {**h, 'X-TailRemote-Viewer': 'b' * 32}
         self.assertEqual(remote('files/download?token=missing', headers=other)[0], 403)
         self.assertEqual(manage(id=pending['id'], role='denied'), 200)

@@ -61,6 +61,12 @@ void tr_host_handle_wake(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t 
     (void)h; (void)r; (void)d; (void)l;
     tailhttp_send_json(c, 200, "{}", 2, NULL);
 }
+static int g_power_calls;
+void tr_host_handle_power(tailhttp_conn_t *c, const tailhttp_req_t *r) {
+    (void)r;
+    g_power_calls++;
+    tailhttp_send_json(c, 200, "{}", 2, NULL);
+}
 void tr_host_handle_access(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r) {
     (void)h; (void)r;
     tailhttp_send_json(c, 200, "{}", 2, NULL);
@@ -340,6 +346,31 @@ int main(void) {
              "Connection: close\r\n\r\n"
              "{\"enabled\":false}");
     assert(send_http(main_port, req).status == 403);
+
+    /* 7. Sleep and shutdown need a viewer with full control */
+    const char *power_req =
+        "POST /api/%s HTTP/1.1\r\n"
+        "Host: linux.ts.net:7443\r\n"
+        "X-Forwarded-For: 100.64.0.99\r\n"
+        "Origin: https://linux.ts.net:7443\r\n"
+        "X-TailRemote-Viewer: 0123456789abcdef0123456789abcdef\r\n"
+        "Content-Length: 0\r\n"
+        "Connection: close\r\n\r\n";
+    snprintf(req, sizeof(req), power_req, "power");
+    assert(send_http(main_port, req).status == 403);
+    host->access.mode = TR_VIEW;
+    snprintf(req, sizeof(req), power_req, "access/request");
+    assert(send_http(main_port, req).status == 200);
+    snprintf(req, sizeof(req), power_req, "power");
+    assert(send_http(main_port, req).status == 403);
+    assert(g_power_calls == 0);
+    memset(&host->access, 0, sizeof(host->access));
+    host->access.mode = TR_CONTROL;
+    snprintf(req, sizeof(req), power_req, "access/request");
+    assert(send_http(main_port, req).status == 200);
+    snprintf(req, sizeof(req), power_req, "power");
+    assert(send_http(main_port, req).status == 200);
+    assert(g_power_calls == 1);
 
     tailhttp_stop(host->direct_http);
     tailhttp_destroy(host->direct_http);

@@ -74,7 +74,7 @@ extension HostController {
             "codecs": media.supportedCodecs, "localSettings": req.local,
             "update": AppUpdater.shared.remoteStatusPayload(),
             "direct": directStatusPayload(includeToken: req.local),
-            "lan": localLANs.map(\.dictionary)
+            "lan": localLANs.map(\.dictionary), "power": Self.powerActions
         ]
         if !req.direct {
             let wakeable = wakeablePeersPayload(localLANs: localLANs)

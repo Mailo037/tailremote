@@ -220,6 +220,13 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     }
     tr_jb_arr_end(&jb);
 
+    bool can_sleep = false, can_shut_down = false;
+    tr_host_power_support(&can_sleep, &can_shut_down);
+    tr_jb_kv_arr_begin(&jb, "power");
+    if (can_sleep) tr_jb_str(&jb, "sleep");
+    if (can_shut_down) tr_jb_str(&jb, "shutdown");
+    tr_jb_arr_end(&jb);
+
     if (!is_direct_req && lan_n > 0) {
         tr_wol_cached_peer_t cached[TR_WOL_MAX_CACHED_PEERS];
         size_t cached_n = tr_wol_cache_load(cached, TR_WOL_MAX_CACHED_PEERS);

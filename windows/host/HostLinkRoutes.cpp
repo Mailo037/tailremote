@@ -4,7 +4,7 @@
 #include <charconv>
 
 // The Android app in the local network, without Tailscale. HostLink.h describes the encryption.
-// Every request needs the passcode. Answering prompts and updating also need the user's consent in the Hub.
+// Every request needs the passcode. Answering prompts, updating and turning off also need the user's consent in the Hub.
 namespace tv::host_detail {
 namespace {
 constexpr size_t kMaxPhones = 16;
@@ -63,6 +63,9 @@ Outcome hostStatus(HostState& state) {
     Outcome out;
     out.doc.root().set("name", deviceName()).set("platform", "windows");
     writeUpdateStatus(out.doc.root().addObj("update"), state.updaterMgr.snapshot());
+    // Lets the phone wake this PC later.
+    writeLanList(out.doc.root().addArr("lan"), wol::activeLanInterfaces());
+    writePowerActions(out.doc.root().addArr("power"));
     return out;
 }
 
@@ -116,6 +119,7 @@ Outcome dispatch(HostState& state, const Req& req, const std::atomic<bool>* stop
     if (action == "answer") return answerUac(state, body);
     if (action == "check") return checkForUpdate(state);
     if (action == "install") return installUpdate(state);
+    if (action == "power") return changePower(state, body["power"]);
     return refusal(400, "invalid", "Invalid request");
 }
 } // namespace

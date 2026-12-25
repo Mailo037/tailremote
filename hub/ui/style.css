@@ -1074,6 +1074,11 @@ svg.ic .iconFill {
   transition: background 120ms var(--ease);
 }
 
+/* A gap keeps Sleep and Shut down away from the harmless actions. */
+.popup-item.is-separated {
+  margin-top: 10px;
+}
+
 .popup-item:hover {
   background: var(--s3);
 }

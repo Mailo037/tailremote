@@ -28,7 +28,7 @@ Dieser Fork basiert auf TailRemote 2.4.0.
 
 - **Ein Desktop-Fenster:** Der Hub hat unter Windows, macOS und Linux das gleiche Design und den gleichen Code. Die Windows-Versionen enthalten ihn schon. macOS und Linux bekommen ihn mit der nächsten Version.
 - **Zugriff für Zuschauer:** Wähle zwischen Vollzugriff, Nur zuschauen und Erst fragen. Du kannst einen Zuschauer jederzeit ändern oder trennen.
-- **Android-App:** Computer speichern, QR-Codes scannen, sehen, wer online ist, Admin-Abfragen von Windows beantworten und Computer sowie App aktualisieren.
+- **Android-App:** Computer speichern, QR-Codes scannen, sehen, wer online ist, Admin-Abfragen von Windows beantworten, Computer ausschalten und aufwecken und Computer sowie App aktualisieren.
 - **Neues Viewer-Design:** ruhiges Grau und Schwarz, mit einer Werkzeugleiste, die du verschieben oder an jeden Rand andocken kannst.
 - **Eigene Gerätenamen und Symbole:** Gib jedem Computer einen Namen, ein Symbol oder dein eigenes Bild.
 
@@ -67,10 +67,12 @@ Wenn die Verbindung bei strengen Tailscale-Regeln oder einer Firewall hängen bl
 - Die Zwischenablage teilen und Dateien per Drag-and-drop senden
 - Touch-Steuerung für Smartphones und Tablets
 - Virtuelle Bildschirme hinzufügen, auch für Computer ohne Monitor
-- Schlafende Computer über das Netzwerk aufwecken
+- Andere Computer in den Energiesparmodus versetzen, herunterfahren und wieder aufwecken, vom Desktop-Fenster und der Android-App aus
 - Den Sperrbildschirm unter Windows und macOS aus der Ferne entsperren
 
 Manche Funktionen hängen von deinem System und deiner Grafikkarte ab.
+
+Aufwecken nutzt Wake-on-LAN. Am besten klappt es aus dem Energiesparmodus. Nach dem Herunterfahren muss Wake-on-LAN im BIOS des Computers eingeschaltet sein, und viele Computer wachen dann nur über ein Netzwerkkabel auf. Ein heruntergefahrener Mac lässt sich nicht aufwecken. Um einen Computer von einem anderen Ort aus zu wecken, muss in seinem Netzwerk ein weiterer Computer mit TailRemote an sein.
 
 ## Bestimme, wer was darf
 

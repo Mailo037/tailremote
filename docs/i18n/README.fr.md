@@ -28,7 +28,7 @@ Ce fork est parti de TailRemote 2.4.0.
 
 - **Une seule fenêtre de bureau :** le Hub a le même design et le même code sur Windows, macOS et Linux. Les versions Windows l’incluent déjà. macOS et Linux l’auront avec la prochaine version.
 - **Accès des spectateurs :** choisissez entre Contrôle total, Lecture seule et Demander d’abord. Vous pouvez modifier ou déconnecter un spectateur à tout moment.
-- **Application Android :** enregistrez vos ordinateurs, scannez des codes QR, voyez qui est en ligne, répondez aux demandes de confirmation de Windows et mettez à jour vos ordinateurs et l’application.
+- **Application Android :** enregistrez vos ordinateurs, scannez des codes QR, voyez qui est en ligne, répondez aux demandes de confirmation de Windows, éteignez et réveillez vos ordinateurs, et mettez à jour vos ordinateurs et l’application.
 - **Nouveau design du visualiseur :** gris et noir apaisants, avec une barre d’outils que vous pouvez déplacer ou ancrer à n’importe quel bord.
 - **Vos noms et icônes d’appareils :** choisissez un nom, une icône ou votre propre image pour chaque ordinateur.
 
@@ -67,10 +67,12 @@ Si la connexion reste bloquée à cause de règles Tailscale strictes ou d’un 
 - Partager le presse-papiers et envoyer des fichiers par glisser-déposer
 - Commandes tactiles pour téléphones et tablettes
 - Ajouter des écrans virtuels, aussi pour les ordinateurs sans moniteur
-- Réveiller des ordinateurs en veille via le réseau
+- Mettre vos autres ordinateurs en veille, les éteindre et les réveiller, depuis la fenêtre de bureau et l’application Android
 - Déverrouiller à distance l’écran de verrouillage sur Windows et macOS
 
 Certaines fonctions dépendent de votre système et de votre carte graphique.
+
+Le réveil utilise Wake-on-LAN. Il fonctionne le mieux depuis la veille. Après un arrêt, Wake-on-LAN doit être activé dans le BIOS de l’ordinateur, et beaucoup d’ordinateurs ne se réveillent alors que par câble réseau. Un Mac éteint ne peut pas être réveillé. Pour réveiller un ordinateur depuis un autre endroit, un autre ordinateur avec TailRemote doit être allumé dans son réseau.
 
 ## Décidez qui peut faire quoi
 
