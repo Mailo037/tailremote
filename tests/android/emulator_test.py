@@ -106,6 +106,7 @@ class LanPc(Pc):
 
     def __init__(self) -> None:
         super().__init__()
+        self.version = "2.7.3"  # the first one with this feature
         self.passcode = "A3K9M7"
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.sessions: dict[bytes, tuple[str, bytes, bytes, set[bytes]]] = {}
@@ -421,7 +422,7 @@ def main() -> int:
         shell(f"am force-stop {APP}")
         save({"id": "h-2", "url": LAN.url(), "name": "10.0.2.2", "customName": False})
         shell(f"am start -W -n {APP}/.MainActivity")
-        until("the PC in the local network is online", lambda: shows("Studio") and shows("Online · v2.7.0"), 60)
+        until("the PC in the local network is online", lambda: shows("Studio") and shows("Online · v2.7.3"), 60)
         tap("Requests")
         until("the PC has to allow the phone", lambda: shows("Allow this phone in TailRemote on Studio"), 20)
         shot("10-lan-refused")
