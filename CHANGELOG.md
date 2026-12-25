@@ -3,6 +3,23 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.8.0 (2026-12-25)
+
+> Put your other computers to sleep, shut them down, and wake them again, from the desktop window and the Android app.
+
+### Highlights
+- **Turn computers off from anywhere**: The menu of every device that is online now has **Sleep** and **Shut down**, in the desktop window and in the Android app. Shut down asks once more before it happens. If someone else is signed in on a Windows PC, TailRemote tells you first, and only another Shut down goes ahead anyway.
+- **Wake them again from your phone**: A PC that is off shows **Wake up** in the Android app. In the same Wi-Fi the phone wakes it directly. From elsewhere, another computer with TailRemote that is on in the same network does it for you.
+- **See what happens**: The device says that it is going to sleep, shutting down, or waking up until it really is off or back online, and tells you when it takes too long.
+
+This needs version 2.8.0 on the computer you want to turn off, and full control there. With a PC saved from its LAN / VPN QR code, the PC also has to allow the phone under **Notifications**.
+
+Waking works best from sleep. After a shutdown, Wake-on-LAN must be on in the computer's BIOS, and many computers then only wake over a network cable. A Mac cannot be woken after a shutdown. The first shutdown of a Mac may need your approval on the Mac.
+
+### Fixes
+- **Waking a computer through another one**: Since 2.6.0, the other computer refused every request to send the wake signal. It works again when that computer gives yours full control.
+- **Waking a Windows PC with cable and Wi-Fi**: The wake signal now goes to every network card of the PC in your network, not only to the first one.
+
 ## v2.7.3 (2026-12-25)
 
 > Answer Windows approval prompts and update your PCs from your phone. Fixes installing on Windows accounts without administrator rights, and installing again right after an uninstall.
