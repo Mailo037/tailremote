@@ -45,7 +45,7 @@ Pegue os arquivos na [versão mais recente](https://github.com/Mailo037/tailremo
 | **Linux** | Ubuntu 24.04+ ou Debian com Wayland (amd64, arm64) | `.deb` | 2,4 MB |
 | **Android** (só visualizador) | Android 8 ou mais recente | `android.apk` | 0,1 MB |
 
-Os tamanhos são da versão 2.7.0.
+Os tamanhos são da versão 2.7.3.
 
 ## Primeiros passos
 

@@ -45,7 +45,7 @@
 | **Linux** | Ubuntu 24.04+ 또는 Wayland를 쓰는 Debian (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android** (뷰어 전용) | Android 8 이상 | `android.apk` | 0.1 MB |
 
-크기는 버전 2.7.0 기준입니다.
+크기는 버전 2.7.3 기준입니다.
 
 ## 시작하기
 

@@ -45,7 +45,7 @@ Descarga los archivos de la [última versión](https://github.com/Mailo037/tailr
 | **Linux** | Ubuntu 24.04+ o Debian con Wayland (amd64, arm64) | `.deb` | 2,4 MB |
 | **Android** (solo visor) | Android 8 o posterior | `android.apk` | 0,1 MB |
 
-Los tamaños son de la versión 2.7.0.
+Los tamaños son de la versión 2.7.3.
 
 ## Primeros pasos
 

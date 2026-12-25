@@ -45,7 +45,7 @@ Get the files from the [latest release](https://github.com/Mailo037/tailremote/r
 | **Linux** | Ubuntu 24.04+ or Debian with Wayland (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android** (viewer only) | Android 8 or newer | `android.apk` | 0.1 MB |
 
-Sizes are from version 2.7.0.
+Sizes are from version 2.7.3.
 
 ## Get started
 

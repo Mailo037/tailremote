@@ -45,7 +45,7 @@ Die Dateien findest du in der [neuesten Version](https://github.com/Mailo037/tai
 | **Linux** | Ubuntu 24.04+ oder Debian mit Wayland (amd64, arm64) | `.deb` | 2,4 MB |
 | **Android** (nur Viewer) | Android 8 oder neuer | `android.apk` | 0,1 MB |
 
-Die Größen stammen von Version 2.7.0.
+Die Größen stammen von Version 2.7.3.
 
 ## Erste Schritte
 

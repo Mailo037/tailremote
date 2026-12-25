@@ -45,7 +45,7 @@
 | **Linux** | Ubuntu 24.04+ 或使用 Wayland 的 Debian (amd64, arm64) | `.deb` | 2.4 MB |
 | **Android**（仅观看端） | Android 8 或更高版本 | `android.apk` | 0.1 MB |
 
-以上大小来自 2.7.0 版本。
+以上大小来自 2.7.3 版本。
 
 ## 开始使用
 
