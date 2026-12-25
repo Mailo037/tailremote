@@ -183,6 +183,11 @@ def find(text: str, kind: str = ""):
     return next((n for n in nodes() if n[0] == text and kind in n[1]), None)
 
 
+def shows(text: str) -> bool:
+    """True if the text is part of anything on screen. Android merges the texts inside a button."""
+    return any(text in n[0] for n in nodes())
+
+
 def tap(text: str, kind: str = "") -> None:
     node = until(f"'{text}' is on screen", lambda: find(text, kind))
     shell(f"input tap {node[2]} {node[3]}")
@@ -229,14 +234,16 @@ def main() -> int:
 
         shell(f"am start -W -n {APP}/.MainActivity")
         until("the app asks the PC for prompts", lambda: "110" in PC.holds, 60)
-        until("the PC is online", lambda: find("Online · v2.7.0"), 60)
+        until("the PC is online", lambda: shows("Online · v2.7.0"), 60)
         shot("1-devices")
         assert not service(), "Nothing may run in the background before the user turns it on"
 
         tap("Requests")
-        until("the PC may be answered", lambda: find("Ready"))
+        until("the PC may be answered", lambda: shows("Ready"))
         shot("2-requests")
-        tap("Office", "Switch" if find("Office", "Switch") else "ToggleButton")
+        switch = until("the switch of the PC", lambda: next(
+            (n for n in nodes() if n[0] == "Office" and re.search("Switch|Toggle|CheckBox", n[1])), None))
+        shell(f"input tap {switch[2]} {switch[3]}")
         until("the background service runs", service)
         shot("3-notifications-on")
 
@@ -263,10 +270,10 @@ def main() -> int:
             until(f"reply {attempt} arrived", lambda: len(PC.replies) == attempt, 15)
             if attempt == 1:
                 until("a refused code asks again",
-                      lambda: find("Windows is still asking. Check your entry and try again."))
+                      lambda: shows("Windows is still asking. Check your entry and try again."))
                 shot("7-again")
         assert all(r["allow"] is True and r["code"] == CODE for r in PC.replies), PC.replies
-        until("the prompt closes", lambda: find("No open prompts"))
+        until("the prompt closes", lambda: shows("No open prompts"))
 
         PC.show("confirm")
         tap("Deny", "Button")
@@ -277,7 +284,7 @@ def main() -> int:
         shot("8-updates")
         tap("Update", "Button")
         until("the PC installs the update", lambda: "/api/update/install" in PC.calls, 20)
-        until("the app shows the new version", lambda: find("v9.9.9 · Up to date"), 40)
+        until("the app shows the new version", lambda: shows("v9.9.9 · Up to date"), 40)
         shot("9-updated")
 
         # Installing over the running app must not end the notifications.
@@ -305,6 +312,6 @@ if __name__ == "__main__":
                 f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
             print("\n".join(str(n) for n in nodes()), file=sys.stderr)
             print("\n".join(line for line in adb("logcat", "-d", check=False).splitlines()
-                            if re.search(r"tailremote|AndroidRuntime|chromium", line, re.I))[-6000:], file=sys.stderr)
+                            if re.search(r"tailremote|AndroidRuntime: |chromium", line, re.I) and " D " not in line)[-6000:], file=sys.stderr)
             sys.exit(1)
         raise
