@@ -350,6 +350,33 @@ static bool hasReparsePoint(const std::wstring &p) {
     return fs::isReparsePoint(p);
 }
 
+// Uninstallers up to 2.7.0 leave a "delete TailRemote.exe at the next restart" behind, which would hit
+// the copy installed since then.
+static void cancelPendingDeletes(const std::vector<std::wstring> &paths) {
+    constexpr auto kSessionManager = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager";
+    constexpr auto kPending = L"PendingFileRenameOperations";
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kSessionManager, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &key) != ERROR_SUCCESS)
+        return;
+    DWORD type = 0, bytes = 0;
+    if (RegQueryValueExW(key, kPending, nullptr, &type, nullptr, &bytes) == ERROR_SUCCESS && type == REG_MULTI_SZ) {
+        std::vector<wchar_t> data(bytes / sizeof(wchar_t));
+        if (RegQueryValueExW(key, kPending, nullptr, &type, reinterpret_cast<LPBYTE>(data.data()), &bytes) ==
+                ERROR_SUCCESS && type == REG_MULTI_SZ) {
+            data.resize(bytes / sizeof(wchar_t));
+            if (auto kept = withoutPendingDeletes(data, paths)) {
+                if (kept->empty()) {
+                    RegDeleteValueW(key, kPending);
+                } else {
+                    RegSetValueExW(key, kPending, 0, REG_MULTI_SZ, reinterpret_cast<const BYTE *>(kept->data()),
+                                   DWORD(kept->size() * sizeof(wchar_t)));
+                }
+            }
+        }
+    }
+    RegCloseKey(key);
+}
+
 bool performInstall(const std::wstring &targetDirStr, bool installService, bool desktopShortcut,
                     std::wstring &errOut, uint32_t *codeOut) {
     if (codeOut) *codeOut = 0;
@@ -512,6 +539,7 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
     }
 
     auto hostExe = fs::join(targetDir, L"TailRemote.exe");
+    cancelPendingDeletes({hostExe});
     tv::ensureFirewallRules(hostExe);
 
     // Start Menu shortcut (always) + optional Desktop shortcut & system PATH
@@ -644,16 +672,23 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
 
         // Elevated deferred cleanup: wait for the setup UI (or self) to exit, then delete
         // TailRemote.exe / legacy Uninstall.exe and remove targetDir only if empty.
+        // A running program can be renamed. Under its own name, the deletion could hit a TailRemote that
+        // is installed again before the cleanup or the next restart.
         auto legacyUninstall = fs::join(targetDir, L"Uninstall.exe");
-        MoveFileExW(hostExe.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
-        MoveFileExW(legacyUninstall.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        auto leftoverExe = hostExe;
+        if (fs::exists(hostExe)) {
+            auto renamed = hostExe + L".removed-" + std::to_wstring(GetTickCount64());
+            if (MoveFileExW(hostExe.c_str(), renamed.c_str(), 0)) leftoverExe = renamed;
+            MoveFileExW(leftoverExe.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        }
+        if (fs::exists(legacyUninstall)) MoveFileExW(legacyUninstall.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
 
         DWORD waitPid = gSetupUiPid ? gSetupUiPid : GetCurrentProcessId();
         wchar_t sysDir[MAX_PATH]{};
         GetSystemDirectoryW(sysDir, ARRAYSIZE(sysDir));
         auto psExe = fs::join(fs::join(fs::join(sysDir, L"WindowsPowerShell"), L"v1.0"), L"powershell.exe");
         wchar_t *parentEnv = GetEnvironmentStringsW();
-        auto cleanup = buildDeferredUninstallCleanup(psExe, waitPid, hostExe, legacyUninstall, targetDir, parentEnv);
+        auto cleanup = buildDeferredUninstallCleanup(psExe, waitPid, leftoverExe, legacyUninstall, targetDir, parentEnv);
         if (parentEnv) FreeEnvironmentStringsW(parentEnv);
         STARTUPINFOW si{};
         si.cb = sizeof(si);

@@ -372,6 +372,32 @@ int main() {
 
         const wchar_t fakeParentEnv[] =
             L"PATH=C:\\Windows\0TR_UNINSTALL_DIR=C:\\stale\0TR_UNINSTALL_HOST=C:\\stale.exe\0";
+        {
+            const std::wstring exe = L"C:\\Program Files\\TailRemote\\TailRemote.exe";
+            auto pending = [](const std::vector<std::wstring>& items) {
+                std::vector<wchar_t> data;
+                for (const auto& item : items) {
+                    data.insert(data.end(), item.begin(), item.end());
+                    data.push_back(L'\0');
+                }
+                data.push_back(L'\0');
+                return data;
+            };
+            const std::wstring del = L"\\??\\c:\\program files\\tailremote\\TAILREMOTE.EXE";
+            const std::wstring other = L"\\??\\C:\\Windows\\Temp\\other.tmp";
+            const std::wstring target = L"!\\??\\C:\\Windows\\new.dll";
+            // Only the deletion goes. Other programs' entries keep their order and their empty destinations.
+            auto kept = installer::withoutPendingDeletes(pending({other, L"", del, L"", other, target}), {exe});
+            CHECK(kept && *kept == pending({other, L"", other, target}));
+            auto none = installer::withoutPendingDeletes(pending({del, L"", del, L""}), {exe});
+            CHECK(none && none->empty());
+            // A rename of the file, a longer name, or unreadable data is left alone.
+            CHECK(!installer::withoutPendingDeletes(pending({del, target}), {exe}));
+            CHECK(!installer::withoutPendingDeletes(pending({del + L".removed-1", L""}), {exe}));
+            CHECK(!installer::withoutPendingDeletes(pending({del}), {exe}));
+            CHECK(!installer::withoutPendingDeletes(std::vector<wchar_t>(del.begin(), del.end()), {exe}));
+            CHECK(!installer::withoutPendingDeletes({}, {exe}));
+        }
         auto unitCleanup = installer::buildDeferredUninstallCleanup(
             psExe, 4242, hostExe, legacyExe, targetDir, fakeParentEnv, 0);
         CHECK(unitCleanup.commandLine.find(specialDirName) == std::wstring::npos);

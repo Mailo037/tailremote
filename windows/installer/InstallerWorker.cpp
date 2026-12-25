@@ -79,6 +79,17 @@ bool launchTrayInActiveUserSession(const std::wstring &app, const std::wstring &
     return ok != FALSE;
 }
 
+void launchInstalledApp(const std::wstring &installDir, bool openPanel) {
+    auto app = tv::fs::join(installDir, L"TailRemote.exe");
+    if (!tv::fs::exists(app)) return;
+    if (isRunningAsSystem()) {
+        launchTrayInActiveUserSession(app, installDir, openPanel);
+    } else {
+        ShellExecuteW(nullptr, L"open", app.c_str(), openPanel ? nullptr : L"--tray", installDir.c_str(),
+                      SW_SHOWNORMAL);
+    }
+}
+
 } // namespace
 
 InstallerLaunchArgs parseInstallerCommandLine(const std::wstring &defaultDir, std::string &langOut) {
@@ -167,6 +178,7 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
                 }
                 CloseHandle(sei.hProcess);
             }
+            if (code == 0 && !args.uninstall) launchInstalledApp(installDir, args.openPanelAfterSilent);
             return static_cast<int>(code);
         }
         std::wstring err;
@@ -174,17 +186,10 @@ std::optional<int> runInstallerWorkerOrSilent(const InstallerLaunchArgs &args, c
         bool installSvc = args.silentRemoteUnlock.value_or(isServiceInstalled());
         bool ok = args.uninstall ? performUninstall(err, &code)
                                  : performInstall(installDir, installSvc, false, err, &code);
-        if (ok && !args.uninstall) {
-            auto app = tv::fs::join(installDir, L"TailRemote.exe");
-            if (tv::fs::exists(app)) {
-                if (isRunningAsSystem()) {
-                    launchTrayInActiveUserSession(app, installDir, args.openPanelAfterSilent);
-                } else {
-                    ShellExecuteW(nullptr, L"open", app.c_str(), args.openPanelAfterSilent ? nullptr : L"--tray",
-                                  installDir.c_str(), SW_SHOWNORMAL);
-                }
-            }
-        }
+        // The setup that asked for approval starts the app itself. Started from here it would run as the
+        // administrator who approved, who can be someone else, and the signed-in user would lose access
+        // to local.key.
+        if (ok && !args.uninstall && !gSetupUiPid) launchInstalledApp(installDir, args.openPanelAfterSilent);
         return ok ? 0 : static_cast<int>(code ? code : 1u);
     }
     return std::nullopt;

@@ -98,6 +98,48 @@ inline DeferredUninstallCleanup buildDeferredUninstallCleanup(
     return out;
 }
 
+// Takes the raw data of the PendingFileRenameOperations registry value (pairs of source and destination,
+// where an empty destination means "delete at the next restart") and drops the deletions of `paths`.
+// Everything else stays as it is. Returns nothing if there is nothing to drop or the data looks odd.
+inline std::optional<std::vector<wchar_t>> withoutPendingDeletes(const std::vector<wchar_t> &data,
+                                                                 const std::vector<std::wstring> &paths) {
+    std::vector<std::wstring> items;
+    std::wstring current;
+    for (wchar_t c : data) {
+        if (c) {
+            current.push_back(c);
+        } else {
+            items.push_back(std::move(current));
+            current.clear();
+        }
+    }
+    // The list itself ends with one more empty string.
+    if (!current.empty() || items.empty() || !items.back().empty()) return std::nullopt;
+    items.pop_back();
+    if (items.size() % 2 != 0) return std::nullopt;
+
+    std::vector<wchar_t> out;
+    bool dropped = false;
+    for (size_t i = 0; i < items.size(); i += 2) {
+        const wchar_t *source = items[i].c_str();
+        if (wcsncmp(source, L"\\??\\", 4) == 0) source += 4;
+        const bool drop = items[i + 1].empty() && std::any_of(paths.begin(), paths.end(), [&](const auto &path) {
+            return !path.empty() && _wcsicmp(source, path.c_str()) == 0;
+        });
+        if (drop) {
+            dropped = true;
+            continue;
+        }
+        for (size_t k = i; k < i + 2; ++k) {
+            out.insert(out.end(), items[k].begin(), items[k].end());
+            out.push_back(L'\0');
+        }
+    }
+    if (!dropped) return std::nullopt;
+    if (!out.empty()) out.push_back(L'\0');
+    return out;
+}
+
 struct InstallerLaunchArgs {
     bool uninstall = false;
     bool silent = false;
