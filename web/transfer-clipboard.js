@@ -33,6 +33,8 @@ function linkAbort(parentSignal, timeoutMs = 0) {
 
 export function installClipboard({
   getCurrent,
+  canUseClipboard = () => true,
+  canUseFiles = () => true,
   getHostName,
   showTransferToast,
   hideTransferToast,
@@ -294,6 +296,7 @@ export function installClipboard({
   }
 
   async function commitDroppedFiles(files, autoPaste, stageInteractionSeq) {
+    if (!canUseFiles()) return false;
     const payload = { files };
     const commitSess = activeSessionKey();
     const sameSession = Boolean(
@@ -331,6 +334,7 @@ export function installClipboard({
   }
 
   async function syncClipboardBeforePaste(pastedPayload, { force = false, signal, keepAlive } = {}) {
+    if (!canUseClipboard()) return false;
     const sessKey = activeSessionKey();
     if (!sessKey || signal?.aborted) return false;
     if (typeof pastedPayload?.then === 'function') {
@@ -495,6 +499,7 @@ export function installClipboard({
   }
 
   function scheduleRemoteClipboardWrite(text, version, sessKey) {
+    if (!canUseClipboard()) return;
     cancelPendingClipboardWrite();
     const cur = activeSessionKey();
     if (!cur || (sessKey && cur !== sessKey)) return;
@@ -656,10 +661,12 @@ export function installClipboard({
     const sessKey = activeSessionKey();
     if (!sessKey) return;
     if (msg.type === 'clipboard-rich') {
+      if (!canUseClipboard()) return;
       claimRemoteOwnership({ clearEchoes: true });
       return;
     }
     if (msg.type === 'clipboard-text') {
+      if (!canUseClipboard()) return;
       if (isPostInFlightFor(sessKey)) {
         if (typeof msg.text !== 'string' || !consumeExpectedEcho(textSig(msg.text), sessKey)) {
           pendingRemoteAfterPost = true;
@@ -680,6 +687,7 @@ export function installClipboard({
       return;
     }
     if (msg.type === 'clipboard-file') {
+      if (!canUseFiles()) return;
       claimRemoteOwnership({ clearEchoes: true });
       const rawFiles = Array.isArray(msg.files) && msg.files.length > 0 ? msg.files : [msg];
       const files = rawFiles
@@ -713,7 +721,7 @@ export function installClipboard({
   }
 
   function noteRemoteClipboardAction() {
-    if (!activeSessionKey()) return;
+    if (!canUseClipboard() || !activeSessionKey()) return;
     claimRemoteOwnership();
   }
 

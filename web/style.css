@@ -243,6 +243,10 @@ body.view-mode {
   display: none;
 }
 
+#viewer:has(#connection:not([hidden])) #permissionsButton {
+  display: none;
+}
+
 .connectionCard {
   display: flex;
   flex-direction: column;
@@ -828,6 +832,11 @@ body.view-mode {
   background: var(--danger-tint);
 }
 
+#toolbar #permissionsButton.has-disabled {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
 /* Edge-anchored reveal handle when toolbar auto-hides */
 #revealBar {
   --reveal-fill: var(--t2);
@@ -1050,6 +1059,67 @@ dialog select:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.permissionsCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.permissionsTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.permissionsDesc {
+  margin: -4px 0 4px;
+}
+
+.permissionsRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--s3);
+}
+
+.permissionsCopy {
+  flex: 1;
+  min-width: 0;
+}
+
+.permissionsLabel {
+  color: var(--t1);
+  font-size: 14px;
+  font-weight: 560;
+}
+
+.permissionsHint {
+  margin-top: 3px;
+  color: var(--t3);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.permissionsRow .permissionControl {
+  flex: none;
+  display: block;
+  margin: 0;
+}
+
+.permissionsRow .permissionControl > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.permissionsRow .permissionControl .segmented {
+  min-width: 92px;
 }
 
 .panelDivider {

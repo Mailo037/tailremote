@@ -177,5 +177,16 @@
   "toolbar.dockBottomCenter": "Abajo al centro",
   "toolbar.dockBottomLeft": "Esquina inferior izquierda",
   "toolbar.dockBottomRight": "Esquina inferior derecha",
-  "panel.switchDisplay": "Cambiar a esta pantalla"
+  "panel.switchDisplay": "Cambiar a esta pantalla",
+  "toolbar.permissions": "Permisos",
+  "toolbar.permissionsTitle": "Permisos de conexión",
+  "panel.permissionsTitle": "Permisos de conexión",
+  "panel.permissionsDesc": "Estos controles empiezan activados. Desactiva lo que este navegador no deba usar con este equipo.",
+  "panel.permissionToggle": "Permiso de {permission}",
+  "panel.permissionInput": "Control remoto",
+  "panel.permissionInputDesc": "Permitir el teclado y el ratón en el escritorio remoto.",
+  "panel.permissionClipboard": "Portapapeles",
+  "panel.permissionClipboardDesc": "Permitir mover texto e imágenes entre este navegador y el equipo.",
+  "panel.permissionFiles": "Transferencias de archivos",
+  "panel.permissionFilesDesc": "Permitir enviar y descargar archivos del equipo."
 }

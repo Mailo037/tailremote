@@ -1,6 +1,6 @@
 import { api, requestAccess } from './api.js';
 import { setAudioOffer } from './codec.js';
-import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { canReuseVideoOffer, videoTarget, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -75,7 +75,12 @@ function startViewer() {
   let selectionGeneration = 0;
 
   let viewOnly = false;
-  const canControl = () => !viewOnly;
+  const defaultPermissions = () => ({ input: true, clipboard: true, files: true });
+  let permissions = defaultPermissions();
+  let permissionsKey = '';
+  const canControl = () => !viewOnly && permissions.input;
+  const canUseClipboard = () => !viewOnly && permissions.clipboard;
+  const canUseFiles = () => !viewOnly && permissions.files;
   const getHost = () => host;
   function setViewOnly(value) {
     if (viewOnly === value) return;
@@ -95,6 +100,40 @@ function startViewer() {
     $('viewOnly').hidden = !value;
     refreshBadges();
     reveal();
+  }
+  function permissionStorageKey(nextHost) {
+    const name = typeof nextHost?.name === 'string' ? nextHost.name : 'host';
+    return 'tailremote.permissions.' + location.origin + ':' + name;
+  }
+  function loadPermissions(nextHost) {
+    permissionsKey = permissionStorageKey(nextHost);
+    permissions = defaultPermissions();
+    try {
+      const saved = JSON.parse(localStorage.getItem(permissionsKey) || '{}');
+      for (const key of Object.keys(permissions)) {
+        if (typeof saved?.[key] === 'boolean') permissions[key] = saved[key];
+      }
+    } catch {}
+  }
+  function refreshPermissionUi() {
+    const button = $('permissionsButton');
+    if (!button) return;
+    button.hidden = !display;
+    button.classList.toggle('has-disabled', Object.values(permissions).some((enabled) => !enabled));
+    button.title = t('toolbar.permissionsTitle');
+  }
+  function setPermission(key, enabled) {
+    if (!Object.hasOwn(permissions, key)) return;
+    permissions[key] = Boolean(enabled);
+    if (!permissions[key] && key === 'input') {
+      input?.releaseAll?.();
+      uacCard?.hide?.();
+    }
+    if (!permissions[key] && (key === 'clipboard' || key === 'files')) transfer?.revokeAccess?.();
+    try {
+      if (permissionsKey) localStorage.setItem(permissionsKey, JSON.stringify(permissions));
+    } catch {}
+    refreshPermissionUi();
   }
   const getDisplay = () => display;
   const syncCursorBaked = () => {
@@ -147,11 +186,16 @@ function startViewer() {
         refreshBadges();
         const cur = getCurrent();
         if (cur?.id && cur.pc?.connectionState === 'connected') {
-          api('/api/sessions/' + encodeURIComponent(cur.id) + '/stream', 'POST', {
-            fps: nextFps,
-            updateBitrate: true,
-            maxBitrateMbps: null,
-          }).catch(() => {});
+          const nextOffer = videoTarget(touchViewer, display, prefs);
+          if (!canReuseVideoOffer(cur.videoOffer, nextOffer)) {
+            session.connect();
+          } else {
+            api('/api/sessions/' + encodeURIComponent(cur.id) + '/stream', 'POST', {
+              fps: nextFps,
+              updateBitrate: true,
+              maxBitrateMbps: null,
+            }).catch(() => {});
+          }
         }
       }
     }
@@ -345,6 +389,8 @@ function startViewer() {
       const status = await api('/api/status');
       if (!isSelectionCurrent(generation)) return;
       host = status;
+      loadPermissions(host);
+      refreshPermissionUi();
       if (overlay.completedUpdateVersion && status.update?.current !== overlay.completedUpdateVersion) {
         overlay.clearCompletedUpdateVersion();
       }
@@ -423,6 +469,7 @@ function startViewer() {
     const prevCodec = prefs?.codec;
     const prevHdrActive = Boolean(prefs?.hdr && display?.hdr);
     display = next;
+    refreshPermissionUi();
     syncCursorBaked();
     let saved = {};
     try {
@@ -465,7 +512,7 @@ function startViewer() {
       prevCodec === prefs.codec &&
       prevHdrActive === Boolean(prefs.hdr && display.hdr) &&
       !(prefs.audio && !prevSession.audio) &&
-      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver)))
+      canReuseVideoOffer(prevSession.videoOffer, videoTarget(touchViewer, display, prefs))
     ) {
       try {
         while (prevSession.switching) {
@@ -657,13 +704,16 @@ function startViewer() {
     stage,
     zoom,
     getCurrent: () => viewOnly ? null : getCurrent(),
+    canControl,
+    canUseClipboard,
+    canUseFiles,
     getDisplay,
     getHostName: () => host?.name || 'host',
     restoreStageFocus,
   });
   uacCard = installUacCard({
     $,
-    send: (data) => !viewOnly && (getCurrent()?.sendInput(data) ?? false),
+    send: (data) => canControl() && (getCurrent()?.sendInput(data) ?? false),
     getHostName: () => host?.name || 'host',
     restoreStageFocus: () => stage.focus({ preventScroll: true }),
   });
@@ -677,10 +727,10 @@ function startViewer() {
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
     getHost,
     getSwapCtrlCmd,
-    send: (data) => !viewOnly && (getCurrent()?.sendInput(data) ?? false),
+    send: (data) => canControl() && (getCurrent()?.sendInput(data) ?? false),
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
-    onBeforePaste: (...args) => !viewOnly && transfer.syncClipboardBeforePaste(...args),
-    onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
+    onBeforePaste: (...args) => canUseClipboard() && transfer.syncClipboardBeforePaste(...args),
+    onRemoteClipboardAction: (...args) => canUseClipboard() && transfer.noteRemoteClipboardAction(...args),
   });
   panels = installPanels({
     canControl,
@@ -720,6 +770,8 @@ function startViewer() {
     showToast: (msg, ms) => transfer.showToast(msg, ms),
     restoreStageFocus,
     positionPanel: () => toolbarDock?.positionPanel(),
+    getPermissions: () => permissions,
+    setPermission,
   });
   displaySwitcher = installDisplaySwitcher({
     toolbar,
@@ -763,6 +815,7 @@ function startViewer() {
     refreshBadges();
     if (prefs) refreshSound();
     refreshPin();
+    refreshPermissionUi();
     const activeFS = Boolean(document.fullscreenElement);
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     if (panel.open) panels.closePanel();

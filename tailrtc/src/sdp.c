@@ -53,28 +53,20 @@ typedef struct sdp_pt_entry_s {
 
 static int score_h264_entry(const sdp_pt_entry_t *e)
 {
-    int score = 0;
-    if (e->packetization_mode == 1) {
-        score += 1000;
-    }
-    /* Prefer High / Constrained High (6400xx / 640cxx) > Main (4d00xx) > Constrained Baseline (42e0xx) > Baseline */
-    if (strncasecmp(e->profile_level_id, "6400", 4) == 0 ||
-        strncasecmp(e->profile_level_id, "640c", 4) == 0) {
-        score += 500;
-    } else if (strncasecmp(e->profile_level_id, "4d00", 4) == 0 ||
-               strncasecmp(e->profile_level_id, "4d40", 4) == 0) {
-        score += 300;
-    } else if (strncasecmp(e->profile_level_id, "42e0", 4) == 0) {
-        score += 200;
-    } else if (e->profile_level_id[0] != '\0') {
-        score += 100;
-    }
-    /* Prefer higher level (last two hex digits) */
-    if (strlen(e->profile_level_id) == 6) {
-        unsigned int level = (unsigned int)strtoul(e->profile_level_id + 4, NULL, 16);
-        score += (int)(level & 0xFFu);
-    }
-    return score;
+    /* The viewer probes each profile separately. A lower level can force
+       downscaling even when another supported profile fits the whole screen. */
+    const char *id = e->profile_level_id;
+    if (strlen(id) != 6 || !isxdigit((unsigned char)id[4]) || !isxdigit((unsigned char)id[5])) return 0;
+    int profile;
+    if (!strncmp(id, "6400", 4) || !strncmp(id, "640c", 4)) profile = 4;
+    else if (!strncmp(id, "4d00", 4) || !strncmp(id, "4d40", 4)) profile = 3;
+    else if (!strncmp(id, "42e0", 4)) profile = 2;
+    else if (!strncmp(id, "4200", 4)) profile = 1;
+    else return 0;
+
+    int level = (int)strtol(id + 4, NULL, 16);
+    if (level > 52) level = 52; /* Highest level supported by the capture pipeline. */
+    return level * 10 + profile;
 }
 
 static int score_h265_entry(const sdp_pt_entry_t *e, int prefer_main10)

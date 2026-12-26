@@ -1,7 +1,8 @@
 import { api } from './api.js';
-import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
+import { canReuseVideoOffer, displayModeControls, getDisplayModeVersion, videoTarget, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { renderPermissionsPanel } from './panel-permissions.js';
 import { attachContextMenu, attachScrollFade, closeFloatingMenus } from './ui-controls.js';
 
 export { formatNetworkPath };
@@ -66,6 +67,8 @@ export function installPanels({
   showToast,
   restoreStageFocus,
   positionPanel,
+  getPermissions,
+  setPermission,
 }) {
   const content = $('panelContent');
   let activeTrigger = null;
@@ -385,7 +388,10 @@ export function installPanels({
           syncOpenDisplayPanel?.(updated);
         }
         const connState = getCurrent()?.pc?.connectionState;
-        if (applied && (updated.reconnectRequired || !getCurrent()?.id || connState === 'failed' || connState === 'disconnected' || connState === 'closed')) return connect();
+        if (applied && (updated.reconnectRequired || !getCurrent()?.id || connState === 'failed' ||
+            connState === 'disconnected' || connState === 'closed' ||
+            (resized && currentHost?.platform !== 'windows' &&
+              !canReuseVideoOffer(getCurrent().videoOffer, videoTarget(touchViewer, updated, getPrefs()))))) return connect();
       };
       if (hostData.platform === 'windows') {
         disposeModes = windowsDisplayModes(modeHost, getDisplay(), modeChanged, () => getCurrent()?.id);
@@ -419,6 +425,8 @@ export function installPanels({
             prefs.view = mode;
             save();
             zoom.setViewMode(mode);
+            const current = getCurrent();
+            if (current && !canReuseVideoOffer(current.videoOffer, videoTarget(false, getDisplay(), prefs))) connect();
           },
         );
       }
@@ -512,8 +520,7 @@ export function installPanels({
     refreshBadges();
     syncDataSaverUi?.(currentPrefs.dataSaver);
     const current = getCurrent();
-    const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver);
-    if (current && !sameOfferMaxSize(current.offerMaxSize, nextMaxSize)) {
+    if (current && !canReuseVideoOffer(current.videoOffer, videoTarget(touchViewer, getDisplay(), currentPrefs))) {
       connect();
       return;
     }
@@ -550,6 +557,11 @@ export function installPanels({
     });
     syncDataSaverUi = streamPanel.syncDataSaverUi;
     disposeStream = streamPanel.dispose;
+  };
+
+  $('permissionsButton').onclick = () => {
+    if (!openPanel(t('toolbar.permissions'), $('permissionsButton'), 'permissions')) return;
+    renderPermissionsPanel({ content, getPermissions, setPermission });
   };
 
   return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };

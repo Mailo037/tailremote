@@ -896,6 +896,7 @@ function buildCheckRow(r) {
     btn.type = 'button';
     btn.className = 'btn btn-accent';
     btn.textContent = r.badge;
+    btn.disabled = Boolean(r.disabled);
     btn.addEventListener('click', r.onAction);
     row.appendChild(btn);
   } else {
@@ -1261,13 +1262,18 @@ function renderOnboarding() {
     if (state.env.platform === 'macos') {
       rows.push(...macPermissions().map(permissionRow));
     } else if (state.env.platform === 'windows') {
-      const unlockOn = Boolean(s?.remoteUnlock);
+      const unlockOn = effectiveRemoteUnlock();
+      const canEnableUnlock = state.localSys.hostInstalled;
       rows.push({
         icon: 'shield',
         title: t('onboardUnlockRow'),
         sub: unlockOn ? t('onboardUnlockOn') : t('onboardUnlockOff'),
-        badge: unlockOn ? t('onboardOk') : t('onboardOptional'),
+        badge: unlockOn ? t('onboardOk') : canEnableUnlock ? t('turnOn') : t('onboardOptional'),
         badgeClass: unlockOn ? 'ok' : '',
+        onAction: !unlockOn && canEnableUnlock
+          ? () => toggleRemoteUnlock(true)
+          : null,
+        disabled: state.unlockBusy,
       });
     }
 
@@ -1771,7 +1777,7 @@ async function toggleLaunchAtLogin(want) {
 async function toggleRemoteUnlock(want) {
   if (state.unlockBusy || !invoke) return;
   state.unlockBusy = true;
-  renderSettingsPage();
+  renderAll();
   if (state.env.platform === 'macos') {
     const res = await hostApi('POST', '/api/settings', { remoteUnlock: want }, 15000);
     if (res.json?.needsApproval) showToast(t('loginItemApproval'), 5000);

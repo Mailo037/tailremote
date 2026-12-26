@@ -177,5 +177,16 @@
   "toolbar.dockBottomCenter": "底部置中",
   "toolbar.dockBottomLeft": "左下角",
   "toolbar.dockBottomRight": "右下角",
-  "panel.switchDisplay": "切換至此顯示器"
+  "panel.switchDisplay": "切換至此顯示器",
+  "toolbar.permissions": "權限",
+  "toolbar.permissionsTitle": "連線權限",
+  "panel.permissionsTitle": "連線權限",
+  "panel.permissionsDesc": "這些開關預設開啟。關閉此瀏覽器不應為這部主機使用的功能。",
+  "panel.permissionToggle": "{permission}權限",
+  "panel.permissionInput": "遠端控制",
+  "panel.permissionInputDesc": "允許向遠端桌面傳送滑鼠和鍵盤輸入。",
+  "panel.permissionClipboard": "剪貼簿",
+  "panel.permissionClipboardDesc": "允許在瀏覽器和主機之間傳送文字和圖片。",
+  "panel.permissionFiles": "檔案傳輸",
+  "panel.permissionFilesDesc": "允許向主機傳送檔案並從主機下載檔案。"
 }

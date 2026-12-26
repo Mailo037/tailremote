@@ -162,7 +162,7 @@ private:
     bool software_ = false;
     bool hdr_ = false;
     bool vbrRateControl_ = false;
-    bool nvencVbr_ = false;
+    bool nvenc_ = false;
 };
 
 std::vector<std::string> encoders(UINT vendor, VideoCodec codec = VideoCodec::H264);

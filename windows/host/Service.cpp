@@ -11,6 +11,7 @@
 #include <shellapi.h>
 #include <wtsapi32.h>
 #include <cstdio>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <chrono>
@@ -492,6 +493,28 @@ int installService() {
             SERVICE_DESCRIPTIONW desc{const_cast<LPWSTR>(kServiceDesc)};
             ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
         }
+        uint32_t configureBootRecovery() {
+            SC_ACTION actions[] = {
+                {SC_ACTION_RESTART, 5000},
+                {SC_ACTION_RESTART, 15000},
+                {SC_ACTION_RESTART, 60000},
+            };
+            SERVICE_FAILURE_ACTIONSW failure{};
+            failure.dwResetPeriod = 24 * 60 * 60;
+            failure.cActions = static_cast<DWORD>(std::size(actions));
+            failure.lpsaActions = actions;
+            if (!ChangeServiceConfig2W(svc, SERVICE_CONFIG_FAILURE_ACTIONS, &failure)) {
+                return lastErr();
+            }
+
+            // Keep the service in the normal automatic-start group so it is available
+            // at the Windows sign-in screen after every boot.
+            SERVICE_DELAYED_AUTO_START_INFO delayed{};
+            delayed.fDelayedAutostart = FALSE;
+            return ChangeServiceConfig2W(svc, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, &delayed)
+                ? 0u
+                : lastErr();
+        }
         uint32_t queryStatus(ServiceStatusInfo& out) {
             SERVICE_STATUS_PROCESS ssp{};
             DWORD needed = 0;
@@ -508,7 +531,12 @@ int installService() {
         void sleepMs(uint32_t ms) { Sleep(ms); }
     } ops{binPath, {}, {}};
 
-    return static_cast<int>(runInstallServiceFlow(ops));
+    const int result = static_cast<int>(runInstallServiceFlow(ops));
+    if (result != 0) return result;
+    if (const uint32_t cfgErr = ops.configureBootRecovery()) {
+        return static_cast<int>(packSetupError(SetupStage::ServiceConfig, cfgErr));
+    }
+    return 0;
 }
 
 int uninstallService() {

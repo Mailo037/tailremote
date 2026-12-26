@@ -1,7 +1,7 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
 import { api, getClientId, viewerHeaders } from './api.js';
-import { resolveOfferMaxSize } from './display-mode.js';
+import { videoTarget } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import { decodeHostMessage } from './input-sender.js';
@@ -328,7 +328,7 @@ export function initSession({
         },
         audio: prefs.audio,
         id: null,
-        offerMaxSize: null,
+        videoOffer: videoTarget(touchViewer, display, prefs),
       };
       current = session;
       ov()?.startSlowConnectDiag(session);
@@ -609,10 +609,7 @@ export function initSession({
       };
       const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
       const localCodecs = RTCRtpReceiver.getCapabilities?.('video')?.codecs || [];
-      const streamGeometry = {
-        pixelWidth: Math.max(2, Math.floor(Math.round(display.pixelWidth) / 2) * 2),
-        pixelHeight: Math.max(2, Math.floor(Math.round(display.pixelHeight) / 2) * 2),
-      };
+      const streamGeometry = session.videoOffer;
       const effectiveCodec = hevcAutoFallback && prefs.codec === 'auto' ? 'H264' : prefs.codec;
       const wantHdr = Boolean(prefs.hdr && display.hdr && (host.codecs || []).includes('H265') && effectiveCodec !== 'H264');
       const preferHdr = wantHdr && hasMain10HEVC(localCodecs);
@@ -643,12 +640,11 @@ export function initSession({
       else if (hevcAutoFallback && prefs.codec === 'auto') request.preferredCodec = 'H264';
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;
-      const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, Boolean(prefs.dataSaver));
+      const { maxSize } = streamGeometry;
       if (maxSize) {
         request.maxWidth = maxSize.maxWidth;
         request.maxHeight = maxSize.maxHeight;
       }
-      session.offerMaxSize = maxSize ? { maxWidth: maxSize.maxWidth, maxHeight: maxSize.maxHeight } : null;
       const answer = await api('/api/offer', 'POST', request);
       session.id = answer.sessionID;
       if (generation !== version) {

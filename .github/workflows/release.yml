@@ -523,8 +523,8 @@ jobs:
           done
           [[ -f "release-artifacts/tailremote_${V}_amd64.deb" ]] && cp "release-artifacts/tailremote_${V}_amd64.deb" "latest-aliases/tailremote-amd64.deb"
           [[ -f "release-artifacts/tailremote_${V}_arm64.deb" ]] && cp "release-artifacts/tailremote_${V}_arm64.deb" "latest-aliases/tailremote-arm64.deb"
-          (cd release-artifacts && shopt -s nullglob && sha256sum TailRemote-* tailremote-*.pkg.tar.zst tailremote_*.deb > SHA256SUMS.txt)
-          (cd latest-aliases && shopt -s nullglob && for f in TailRemote-* tailremote-*; do sha256sum "$f" > "${f}.sha256"; done)
+          (cd release-artifacts && sha256sum * > SHA256SUMS.txt)
+          (cd latest-aliases && sha256sum *) >> release-artifacts/SHA256SUMS.txt
           ls -la release-artifacts latest-aliases
 
       - name: Create GitHub Release
@@ -595,6 +595,7 @@ jobs:
           aws s3 cp release-artifacts/ "s3://${R2_BUCKET}/releases/${{ needs.meta.outputs.tag }}/" \
             --recursive \
             --endpoint-url "$R2_ENDPOINT"
+          cp release-artifacts/SHA256SUMS.txt latest-aliases/
           aws s3 cp latest-aliases/ "s3://${R2_BUCKET}/releases/latest/" \
             --recursive \
             --cache-control "public, max-age=300" \

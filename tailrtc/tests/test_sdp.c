@@ -150,6 +150,20 @@ int main(void)
     CHECK(offer.h264_packetization_mode == 1);
     CHECK(strcmp(offer.h264_profile_level_id, "640032") == 0);
 
+    /* A browser may confirm a higher decoding level for Main than for High. */
+    rc = tailrtc_sdp_parse_offer(
+        "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 104 102 106\r\n"
+        "a=ice-ufrag:u\r\na=ice-pwd:p\r\na=fingerprint:sha-256 AA\r\n"
+        "a=rtpmap:104 H264/90000\r\n"
+        "a=fmtp:104 packetization-mode=1;profile-level-id=64001f\r\n"
+        "a=rtpmap:102 H264/90000\r\n"
+        "a=fmtp:102 packetization-mode=1;profile-level-id=4d0033\r\n"
+        "a=rtpmap:106 H264/90000\r\n"
+        "a=fmtp:106 packetization-mode=1;profile-level-id=42e033\r\n", &offer);
+    CHECK(rc == 0);
+    CHECK(offer.h264_pt == 102);
+    CHECK(strcmp(offer.h264_profile_level_id, "4d0033") == 0);
+
     /* Adversarial 7: mode-0-only (or missing packetization-mode=1) H.264 offers rejected cleanly */
     CHECK(tailrtc_sdp_parse_offer(
         "v=0\r\n"

@@ -177,5 +177,16 @@
   "toolbar.dockBottomCenter": "Bas centré",
   "toolbar.dockBottomLeft": "Coin inférieur gauche",
   "toolbar.dockBottomRight": "Coin inférieur droit",
-  "panel.switchDisplay": "Basculer vers cet écran"
+  "panel.switchDisplay": "Basculer vers cet écran",
+  "toolbar.permissions": "Autorisations",
+  "toolbar.permissionsTitle": "Autorisations de connexion",
+  "panel.permissionsTitle": "Autorisations de connexion",
+  "panel.permissionsDesc": "Ces options sont activées au départ. Désactivez ce que ce navigateur ne doit pas utiliser pour cet hôte.",
+  "panel.permissionToggle": "Autorisation de {permission}",
+  "panel.permissionInput": "Contrôle à distance",
+  "panel.permissionInputDesc": "Autoriser la souris et le clavier sur le bureau distant.",
+  "panel.permissionClipboard": "Presse-papiers",
+  "panel.permissionClipboardDesc": "Autoriser le transfert de texte et d’images entre ce navigateur et l’hôte.",
+  "panel.permissionFiles": "Transferts de fichiers",
+  "panel.permissionFilesDesc": "Autoriser l’envoi et le téléchargement de fichiers sur l’hôte."
 }

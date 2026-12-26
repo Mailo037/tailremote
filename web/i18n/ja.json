@@ -177,5 +177,16 @@
   "toolbar.dockBottomCenter": "下部中央",
   "toolbar.dockBottomLeft": "左下隅",
   "toolbar.dockBottomRight": "右下隅",
-  "panel.switchDisplay": "このディスプレイに切り替え"
+  "panel.switchDisplay": "このディスプレイに切り替え",
+  "toolbar.permissions": "権限",
+  "toolbar.permissionsTitle": "接続の権限",
+  "panel.permissionsTitle": "接続の権限",
+  "panel.permissionsDesc": "これらは最初から有効です。このブラウザーで使わないものをオフにできます。",
+  "panel.permissionToggle": "{permission}の権限",
+  "panel.permissionInput": "リモート操作",
+  "panel.permissionInputDesc": "リモートデスクトップへのマウスとキーボード入力を許可します。",
+  "panel.permissionClipboard": "クリップボード",
+  "panel.permissionClipboardDesc": "このブラウザーとホストの間でテキストと画像を転送します。",
+  "panel.permissionFiles": "ファイル転送",
+  "panel.permissionFilesDesc": "ホストへのファイル送信とホストからのダウンロードを許可します。"
 }

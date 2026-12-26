@@ -318,10 +318,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd release-files
-          sha256sum * > SHA256SUMS.txt
-          ls -lh
-          cd ..
           TAG="${{ needs.meta.outputs.tag }}"
           NOTES=(--generate-notes)
           if python3 scripts/extract-changelog.py "$TAG" --out release-notes.md; then
@@ -330,6 +326,7 @@ jobs:
           node scripts/generate-latest-json.mjs --version "${TAG#v}" --repo "$GITHUB_REPOSITORY" \
             --artifacts-dir release-files --notes-file release-notes.md --output release-files/latest.json \
             --platforms windows-x64-setup,windows-x64,linux-deb-amd64,linux-deb-arm64
+          (cd release-files && sha256sum * > SHA256SUMS.txt)
           gh release create "$TAG" release-files/* \
             --title "${TAG#v}" \
             --target "${GITHUB_SHA}" \
@@ -358,11 +355,13 @@ jobs:
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
           gh release download "$TAG" --pattern SHA256SUMS.txt --pattern latest.json --dir sums
-          (cd release-files && sha256sum *) >> sums/SHA256SUMS.txt
-          sort -u -k2 -o sums/SHA256SUMS.txt sums/SHA256SUMS.txt
           node scripts/generate-latest-json.mjs --version "${TAG#v}" --repo "$GH_REPO" \
             --artifacts-dir release-files --base sums/latest.json --output sums/latest.json \
             --platforms macos-arm64
+          (cd release-files && sha256sum *) > new-sums.txt
+          (cd sums && sha256sum latest.json) >> new-sums.txt
+          # Keep the new hash for latest.json and for any rebuilt macOS files.
+          sort -u -k2 -o sums/SHA256SUMS.txt new-sums.txt sums/SHA256SUMS.txt
           gh release upload "$TAG" release-files/* sums/SHA256SUMS.txt --clobber
           # Last, so the macOS entry never points to a missing file.
           gh release upload "$TAG" sums/latest.json --clobber

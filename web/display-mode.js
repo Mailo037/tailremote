@@ -114,10 +114,27 @@ export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = fal
     : null;
 }
 
-export function sameOfferMaxSize(a, b) {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  return a.maxWidth === b.maxWidth && a.maxHeight === b.maxHeight;
+export function videoTarget(touchViewer, display, prefs) {
+  const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
+  const width = even(display.pixelWidth || display.width);
+  const height = even(display.pixelHeight || display.height);
+  let maxSize = resolveOfferMaxSize(touchViewer, display, prefs.dataSaver);
+  // The desktop 1:1 view can scroll beyond the viewer's screen.
+  if (!touchViewer && prefs.view === 'actual' && !prefs.dataSaver && maxSize &&
+      (width > maxSize.maxWidth || height > maxSize.maxHeight)) maxSize = null;
+  const scale = maxSize ? Math.min(1, maxSize.maxWidth / width, maxSize.maxHeight / height) : 1;
+  // Probe the full negotiated cap. The host still preserves the display aspect
+  // ratio inside it, and later mode changes can stay on the same connection.
+  const pixelWidth = maxSize ? Math.min(width, maxSize.maxWidth) : width * scale;
+  const pixelHeight = maxSize ? Math.min(height, maxSize.maxHeight) : height * scale;
+  return { pixelWidth: even(pixelWidth), pixelHeight: even(pixelHeight), fps: prefs.fps, maxSize };
+}
+
+export function canReuseVideoOffer(offer, next) {
+  // A live display or fps update cannot raise the negotiated decoder level.
+  return Boolean(offer && next.pixelWidth <= offer.pixelWidth && next.pixelHeight <= offer.pixelHeight &&
+    next.fps <= offer.fps && next.maxSize?.maxWidth === offer.maxSize?.maxWidth &&
+    next.maxSize?.maxHeight === offer.maxSize?.maxHeight);
 }
 
 export function displayModeControls(content, id, onChange, initialHost) {

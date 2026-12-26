@@ -57,6 +57,12 @@ TAILREMOTE_WEBRTC_LOCAL_PATH=/path/to/WebRTC.xcframework swift test --package-pa
 
 ---
 
+## Release checksums
+
+Each release has one `SHA256SUMS.txt` for all uploaded files, including any downloads without a version in their name. The automatic release updates the list when it adds macOS files and refreshes `latest.json`.
+
+Run `sha256sum --check --ignore-missing SHA256SUMS.txt` in the folder with your downloads to check the files you have.
+
 ## Packaging & Notarization (macOS Release)
 
 To build a signed `.dmg` and `.zip` for distribution (requires a `Developer ID Application` certificate):
@@ -77,6 +83,8 @@ Output artifacts are written to `macos/dist/`.
 ---
 
 ## End-to-End Tests
+
+The connected web viewer enables remote control, clipboard sync, and file transfers by default. The Permissions card in the viewer toolbar lets a user turn each one off for the current host. These choices stay in that browser's local storage.
 
 With a virtual display active on macOS, run the visual input fixture on the host:
 

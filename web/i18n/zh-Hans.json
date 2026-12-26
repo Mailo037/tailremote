@@ -177,5 +177,16 @@
   "toolbar.dockBottomCenter": "底部居中",
   "toolbar.dockBottomLeft": "左下角",
   "toolbar.dockBottomRight": "右下角",
-  "panel.switchDisplay": "切换到此显示器"
+  "panel.switchDisplay": "切换到此显示器",
+  "toolbar.permissions": "权限",
+  "toolbar.permissionsTitle": "连接权限",
+  "panel.permissionsTitle": "连接权限",
+  "panel.permissionsDesc": "这些开关默认开启。关闭此浏览器不应为该主机使用的功能。",
+  "panel.permissionToggle": "{permission}权限",
+  "panel.permissionInput": "远程控制",
+  "panel.permissionInputDesc": "允许向远程桌面发送鼠标和键盘输入。",
+  "panel.permissionClipboard": "剪贴板",
+  "panel.permissionClipboardDesc": "允许在浏览器和主机之间传输文字和图片。",
+  "panel.permissionFiles": "文件传输",
+  "panel.permissionFilesDesc": "允许向主机发送文件并从主机下载文件。"
 }

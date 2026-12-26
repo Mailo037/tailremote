@@ -3,6 +3,20 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.9.0 (2026-12-26)
+
+> Per-host connection permissions in the web viewer, faster Windows Remote Unlock setup and boot recovery, and sharper video streaming.
+
+### Highlights
+- **Connection permissions in the web viewer**: A new **Permissions** card in the viewer toolbar lets you turn **Remote control**, **Clipboard**, and **File transfers** off or on for the current host. All three start enabled, your choices are remembered per host in that browser, and the button highlights when anything is turned off.
+- **Turn on Remote Unlock from Windows onboarding**: When TailRemote is installed on Windows, the onboarding checklist in the Hub now offers a direct **Turn on** button for Remote Unlock instead of only marking it optional.
+- **Reliable Windows service recovery at boot**: Installing the Remote Unlock service now configures automatic restart on failure and keeps it out of delayed auto-start so it is ready at the Windows sign-in screen after every boot.
+
+### Fixes
+- **Sharper H.264 streams and 1:1 desktop view**: The host now prefers a higher supported H.264 decoding level instead of falling back to a lower-level profile that forces downscaling. Switching monitors, raising FPS, leaving Data Saver, or using 1:1 view on desktop now renegotiates the stream when more decoding headroom is needed, keeping full pixels in 1:1 view even on a smaller screen.
+- **NVENC bitrate adaptation and frame pacing on Windows**: NVIDIA encoders now use CBR with live buffer updates and a lower minimum QP so bitrate adapts smoothly to network changes in both H.264 and HEVC, and static-frame bursts are capped so moving frames right after idle periods are not starved.
+- **Complete release checksums**: `SHA256SUMS.txt` now includes every uploaded release file including `latest.json`, and updates its hash when macOS files are attached.
+
 ## v2.8.0 (2026-12-25)
 
 > Put your other computers to sleep, shut them down, and wake them again, from the desktop window and the Android app.

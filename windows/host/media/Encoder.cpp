@@ -190,7 +190,7 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
 
     software_ = (backend == "h264_mf_software");
     vbrRateControl_ = false;
-    nvencVbr_ = false;
+    nvenc_ = false;
     const bool hevc = backend.starts_with("hevc_");
     hdr_ = hdr && hevc && !software_;
     if (!encodeDevice) encodeDevice = device;
@@ -258,7 +258,7 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
         LUID luid{};
         if (!adapterInfo(encodeDevice, luid, vendorId, err)) return false;
         vbrRateControl_ = (vendorId == 0x8086);
-        nvencVbr_ = (vendorId == 0x10DE);
+        nvenc_ = (vendorId == 0x10DE);
         if (!requireHr(enumAttrs->SetBlob(MFT_ENUM_ADAPTER_LUID, reinterpret_cast<const UINT8*>(&luid), sizeof(luid)),
                        "Set adapter LUID", err))
             return false;
@@ -352,18 +352,21 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     }
 
     st_->mft.As(&codecApi_);
-    const UINT32 rcMode = (vbrRateControl_ || nvencVbr_)
-        ? eAVEncCommonRateControlMode_PeakConstrainedVBR
-        : eAVEncCommonRateControlMode_CBR;
-    setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonRateControlMode, rcMode);
-    if (vbrRateControl_) {
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, 100000000u);
-    } else if (nvencVbr_) {
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncVideoMinQP, 20u);
+    // NVENC's peak-constrained mode can keep its opening rate after a network
+    // change. CBR follows live mean-rate updates for both H.264 and HEVC.
+    auto configureRateControl = [&] {
+        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonRateControlMode, vbrRateControl_
+            ? eAVEncCommonRateControlMode_PeakConstrainedVBR : eAVEncCommonRateControlMode_CBR);
+        if (vbrRateControl_) {
+            setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, 100000000u);
+        } else if (nvenc_) {
+            setCodecU32(codecApi_.Get(), CODECAPI_AVEncVideoMinQP, 17u);
+            setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
+        }
+    };
+    configureRateControl();
+    if (!vbrRateControl_ && !nvenc_)
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
-    } else {
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
-    }
     applyBitrate(targetBitrate_);
     setBool(codecApi_.Get(), CODECAPI_AVLowLatencyMode, true);
     setCodecU32(codecApi_.Get(), CODECAPI_AVEncMPVDefaultBPictureCount, 0);
@@ -443,13 +446,7 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     }
     if (!requireHr(inHr, "SetInputType", err)) return false;
 
-    setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonRateControlMode, rcMode);
-    if (vbrRateControl_) {
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, 100000000u);
-    } else if (nvencVbr_) {
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncVideoMinQP, 20u);
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
-    }
+    configureRateControl();
     setBool(codecApi_.Get(), CODECAPI_AVLowLatencyMode, true);
     applyBitrate(targetBitrate_);
 
@@ -470,6 +467,10 @@ void Encoder::applyBitrate(int bitrate) {
     setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMeanBitRate, static_cast<UINT32>(bitrate));
     if (!vbrRateControl_) {
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, static_cast<UINT32>(bitrate));
+        if (nvenc_) {
+            setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize,
+                        static_cast<UINT32>(std::max(1, bitrate / 2)));
+        }
     }
 }
 

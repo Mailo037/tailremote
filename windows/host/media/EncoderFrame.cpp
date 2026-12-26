@@ -549,7 +549,9 @@ bool Encoder::submitSample(IMFSample* sample, int64_t pts, bool key,
         int effectiveBitrate = targetBitrate_;
         if (!vbrRateControl_ && isStaticSettle && sampleDur > frameDur) {
             const int64_t scaled = (static_cast<int64_t>(targetBitrate_) * sampleDur) / frameDur;
-            const int64_t cap = std::min<int64_t>(static_cast<int64_t>(targetBitrate_) * 8LL, 100000000LL);
+            // A long idle resend should not turn into a burst that starves the
+            // next moving frame. Keep the extra budget within three frames.
+            const int64_t cap = std::min<int64_t>(static_cast<int64_t>(targetBitrate_) * 3LL, 100000000LL);
             effectiveBitrate = static_cast<int>(std::clamp<int64_t>(scaled, targetBitrate_, cap));
         }
         if (effectiveBitrate != appliedBitrate_) applyBitrate(effectiveBitrate);

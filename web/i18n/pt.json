@@ -177,5 +177,16 @@
   "toolbar.dockBottomCenter": "Base centralizada",
   "toolbar.dockBottomLeft": "Canto inferior esquerdo",
   "toolbar.dockBottomRight": "Canto inferior direito",
-  "panel.switchDisplay": "Alternar para esta tela"
+  "panel.switchDisplay": "Alternar para esta tela",
+  "toolbar.permissions": "Permissões",
+  "toolbar.permissionsTitle": "Permissões da conexão",
+  "panel.permissionsTitle": "Permissões da conexão",
+  "panel.permissionsDesc": "Estas opções começam ativas. Desative o que este navegador não deve usar neste host.",
+  "panel.permissionToggle": "Permissão de {permission}",
+  "panel.permissionInput": "Controle remoto",
+  "panel.permissionInputDesc": "Permitir mouse e teclado na área de trabalho remota.",
+  "panel.permissionClipboard": "Área de transferência",
+  "panel.permissionClipboardDesc": "Permitir mover texto e imagens entre este navegador e o host.",
+  "panel.permissionFiles": "Transferências de arquivos",
+  "panel.permissionFilesDesc": "Permitir enviar e baixar arquivos do host."
 }

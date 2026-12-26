@@ -1,4 +1,4 @@
-export const I18N_VERSION = '81bb0b8cc721';
+export const I18N_VERSION = 'd89020ea40a2';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -88,6 +88,8 @@ const EN_DICT = {
   "toolbar.displayTitle": "Display & resolution",
   "toolbar.stream": "Stream",
   "toolbar.streamTitle": "Stream & connection",
+  "toolbar.permissions": "Permissions",
+  "toolbar.permissionsTitle": "Connection permissions",
   "toolbar.sound": "Sound",
   "toolbar.mute": "Mute remote sound",
   "toolbar.unmute": "Unmute remote sound",
@@ -114,6 +116,15 @@ const EN_DICT = {
   "panel.auto": "Maxxing",
   "panel.dataSaver": "Data Saver",
   "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
+  "panel.permissionsTitle": "Connection permissions",
+  "panel.permissionsDesc": "These controls start enabled. Turn off anything this browser should not use for this host.",
+  "panel.permissionToggle": "{permission} permission",
+  "panel.permissionInput": "Remote control",
+  "panel.permissionInputDesc": "Allow mouse and keyboard input to the remote desktop.",
+  "panel.permissionClipboard": "Clipboard",
+  "panel.permissionClipboardDesc": "Allow text and images to move between this browser and the host.",
+  "panel.permissionFiles": "File transfers",
+  "panel.permissionFilesDesc": "Allow files to be sent to and downloaded from the host.",
   "panel.statsHud": "Stats HUD",
   "panel.off": "Off",
   "panel.on": "On",

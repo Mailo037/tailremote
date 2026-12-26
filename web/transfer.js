@@ -97,7 +97,7 @@ async function collectDroppedItems(entries, fallbackFiles) {
   return { items, topLevelNames };
 }
 
-export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostName, restoreStageFocus }) {
+export function installTransfer({ stage, zoom, getCurrent, canControl = () => true, canUseClipboard = () => true, canUseFiles = () => true, getDisplay, getHostName, restoreStageFocus }) {
   let toastTimer = null;
   let toastHideTimer = null;
   let stageInteractionSeq = 0;
@@ -262,6 +262,8 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
 
   const clipboard = installClipboard({
     getCurrent,
+    canUseClipboard,
+    canUseFiles,
     getHostName,
     showTransferToast,
     hideTransferToast,
@@ -480,7 +482,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
 
   let lastDragPointerMoveAt = 0;
   function syncDragHoverPointer(clientX, clientY) {
-    if (hoveringDock) return;
+    if (!canControl() || hoveringDock) return;
     const now = performance.now();
     if (now - lastDragPointerMoveAt < 16) return;
     const norm = clientToNormalized(clientX, clientY);
@@ -497,7 +499,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   }
 
   window.addEventListener('dragenter', (e) => {
-    if (!hasFiles(e) || !getCurrent()) return;
+    if (!canUseFiles() || !hasFiles(e) || !getCurrent()) return;
     e.preventDefault();
     dragDepth++;
     dropDock.hidden = false;
@@ -508,7 +510,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     scheduleDropProbe(e.clientX, e.clientY);
   });
   window.addEventListener('dragover', (e) => {
-    if (!hasFiles(e) || !getCurrent()) return;
+    if (!canUseFiles() || !hasFiles(e) || !getCurrent()) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     lastDragClient = { x: e.clientX, y: e.clientY };
@@ -537,7 +539,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   }
 
   window.addEventListener('drop', async (e) => {
-    if (!hasFiles(e) || !getCurrent()) return;
+    if (!canUseFiles() || !hasFiles(e) || !getCurrent()) return;
     e.preventDefault();
     // Synchronously snapshot DataTransfer entries/files and drop coordinates before any await.
     const entries = Array.from(e.dataTransfer?.items || [])
@@ -635,6 +637,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
       }
     }
     if (!getCurrent() || clipboard.activeSessionKey() !== dropSessionKey) return;
+    if (destination === 'clipboard' && !canUseClipboard()) return;
     enqueueDropJob(items, topLevelNames, destination, jobOpts);
     if (destination === 'clipboard') {
       stage.focus({ preventScroll: true });

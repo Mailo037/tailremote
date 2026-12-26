@@ -177,5 +177,16 @@
   "toolbar.dockBottomCenter": "Unten mittig",
   "toolbar.dockBottomLeft": "Ecke unten links",
   "toolbar.dockBottomRight": "Ecke unten rechts",
-  "panel.switchDisplay": "Zu Bildschirm wechseln"
+  "panel.switchDisplay": "Zu Bildschirm wechseln",
+  "toolbar.permissions": "Berechtigungen",
+  "toolbar.permissionsTitle": "Verbindungsberechtigungen",
+  "panel.permissionsTitle": "Verbindungsberechtigungen",
+  "panel.permissionsDesc": "Diese Schalter sind zuerst aktiv. Schalte aus, was dieser Browser für diesen Host nicht nutzen soll.",
+  "panel.permissionToggle": "Berechtigung für {permission}",
+  "panel.permissionInput": "Fernsteuerung",
+  "panel.permissionInputDesc": "Maus- und Tastatureingaben an den Remote-Desktop erlauben.",
+  "panel.permissionClipboard": "Zwischenablage",
+  "panel.permissionClipboardDesc": "Text und Bilder zwischen Browser und Host übertragen.",
+  "panel.permissionFiles": "Dateiübertragungen",
+  "panel.permissionFilesDesc": "Dateien an den Host senden und vom Host laden."
 }
