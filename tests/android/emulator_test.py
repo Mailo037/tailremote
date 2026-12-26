@@ -723,7 +723,9 @@ def main() -> int:
         assert not stored.strip(), f"The code was saved: {stored}"
         assert not PC.problems and not LAN.problems, PC.problems + LAN.problems
         crash = [line for line in adb("logcat", "-d").splitlines()
-                 if "FATAL EXCEPTION" in line or f"ANR in {APP}" in line or ("chromium" in line and "Uncaught" in line)]
+                 # The app itself in Java and in native code. The tools of this test may crash too.
+                 if f"AndroidRuntime: Process: {APP}," in line or f">>> {APP} <<<" in line
+                 or f"ANR in {APP}" in line or ("chromium" in line and "Uncaught" in line)]
         assert not crash, crash
     print("Android emulator test: OK")
     return 0
