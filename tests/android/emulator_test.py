@@ -409,11 +409,11 @@ def share_screen(save, shot) -> None:
     until("sharing is marked as beta", lambda: shows("Share this screen") and shows("Beta"))
     assert not sharing(), "The screen may only be shared after the user started it"
     tap("Share screen", "Button")
-    until("Android asks", lambda: any(re.fullmatch("Start( now)?|Share screen", n[0]) and "Button" in n[1] for n in nodes())
-          and not shows("Beta"))
+    # The button of Android is "START NOW" or "Start", depending on the version.
+    answer = until("Android asks", lambda: next(
+        (n for n in nodes() if re.fullmatch("start( now)?", n[0], re.I) and "Button" in n[1]), None))
     shot("15-share-question")
-    go = next(n for n in nodes() if re.fullmatch("Start( now)?|Share screen", n[0]) and "Button" in n[1])
-    shell(f"input tap {go[2]} {go[3]}")
+    shell(f"input tap {answer[2]} {answer[3]}")
     until("the app shows its address", lambda: shows(url) and shows(code), 20)
     assert sharing()
     shot("16-sharing")
