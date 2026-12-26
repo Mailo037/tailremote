@@ -438,12 +438,24 @@ def share_screen(save, shot) -> None:
     assert page.evaluate("document.getElementById('viewOnly').hidden === false && document.getElementById('sound').hidden", "")
     shot("17-watching")
 
+    # Android explains the full screen once, on top of everything.
+    hint = next((n for n in nodes() if n[0].lower() == "got it"), None)
+    if hint:
+        shell(f"input tap {hint[2]} {hint[3]}")
     shell("settings put system accelerometer_rotation 0 && settings put system user_rotation 1")
     until("the picture turns with the phone", lambda: (lambda v: v[0] > v[1])(video()), 20)
     shot("18-turned")
     shell("settings put system user_rotation 0")
     until("and back", lambda: (lambda v: 0 < v[0] < v[1])(video()), 20)
     page.close()
+
+    # Turning the phone while another app is open is the usual case.
+    size = lambda: (re.findall(r"screen (\d+)x(\d+)", shell("logcat -d -s TailRemote")) or [(0, 0)])[-1]
+    shell("am start -W -a android.settings.SETTINGS")
+    shell("settings put system user_rotation 1")
+    until("the picture turns with another app", lambda: int(size()[0]) > int(size()[1]), 20)
+    shell("settings put system user_rotation 0")
+    until("and back with another app", lambda: 0 < int(size()[0]) < int(size()[1]), 20)
 
     shell("input keyevent KEYCODE_HOME")
     shell("cmd statusbar expand-notifications")
@@ -701,6 +713,7 @@ if __name__ == "__main__":
             with open(Path(sys.argv[2]) / "failure.png", "wb") as f:
                 f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
             print("\n".join(str(n) for n in nodes()), file=sys.stderr)
+            print(adb("logcat", "-d", "-s", "TailRemote", check=False)[-3000:], file=sys.stderr)
             print("\n".join(line for line in adb("logcat", "-d", check=False).splitlines()
                             if re.search(r"tailremote|AndroidRuntime: |chromium", line, re.I) and " D " not in line)[-6000:], file=sys.stderr)
             sys.exit(1)

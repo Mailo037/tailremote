@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.media.projection.MediaProjection;
@@ -122,9 +123,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
 
         @Override
         public void onDisplayChanged(int id) {
-            if (id == Display.DEFAULT_DISPLAY && readScreenSize() && viewer != null && encoder.running()) {
-                startEncoder(viewer);
-            }
+            if (id == Display.DEFAULT_DISPLAY) followScreen();
         }
     };
 
@@ -303,6 +302,13 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         super.onDestroy();
     }
 
+    /** Since Android 12 the size of the screen comes from here, and that is later than the display listener. */
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        if (share != null) share.post(this::followScreen);
+    }
+
     private void showNotification(boolean first) {
         NotificationManager notifications = getSystemService(NotificationManager.class);
         NotificationChannel channel = new NotificationChannel(
@@ -346,6 +352,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         if (metrics.widthPixels == screenWidth && metrics.heightPixels == screenHeight) return false;
         screenWidth = metrics.widthPixels;
         screenHeight = metrics.heightPixels;
+        Log.i(TAG, "screen " + screenWidth + "x" + screenHeight);
         return true;
     }
 
@@ -393,6 +400,11 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         changed();
     }
 
+    /** Gives the picture the shape of the screen again, for example after the phone was turned. */
+    private void followScreen() {
+        if (!stopped && readScreenSize() && viewer != null && encoder.running()) startEncoder(viewer);
+    }
+
     private void startEncoder(Viewer to) {
         to.size = StreamSize.fit(screenWidth, screenHeight, to.fps, to.rtc.profile(), to.maxWidth, to.maxHeight);
         try {
@@ -414,6 +426,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         if (now == null || now.connected) return;
         now.connected = true;
         screenOn.acquire();
+        readScreenSize();
         startEncoder(now);
         if (viewer == now) showNotification(false);
         changed();
