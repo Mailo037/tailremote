@@ -2,8 +2,8 @@
 """Runs the Android app in an emulator against a pretend PC.
 
 Covers what the JavaScript tests cannot: the background service, the notification, the reply to an
-approval prompt, updating a PC, and turning it off and on again from the phone, through Tailscale and in
-the local network. Needs a
+approval prompt, updating a PC, turning it off and on again from the phone, through Tailscale and in
+the local network, and sharing the screen of the phone, which it then watches itself. Needs a
 booted emulator that allows `adb root`, and the Python package `cryptography`.
 
 Usage: emulator_test.py <apk> <folder for screenshots>
@@ -23,6 +23,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from xml.sax.saxutils import escape
@@ -31,6 +32,9 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from e2e.smoke.cdp import CDPClient  # noqa: E402
 
 APP = "com.tailremote.viewer"
 NAME = "office.tail1234.ts.net"
@@ -351,6 +355,72 @@ def tap(text: str, kind: str = "") -> None:
     shell(f"input tap {node[2]} {node[3]}")
 
 
+def page_of_the_app() -> CDPClient:
+    """The page that the app shows now. The emulator allows debugging every WebView."""
+    pid = shell(f"pidof {APP}").strip()
+    port = int(adb("forward", "tcp:0", f"localabstract:webview_devtools_remote_{pid}"))
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10) as answer:
+        page = next(entry for entry in json.load(answer) if entry["type"] == "page")
+    return CDPClient(f"ws://127.0.0.1:{port}/devtools/page/{page['id']}")
+
+
+def share_screen(save, shot) -> None:
+    """The phone shares its screen and watches itself, because nothing outside the emulator reaches it."""
+    code = "A3K9M7"
+    ip = re.search(r"inet (10\.0\.2\.\d+)", shell("ip -4 addr show wlan0")).group(1)
+    url = f"http://{ip}:7444"
+    shell(f"am force-stop {APP}")
+    save({"id": "h-3", "url": f"{url}/t/{code}", "name": "This phone", "customName": True}, share_code=code)
+    shell(f"am start -W -n {APP}/.MainActivity")
+    sharing = lambda: "ScreenShareService" in shell(f"dumpsys activity services {APP}")
+    notes = lambda: shell("dumpsys notification --noredact")
+
+    tap("Settings")
+    until("sharing is marked as beta", lambda: shows("Share this screen") and shows("Beta"))
+    assert not sharing(), "The screen may only be shared after the user started it"
+    tap("Share screen", "Button")
+    until("Android asks", lambda: any(re.fullmatch("Start( now)?|Share screen", n[0]) and "Button" in n[1] for n in nodes())
+          and not shows("Beta"))
+    shot("15-share-question")
+    go = next(n for n in nodes() if re.fullmatch("Start( now)?|Share screen", n[0]) and "Button" in n[1])
+    shell(f"input tap {go[2]} {go[3]}")
+    until("the app shows its address", lambda: shows(url) and shows(code), 20)
+    assert sharing()
+    shot("16-sharing")
+
+    tap("Devices")
+    tap("Connect", "Button")
+    until("the phone knows that someone is watching", lambda: f"{ip} is watching" in notes(), 40)
+    page = page_of_the_app()
+    video = lambda: page.evaluate(
+        "(() => { const v = document.querySelector('video'); return v ? [v.videoWidth, v.videoHeight, v.currentTime] : [0, 0, 0]; })()", "")
+    first = until("the picture arrives", lambda: (lambda v: v if v[0] and v[2] > 0 else None)(video()), 30)
+    assert first[0] < first[1], f"The phone stands upright, the picture is {first}"
+    # Everything black would mean that Android hides the screen.
+    bright = page.evaluate("""(() => { const v = document.querySelector('video'), c = document.createElement('canvas');
+        c.width = c.height = 64; const g = c.getContext('2d'); g.drawImage(v, 0, 0, 64, 64);
+        const d = g.getImageData(0, 0, 64, 64).data; let most = 0;
+        for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i], d[i + 1], d[i + 2]); return most; })()""", "")
+    assert bright > 60, f"The picture is black ({bright})"
+    until("the picture moves on", lambda: video()[2] > first[2] + 1)
+    assert page.evaluate("document.getElementById('viewOnly').hidden === false && document.getElementById('sound').hidden", "")
+    shot("17-watching")
+
+    shell("settings put system accelerometer_rotation 0 && settings put system user_rotation 1")
+    until("the picture turns with the phone", lambda: (lambda v: v[0] > v[1])(video()), 20)
+    shot("18-turned")
+    shell("settings put system user_rotation 0")
+    until("and back", lambda: (lambda v: 0 < v[0] < v[1])(video()), 20)
+    page.close()
+
+    shell("input keyevent KEYCODE_HOME")
+    shell("cmd statusbar expand-notifications")
+    shot("19-share-notification")
+    tap("Stop")
+    until("Stop ends the sharing", lambda: not sharing(), 15)
+    shell("cmd statusbar collapse")
+
+
 def main() -> int:
     apk, shots = sys.argv[1], Path(sys.argv[2])
     shots.mkdir(parents=True, exist_ok=True)
@@ -381,10 +451,11 @@ def main() -> int:
         shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
         data = f"/data/data/{APP}"
 
-        def save(*hosts: dict) -> None:
+        def save(*hosts: dict, **more: str) -> None:
             prefs = folder / "prefs.xml"
             prefs.write_text("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>"
-                             f'<string name="hosts">{escape(json.dumps(hosts))}</string></map>')
+                             + "".join(f'<string name="{name}">{escape(text)}</string>'
+                                       for name, text in {"hosts": json.dumps(hosts), **more}.items()) + "</map>")
             shell(f"mkdir -p {data}/shared_prefs")
             adb("push", str(prefs), f"{data}/shared_prefs/tailremote_viewer.xml")
             shell(f"chown -R $(stat -c %u:%g {data}) {data}/shared_prefs && restorecon -R {data}")
@@ -524,6 +595,8 @@ def main() -> int:
         until("the PC goes to sleep", lambda: PC.asleep, 15)
         until("it can be woken", lambda: find("Wake up", "Button"), 40)
         shot("14-asleep")
+
+        share_screen(save, shot)
 
         stored = shell(f"grep -r {CODE} {data} || true")
         assert not stored.strip(), f"The code was saved: {stored}"

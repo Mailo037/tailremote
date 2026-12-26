@@ -27,6 +27,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
 const { canHavePrompts, promptAccess, promptNote, takePrompt } = await import('../android/assets/prompts.js');
 const { followRun, readLan, startRun, wakeRelays } = await import('../android/assets/power.js');
+const { shareView } = await import('../android/assets/share.js');
 const { isNewerVersion, lanKey, updateRow, updateTarget } = await import('../android/assets/updates.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
@@ -94,6 +95,29 @@ test('the app has every text in both languages', () => {
   for (const key of Object.keys(DICT.en)) assert.deepEqual(placeholders(DICT.de[key]), placeholders(DICT.en[key]), key);
   const html = readFileSync(new URL('../android/assets/launcher.html', import.meta.url), 'utf8');
   for (const [, key] of html.matchAll(/data-i18n(?:-label)?="([^"]+)"/g)) assert.ok(DICT.en[key], key);
+});
+
+test('the card for sharing the screen shows how to reach the phone', () => {
+  assert.deepEqual(shareView({ active: false }), { sub: 'share.idle', facts: [], active: false });
+  assert.equal(shareView(undefined).sub, 'share.idle');
+  assert.equal(shareView({ active: false, failed: true }).sub, 'share.failed');
+  // Without a network the code is of no use.
+  assert.deepEqual(shareView({ active: true, code: 'A3K9M7', links: [] }), { sub: 'share.offline', facts: [], active: true });
+
+  const links = [{ kind: 'lan', address: '192.168.0.20:7444' }, { kind: 'tailscale', address: '100.64.0.9:7444' }];
+  const open = shareView({ active: true, code: 'A3K9M7', links, viewer: '' });
+  assert.equal(open.sub, 'share.waiting');
+  assert.deepEqual(open.facts, [
+    { label: 'share.kind.lan', value: 'http://192.168.0.20:7444' },
+    { label: 'share.kind.tailscale', value: 'http://100.64.0.9:7444' },
+    { label: 'share.code', value: 'A3K9M7', code: true },
+  ]);
+  const watched = shareView({ active: true, code: 'A3K9M7', links, viewer: '192.168.0.30' });
+  assert.deepEqual([watched.sub, watched.vars], ['share.watched', { name: '192.168.0.30' }]);
+
+  const states = [{}, { failed: true }, { active: true }, { active: true, links }, { active: true, links, viewer: 'x' }];
+  const kinds = ['lan', 'tailscale', 'vpn'].map((kind) => 'share.kind.' + kind);
+  for (const key of [...states.map((state) => shareView(state).sub), 'share.code', ...kinds]) assert.ok(DICT.en[key], key);
 });
 
 test('approval prompts come from Windows PCs that can tell who asks', () => {

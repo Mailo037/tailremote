@@ -135,6 +135,8 @@ jobs:
                 macos=true
                 ;;
               tailrtc/*)
+                # The Android app contains it as well.
+                android=true
                 tailrtc=true
                 linux=true
                 macos=true

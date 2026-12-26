@@ -330,6 +330,33 @@ button:disabled {
   gap: 8px;
 }
 
+/* What to type on the other device: label on the left, value on the right. */
+.shareFacts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  align-items: baseline;
+  font-size: 14.5px;
+}
+
+.shareFacts dt {
+  font-size: 12.5px;
+  color: var(--t3);
+}
+
+.shareFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.shareFacts .shareCode {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
 .listCard,
 .rowList {
   display: flex;

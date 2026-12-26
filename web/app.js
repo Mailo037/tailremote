@@ -98,6 +98,7 @@ function startViewer() {
     panels?.closePanel();
     document.body.classList.toggle('view-only', value);
     $('viewOnly').hidden = !value;
+    refreshPermissionUi();
     refreshBadges();
     reveal();
   }
@@ -118,7 +119,7 @@ function startViewer() {
   function refreshPermissionUi() {
     const button = $('permissionsButton');
     if (!button) return;
-    button.hidden = !display;
+    button.hidden = !display || viewOnly;
     button.classList.toggle('has-disabled', Object.values(permissions).some((enabled) => !enabled));
     button.title = t('toolbar.permissionsTitle');
   }
@@ -242,6 +243,8 @@ function startViewer() {
   }
 
   function refreshSound() {
+    // Android phones share their screen without sound for now.
+    $('sound').hidden = host?.audio === false;
     if (!prefs) return;
     const active = prefs.audio && !video.muted;
     setLabel('sound', t('toolbar.sound'));

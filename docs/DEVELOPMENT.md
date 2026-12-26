@@ -38,13 +38,15 @@ ctest --test-dir linux/build --output-on-failure
 See [linux/README.md](../linux/README.md) for the Hub window and the `.deb` package.
 
 ### Android
-Requires JDK 11 or newer and the Android SDK with build tools and a platform. `ANDROID_HOME` must point to the SDK:
+Requires JDK 11 or newer and the Android SDK with build tools, a platform, the NDK and CMake. `ANDROID_HOME` must point to the SDK:
 
 ```sh
 bash android/build.sh
 ```
 
-On Windows, use `android\build.ps1`. The result is `android/dist/TailRemote-android.apk`. `tests/android/emulator_test.py` runs it in a booted emulator that allows `adb root`, against a pretend PC. CI does the same for every change in `android/`; `gh workflow run ci-checks.yml -f only=android` runs only this part.
+On Windows, use `android\build.ps1`. The result is `android/dist/TailRemote-android.apk`. `tests/android/emulator_test.py` runs it in a booted emulator that allows `adb root`, against a pretend PC. CI does the same for every change in `android/` or `tailrtc/`; `gh workflow run ci-checks.yml -f only=android` runs only this part.
+
+The NDK builds `android/native/` into `libtailremote.so`: `tailrtc/` with a small Mbed TLS, for arm64, 32-bit ARM and x86_64. The first build downloads Mbed TLS and checks its checksum. The results stay in `android/.native/`, so later builds are faster. The APK also contains `web/`, because a phone that shares its screen hands out the viewer page itself.
 
 ### Slim WebRTC Source Build (macOS Benchmark / Receiver Harness Only)
 Production macOS, Windows, and Linux builds use the in-tree C `tailrtc/` engine. If you want to run the macOS head-to-head `MediaTransport` benchmark against libwebrtc M158 as a reference receiver:

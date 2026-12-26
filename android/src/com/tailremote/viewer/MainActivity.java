@@ -11,6 +11,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.media.projection.MediaProjectionConfig;
+import android.media.projection.MediaProjectionManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -78,6 +80,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA = 1002;
     private static final int REQ_NOTIFICATIONS = 1003;
+    private static final int REQ_SHARE_SCREEN = 1004;
 
     private WebView webView;
     private SharedPreferences prefs;
@@ -110,6 +113,7 @@ public class MainActivity extends Activity {
         prompts = PromptWatcher.get(this);
         prompts.addListener(promptListener);
         PromptService.sync(this);
+        ScreenShareService.setOnChange(() -> runOnUiThread(this::deliverShare));
         pendingExternalUrl = extractIncomingUrl(getIntent());
         if (savedInstanceState == null && asksForRequests(getIntent())) {
             openLauncher("manual=1&screen=requests");
@@ -148,6 +152,20 @@ public class MainActivity extends Activity {
 
     private void deliverAlertsSetup() {
         callLauncher("__onAlertsSetup", alertsSetupJson());
+    }
+
+    private void deliverShare() {
+        callLauncher("__onShare", ScreenShareService.stateJson(this));
+    }
+
+    // Android asks each time. Only the whole screen makes sense here, a single app could close.
+    private void askToShareScreen() {
+        MediaProjectionManager screens = getSystemService(MediaProjectionManager.class);
+        try {
+            startActivityForResult(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    ? screens.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                    : screens.createScreenCaptureIntent(), REQ_SHARE_SCREEN);
+        } catch (Exception ignored) {}
     }
 
     /** Calls a function of the launcher page with one string. */
@@ -236,6 +254,7 @@ public class MainActivity extends Activity {
                     "window.__onTailscaleStatus && window.__onTailscaleStatus(" + JSONObject.quote(tsJson) + ");",
                     null);
             deliverAlertsSetup();
+            deliverShare();
         }
     }
 
@@ -255,6 +274,7 @@ public class MainActivity extends Activity {
             pendingCameraRequest = null;
         }
         prompts.removeListener(promptListener);
+        ScreenShareService.setOnChange(null);
         if (pingPool != null) pingPool.shutdownNow();
         if (webView != null) {
             webView.destroy();
@@ -320,6 +340,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SHARE_SCREEN) {
+            if (resultCode == RESULT_OK && data != null) ScreenShareService.start(this, resultCode, data);
+            return;
+        }
         if (requestCode != REQ_FILE_CHOOSER || fileUploadCallback == null) return;
         Uri[] results = null;
         if (resultCode == RESULT_OK && data != null) {
@@ -1142,6 +1166,26 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openAlertsSetting(String which) {
             if (onLauncher) runOnUiThread(() -> MainActivity.this.openAlertsSetting(which));
+        }
+
+        @JavascriptInterface
+        public String getShare() {
+            return onLauncher ? ScreenShareService.stateJson(MainActivity.this) : "{}";
+        }
+
+        @JavascriptInterface
+        public void startShare() {
+            if (onLauncher) runOnUiThread(MainActivity.this::askToShareScreen);
+        }
+
+        @JavascriptInterface
+        public void stopShare() {
+            if (onLauncher) ScreenShareService.stop(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void newShareCode() {
+            if (onLauncher) ScreenShareService.changeCode(MainActivity.this);
         }
 
         @JavascriptInterface

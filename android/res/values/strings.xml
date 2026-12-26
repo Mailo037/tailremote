@@ -8,4 +8,9 @@
     <string name="prompt_confirm">Tap to allow or deny</string>
     <string name="prompt_code">Tap to enter the password or PIN</string>
     <string name="prompt_unreachable">Turn on Remote Unlock on this PC to answer from here</string>
+    <string name="channel_share">Sharing the screen</string>
+    <string name="share_title">Sharing this screen (beta)</string>
+    <string name="share_waiting">Nobody is watching right now</string>
+    <string name="share_watched">%1$s is watching</string>
+    <string name="share_stop">Stop</string>
 </resources>

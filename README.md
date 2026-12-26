@@ -29,6 +29,7 @@ This fork started from TailRemote 2.4.0.
 - **One desktop window:** the Hub has the same design and the same code on Windows, macOS and Linux.
 - **Viewer access:** choose between full control, view only and ask first. You can change or disconnect a viewer at any time.
 - **Android app:** save your computers, scan QR codes, see who is online, answer Windows approval prompts, turn computers off and wake them, and update your computers and the app.
+- **Watch your phone (beta):** share the screen of an Android phone and watch it in the browser of another device in the same Wi-Fi or through Tailscale. View only and without sound for now.
 - **New viewer design:** calm grey and black, with a toolbar you can move or dock to any edge.
 - **Your own device names and icons:** pick a name, an icon or your own image for each computer.
 
@@ -43,7 +44,7 @@ Get the files from the [latest release](https://github.com/Mailo037/tailremote/r
 | **Windows** | Windows 10 or 11 (x64) | `windows-x64-setup.exe`, or the portable `.zip` | 2.5 MB |
 | **macOS** | macOS 13 or newer, Apple Silicon | `macos-arm64.dmg` | 4.1 MB |
 | **Linux** | Ubuntu 24.04+ or Debian with Wayland (amd64, arm64) | `.deb` | 2.4 MB |
-| **Android** (viewer only) | Android 8 or newer | `android.apk` | 0.1 MB |
+| **Android** (viewer, screen sharing in beta) | Android 8 or newer | `android.apk` | 0.6 MB |
 
 Sizes are from version 2.8.0.
 

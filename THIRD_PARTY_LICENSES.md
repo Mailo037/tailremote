@@ -6,7 +6,7 @@ TailRemote links against the following third-party open-source library:
 
 | Component | Platform | License | Source |
 |---|---|---|---|
-| **Mbed TLS** | macOS, Windows | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
+| **Mbed TLS** | macOS, Windows, Android | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
 
 ### Optional Runtime Downloads (Not Bundled)
 

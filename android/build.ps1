@@ -42,7 +42,25 @@ $D8 = Join-Path $BuildTools "d8.bat"
 $Zipalign = Join-Path $BuildTools "zipalign.exe"
 $Apksigner = Join-Path $BuildTools "apksigner.bat"
 
+# The newest NDK and CMake of the SDK.
+$Ndk = $env:ANDROID_NDK_HOME
+if (-not $Ndk) {
+    $Ndk = Get-ChildItem (Join-Path $Sdk "ndk") -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
+$Toolchain = if ($Ndk) { Join-Path $Ndk "build\cmake\android.toolchain.cmake" } else { "" }
+if (-not $Toolchain -or -not (Test-Path $Toolchain)) { throw "No Android NDK found under $Sdk\ndk" }
+$CMakeDir = Get-ChildItem (Join-Path $Sdk "cmake") -Directory -ErrorAction SilentlyContinue |
+    Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if (-not $CMakeDir) { throw "No CMake found under $Sdk\cmake" }
+$CMake = Join-Path $CMakeDir.FullName "bin\cmake.exe"
+$Ninja = Join-Path $CMakeDir.FullName "bin\ninja.exe"
+
 $BuildDir = Join-Path $AndroidDir "build"
+# Kept between builds, because only few changes touch the native code.
+$NativeDir = Join-Path $AndroidDir ".native"
+$WebDir = Join-Path $RepoRoot "web"
+$Abis = "arm64-v8a", "armeabi-v7a", "x86_64"
 $DistDir = Join-Path $AndroidDir "dist"
 $ResFlat = Join-Path $BuildDir "res.zip"
 $GenDir = Join-Path $BuildDir "gen"
@@ -57,6 +75,17 @@ New-Item -ItemType Directory -Force -Path $GenDir, $ClassesDir, $DexDir, $DistDi
 
 # Keep launcher brand icon in sync with web/icon.svg
 Copy-Item (Join-Path $RepoRoot "web\icon.svg") (Join-Path $AndroidDir "assets\icon.svg") -Force
+
+Write-Host "0/5 Building the native library..."
+foreach ($Abi in $Abis) {
+    $AbiDir = Join-Path $NativeDir $Abi
+    & $CMake -S (Join-Path $AndroidDir "native") -B $AbiDir -G Ninja "-DCMAKE_MAKE_PROGRAM=$Ninja" `
+        "-DCMAKE_TOOLCHAIN_FILE=$Toolchain" "-DANDROID_ABI=$Abi" "-DANDROID_PLATFORM=android-26" `
+        "-DCMAKE_BUILD_TYPE=Release" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "cmake failed for $Abi" }
+    & $CMake --build $AbiDir
+    if ($LASTEXITCODE -ne 0) { throw "native build failed for $Abi" }
+}
 
 Write-Host "1/5 Compiling resources with aapt2..."
 & $Aapt2 compile --dir (Join-Path $AndroidDir "res") -o $ResFlat
@@ -86,7 +115,7 @@ $ClassFiles = @(Get-ChildItem $ClassesDir -Recurse -Filter "*.class" | ForEach-O
 & $D8 --min-api 26 --lib $AndroidJar --output $DexDir @ClassFiles
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
-# Inject classes.dex into APK zip using .NET ZipFile
+# Inject classes.dex, the native library and the viewer page into the APK using .NET ZipFile
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::Open($UnsignedApk, [System.IO.Compression.ZipArchiveMode]::Update)
@@ -94,6 +123,15 @@ try {
     $entry = $zip.GetEntry("classes.dex")
     if ($entry) { $entry.Delete() }
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $DexDir "classes.dex"), "classes.dex", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    foreach ($Abi in $Abis) {
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $NativeDir "$Abi\libtailremote.so"), "lib/$Abi/libtailremote.so", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+    # "Share this screen" hands the viewer page to the device that watches. aapt2 on Windows would write
+    # the folders with backslashes, and Android would not find the files.
+    foreach ($File in Get-ChildItem $WebDir -Recurse -File) {
+        $Name = "assets/viewer/" + $File.FullName.Substring($WebDir.Length + 1).Replace("\", "/")
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $File.FullName, $Name, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
 } finally {
     $zip.Dispose()
 }

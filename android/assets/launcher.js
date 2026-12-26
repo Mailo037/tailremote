@@ -1,5 +1,6 @@
 import { createPromptsScreen } from './prompts.js';
 import { followRun, hasWakeRoute, readLan, startRun, wakeRelays } from './power.js';
+import { createShareCard } from './share.js';
 import { isNewerVersion, lanKey, updateRow, updateTarget } from './updates.js';
 
 export const DICT = {
@@ -66,6 +67,21 @@ export const DICT = {
     'prompts.battery': 'Run in the background',
     'prompts.batterySub': 'Otherwise Android may delay prompts',
     'prompts.permit': 'Allow',
+    'share.group': 'This phone',
+    'share.title': 'Share this screen',
+    'share.beta': 'Beta',
+    'share.idle': 'Watch this phone on another device. View only, without sound for now.',
+    'share.waiting': 'Open the address on the other device and enter the code.',
+    'share.watched': '{name} is watching',
+    'share.offline': 'Connect this phone to Wi-Fi or Tailscale so that others can reach it.',
+    'share.failed': 'Sharing did not start. Try again.',
+    'share.code': 'Code',
+    'share.kind.lan': 'Wi-Fi / LAN',
+    'share.kind.tailscale': 'Tailscale',
+    'share.kind.vpn': 'VPN',
+    'share.start': 'Share screen',
+    'share.stop': 'Stop sharing',
+    'share.newCode': 'New code',
     'setting.about': 'About',
     'updates.pcs': 'My PCs',
     'updates.all': 'Update all',
@@ -211,6 +227,21 @@ export const DICT = {
     'prompts.battery': 'Im Hintergrund laufen',
     'prompts.batterySub': 'Sonst kommen Abfragen eventuell verspätet',
     'prompts.permit': 'Erlauben',
+    'share.group': 'Dieses Handy',
+    'share.title': 'Bildschirm freigeben',
+    'share.beta': 'Beta',
+    'share.idle': 'Sieh dieses Handy auf einem anderen Gerät. Vorerst nur zum Ansehen und ohne Ton.',
+    'share.waiting': 'Öffne die Adresse auf dem anderen Gerät und gib den Code ein.',
+    'share.watched': '{name} schaut zu',
+    'share.offline': 'Verbinde dieses Handy mit WLAN oder Tailscale, damit andere es erreichen.',
+    'share.failed': 'Die Freigabe ist nicht gestartet. Versuche es erneut.',
+    'share.code': 'Code',
+    'share.kind.lan': 'WLAN / LAN',
+    'share.kind.tailscale': 'Tailscale',
+    'share.kind.vpn': 'VPN',
+    'share.start': 'Freigeben',
+    'share.stop': 'Freigabe beenden',
+    'share.newCode': 'Neuer Code',
     'setting.about': 'Über TailRemote',
     'updates.pcs': 'Meine PCs',
     'updates.all': 'Alle updaten',
@@ -685,6 +716,8 @@ const promptsScreen = createPromptsScreen({
     openPrompts = count;
   },
 });
+
+const shareCard = createShareCard({ t, $, native: nativeBridge });
 
 function renderAutoConnect() {
   const target = autoConnectHost();
@@ -1818,6 +1851,12 @@ window.__onHostPingResult = (id, rawJson) => {
   } catch {}
 };
 
+window.__onShare = (rawJson) => {
+  try {
+    shareCard.update(JSON.parse(rawJson));
+  } catch {}
+};
+
 window.__showScreen = showScreen;
 
 window.__onExternalUrl = (rawUrl) => {
@@ -2024,6 +2063,7 @@ function init() {
   renderHosts();
   renderAppUpdateCard();
   promptsScreen.start();
+  shareCard.start();
   pingAllHosts();
   checkAppUpdate(false);
 

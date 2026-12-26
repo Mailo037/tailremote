@@ -78,7 +78,7 @@
 
 ## Android App (`android/assets/`)
 
-- Four screens behind a bottom tab bar: Devices (saved devices, QR scan, add), Requests (approval prompts of the PCs and their notifications), Updates (this app and every PC), and Settings (Tailscale, auto-connect). New options go to Settings, not to the device list.
+- Four screens behind a bottom tab bar: Devices (saved devices, QR scan, add), Requests (approval prompts of the PCs and their notifications), Updates (this app and every PC), and Settings (Tailscale, auto-connect, sharing this screen). New options go to Settings, not to the device list.
 - Uses touch-sized cards instead of the Hub's compact rows: one list card with `56px` rows, plain `20px` icons without a filled tile, `--t1` switches with a dark knob, state chips, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
 - The tab bar looks like a segmented control: `--s1` track, `--s3` active tab, the icon above its label. An accent dot on Requests means a PC is asking, on Updates that a newer version is available.
 - An open prompt is a card with the same order as in the Hub: title, picture, field, note, then Deny and Allow. It opens the Requests screen by itself. The code is never kept, neither in the page nor on the phone.
@@ -87,6 +87,7 @@
 - A PC saved from its LAN / VPN QR code can do the same as one reached through Tailscale. When the QR code is old or missing its key, the row says to scan it again.
 - Devices shows Tailscale only when it is off or missing and a saved device needs it (or none is saved yet).
 - An offline PC shows **Wake up** in its row where an online one shows Connect. Sleep and Shut down form their own group in the menu, above Remove.
+- **Share this screen** is one card with a Beta chip. While it runs it lists every address of the phone and the code, and shows who is watching. Stop sharing is red. Its notification has the same Stop.
 - Android Back closes an open sheet or menu first, then returns to Devices, then leaves the app.
 
 ## Exceptions & Reasons

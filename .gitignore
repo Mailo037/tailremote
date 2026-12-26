@@ -8,6 +8,7 @@ __pycache__/
 dist/
 tailrtc/.deps/
 android/build/
+android/.native/
 android/dist/
 android/.keystore/
 hub/src-tauri/target/

@@ -26,8 +26,10 @@ Keep the web viewer zero-dependency (no runtime CDN assets, no npm runtime bundl
 ## Android Viewer App (`android/`)
 
 - Lightweight native Android WebView shell (`android/src/com/tailremote/viewer/MainActivity.java`) paired with a Variant C host launcher in `android/assets/`.
-- Built directly with Android SDK `aapt2`, `javac`, `d8`, `zipalign`, and `apksigner` via `android/build.ps1` (Windows) or `android/build.sh` (Linux/macOS), outputting `android/dist/TailRemote-android.apk`.
+- Built directly with Android SDK `aapt2`, `javac`, `d8`, `zipalign`, and `apksigner`, plus the NDK and CMake for `android/native/`, via `android/build.ps1` (Windows) or `android/build.sh` (Linux/macOS), outputting `android/dist/TailRemote-android.apk`.
 - `android/assets/launcher.js` holds the shell and the device list, `prompts.js` the Requests screen, `updates.js` the logic of the Updates screen, `power.js` the logic for turning PCs off and waking them (`WakePacket.java` sends the packet). `PromptWatcher.java` follows the approval prompts, `PromptService.java` shows them as notifications. `HostLink.java` encrypts requests to Windows PCs in the local network; its other side is `windows/host/HostLink.cpp`, so change both together.
+
+- Sharing the phone's screen (beta, view only): `ScreenShareService.java` answers the viewer page and owns the viewer, `ShareServer.java` is its web server, `ShareAccess.java` the code, `ShareNetwork.java` the allowed addresses, `ScreenEncoder.java` the picture, and `RtcSession.java` with `android/native/` the connection through `tailrtc/`. `share.js` is the card in Settings. The requests are the same as those of a PC in LAN / VPN mode.
 
 ## UI & Consistency Rules
 

@@ -1,6 +1,7 @@
 #include "tailrtc_internal.h"
 
 #include <limits.h>
+#include <stdlib.h>
 #if !defined(_WIN32)
 #include <errno.h>
 #include <fcntl.h>
@@ -30,6 +31,11 @@ int tailrtc_linux_random(void *ctx, unsigned char *buf, size_t len)
     if (!buf) {
         return -1;
     }
+#if defined(__ANDROID__)
+    /* getrandom() needs Android 9. arc4random_buf() exists on every version and cannot fail. */
+    arc4random_buf(buf, len);
+    return 0;
+#else
     size_t off = 0u;
     while (off < len) {
         ssize_t n = getrandom(buf + off, len - off, 0);
@@ -66,6 +72,7 @@ int tailrtc_linux_random(void *ctx, unsigned char *buf, size_t len)
         return -1;
     }
     return 0;
+#endif
 }
 #endif
 
