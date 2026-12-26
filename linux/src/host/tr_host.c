@@ -519,6 +519,11 @@ int tr_host_start(tr_host_t *host) {
     }
     host->local_key_written = true;
 
+    char awake_err[192] = {0};
+    if (tr_settings_load_keep_awake() && !tr_host_keep_awake(true, awake_err, sizeof(awake_err))) {
+        fprintf(stderr, "tailremote: could not stay awake: %s\n", awake_err);
+    }
+
     if (host->cfg.headless) {
         tr_display_t d[4];
         if (tr_capture_list_displays(d, 4) <= 0) {
@@ -603,6 +608,7 @@ int tr_host_start(tr_host_t *host) {
 
 void tr_host_stop(tr_host_t *host) {
     if (!host) return;
+    (void)tr_host_keep_awake(false, NULL, 0);
     atomic_store(&host->update_stop, true);
     pthread_mutex_lock(&host->mu);
     host->stopping = true;

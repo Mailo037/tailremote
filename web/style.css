@@ -226,6 +226,8 @@ body.view-mode {
   z-index: 4;
   inset: 0;
   display: grid;
+  /* The card may not grow past the padding on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 24px;
   background: var(--bg);
@@ -250,57 +252,42 @@ body.view-mode {
 .connectionCard {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  text-align: center;
+  gap: 16px;
   width: 380px;
   max-width: 100%;
-  padding: 32px;
+  padding: 16px;
   color: var(--t1);
   background: var(--s1);
   border-radius: var(--radius);
 }
 
-.connectionBrand {
-  display: inline-flex;
+.connectionHead {
+  display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--t1);
+  gap: 12px;
+  min-height: 40px;
 }
 
-.connectionBrand img {
+.connectionHead img {
   width: 32px;
   height: 32px;
-  border-radius: var(--radius-sm);
+  flex: none;
   display: block;
 }
 
-.connectionBadge {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: transparent;
-}
-
-#connection.failed .connectionBadge {
-  display: none;
-}
-
-.connectionBadge .alertIcon {
-  display: none;
-  width: 22px;
-  height: 22px;
-  color: var(--danger);
+.connectionText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 .spinner {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+  flex: none;
   border-radius: 50%;
   border: 2.5px solid var(--s3);
   border-top-color: var(--accent);
@@ -318,18 +305,16 @@ body.view-mode {
 }
 
 #connectionTitle {
-  font-size: 15.5px;
-  font-weight: 560;
-  line-height: 1.45;
-  letter-spacing: -0.01em;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--t1);
 }
 
 .connectionSub {
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 12.5px;
+  line-height: 1.4;
   color: var(--t3);
-  margin-top: -8px;
 }
 
 .authForm {
@@ -385,11 +370,16 @@ body.view-mode {
 
 .connectionActions {
   display: flex;
-  align-items: center;
-  justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
-  width: 100%;
+}
+
+.connectionActions button {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .connectionActions:not(:has(> :not([hidden]))) {
@@ -399,31 +389,12 @@ body.view-mode {
 #connection :is(#reconnect, #switchDirection) {
   background: var(--accent);
   color: var(--accent-ink);
-  padding: 10px 20px;
-  font-size: 14.5px;
   font-weight: 600;
-  border-radius: var(--inner);
 }
 
 #connection :is(#reconnect, #switchDirection):hover:not(:disabled) {
   background: var(--accent);
   opacity: 0.9;
-}
-
-#connection :is(#addVirtualButton, #keepDirection, #copyForAI, #dataSaverButton, #fallbackH264Button) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 550;
-  color: var(--t1);
-  background: var(--s2);
-  border-radius: var(--inner);
-}
-
-#connection :is(#addVirtualButton, #keepDirection, #copyForAI, #dataSaverButton, #fallbackH264Button):hover:not(:disabled) {
-  background: var(--s3);
 }
 
 #connection #copyForAI.copied {
@@ -735,7 +706,8 @@ body.view-mode {
 
 #toolbar .disp-more,
 #toolbar #pinBarButton,
-#toolbar #updateButton {
+#toolbar #updateButton,
+#toolbar #exitButton {
   width: 40px;
   padding: 0;
   justify-content: center;
@@ -835,6 +807,17 @@ body.view-mode {
 #toolbar #permissionsButton.has-disabled {
   color: var(--accent);
   background: var(--accent-tint);
+}
+
+#toolbar #exitButton {
+  margin-left: 4px;
+  color: var(--danger);
+}
+
+#toolbar #exitButton:hover,
+#toolbar #exitButton:focus-visible {
+  background: var(--danger-tint);
+  color: var(--danger);
 }
 
 /* Edge-anchored reveal handle when toolbar auto-hides */
@@ -993,7 +976,7 @@ dialog {
   border: 0;
   border-radius: var(--radius);
   width: min(400px, calc(100% - 24px));
-  padding: var(--gap);
+  padding: 12px 16px;
   max-height: calc(100dvh - 96px);
   overflow-y: auto;
 }
@@ -1054,102 +1037,79 @@ dialog select:hover {
   background: var(--s3);
 }
 
-/* Display list & panel rows */
-.displaySection {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.permissionsCard {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.permissionsTitle {
+/* Panel rows, built like a group in the Hub */
+.panelTitle {
+  margin: 0;
+  padding: 4px 0 6px;
   font-size: 15px;
   font-weight: 600;
-  color: var(--t1);
+  line-height: 1.4;
 }
 
-.permissionsDesc {
-  margin: -4px 0 4px;
-}
-
-.permissionsRow {
+.field,
+.displayRow,
+.addVirtualRow,
+.wolRow {
+  min-height: 48px;
+  padding: 6px 0;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--s3);
+  border-top: 1px solid var(--s2);
 }
 
-.permissionsCopy {
-  flex: 1;
-  min-width: 0;
+.panelTitle + .field,
+.displayRow:first-child,
+.wolRow:first-child,
+.displayMode .field {
+  border-top: 0;
 }
 
-.permissionsLabel {
-  color: var(--t1);
-  font-size: 14px;
-  font-weight: 560;
-}
-
-.permissionsHint {
-  margin-top: 3px;
-  color: var(--t3);
-  font-size: 12.5px;
-  line-height: 1.35;
-}
-
-.permissionsRow .permissionControl {
+.rowIcon {
   flex: none;
-  display: block;
-  margin: 0;
+  color: var(--t2);
 }
 
-.permissionsRow .permissionControl > span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.rowIcon .iconFill {
+  fill: currentColor;
+  fill-opacity: 0.2;
+}
+
+.rowInfo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.rowTitle {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--t1);
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.permissionsRow .permissionControl .segmented {
-  min-width: 92px;
+.rowMeta,
+.rowHint {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--t3);
 }
 
-.panelDivider {
-  height: 0;
-  margin: var(--gap) 0 0;
-  background: transparent;
+.rowMeta {
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .displayRow {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  border-radius: var(--inner);
-  padding: 6px 8px;
-  transition: background-color 0.16s var(--ease);
   -webkit-touch-callout: none;
-}
-
-.displayRow:hover,
-.displayRow.active {
-  background: var(--s2);
-}
-
-.displayRow.active .displayRowMain {
-  cursor: default;
-  opacity: 1;
-}
-
-.displayRow.active .rowTitle {
-  color: var(--accent);
 }
 
 .displayRowMain {
@@ -1157,35 +1117,65 @@ dialog select:hover {
   min-width: 0;
   display: flex;
   align-items: center;
-  padding: 4px;
+  gap: 12px;
+  padding: 0;
   background: transparent !important;
   text-align: left;
-  border-radius: var(--radius-sm);
 }
 
-.rowInfo {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 2px;
+.displayRow.active .displayRowMain {
+  cursor: default;
+  opacity: 1;
 }
 
-.rowTitle {
-  font-size: 14.5px;
-  font-weight: 560;
+.displayRow.active .rowIcon {
+  color: var(--accent);
+}
+
+.displayRowMain:hover:not(:disabled) .rowIcon {
   color: var(--t1);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.rowMeta {
-  font-size: 12.5px;
-  color: var(--t3);
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Switch: a --t1 track with a dark knob when on */
+.switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  min-height: 0;
+  flex: none;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  border-radius: 11px;
+}
+
+dialog button.switch:not(:disabled) {
+  background: var(--s3);
+  border-radius: 11px;
+}
+
+dialog button.switch[aria-checked='true']:not(:disabled) {
+  background: var(--t1);
+}
+
+/* Touch target around the smaller track */
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -11px -6px;
+}
+
+.switchKnob {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--t2);
+  transition: transform 0.2s var(--ease), background-color 0.18s var(--ease);
+}
+
+.switch[aria-checked='true'] .switchKnob {
+  background: var(--bg);
+  transform: translateX(16px);
 }
 
 .displayRowActions {
@@ -1232,23 +1222,12 @@ dialog select:hover {
 
 .addVirtualRow {
   width: 100%;
-  min-width: 0;
-  margin-top: 4px;
-  padding: 12px 14px;
-  text-align: left;
-  border-radius: var(--inner);
+  border-radius: 0;
   background: transparent !important;
-  color: var(--t2) !important;
+  color: var(--t1);
   font-size: 14px;
-  font-weight: 530;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.addVirtualRow:hover:not(:disabled) {
-  background: var(--s2) !important;
-  color: var(--t1) !important;
+  font-weight: 500;
+  text-align: left;
 }
 
 /* Segmented controls */
@@ -1263,9 +1242,9 @@ dialog select:hover {
 
 .segmented button {
   background: transparent;
-  padding: 8px 14px;
-  font-size: 13.5px;
-  font-weight: 530;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
   border-radius: var(--radius-sm);
@@ -1282,17 +1261,9 @@ dialog select:hover {
   color: var(--t1);
 }
 
-.field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 0;
-  gap: 12px;
-  min-height: 40px;
-}
-
 .field > span {
-  font-size: 14.5px;
+  flex: 1;
+  font-size: 14px;
   font-weight: 500;
   color: var(--t1);
   min-width: 0;
@@ -1301,20 +1272,16 @@ dialog select:hover {
   white-space: nowrap;
 }
 
-.controlsSection,
-.displayMode {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.controlsSection {
+  border-top: 1px solid var(--s2);
 }
 
-.controlsSection .field {
-  padding: 0 2px;
+.controlsSection > .field {
+  border-top: 0;
 }
 
-.controlsSection .segmented button {
-  min-width: 56px;
-  text-align: center;
+.controlsSection > .field + .modeHost {
+  border-top: 1px solid var(--s2);
 }
 
 #panelContent .controlsSection + .sub,
@@ -1337,22 +1304,32 @@ dialog select:hover {
 }
 
 #panelContent details {
-  margin: 12px 0 0;
-  padding-top: 0;
-  border: 0;
+  border-top: 1px solid var(--s2);
 }
 
 #panelContent details summary {
-  font-size: 13.5px;
-  font-weight: 560;
-  color: var(--t2);
-  padding: 6px 2px;
-  border-radius: var(--radius-sm);
-  transition: color 0.16s var(--ease);
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  list-style: none;
 }
 
-#panelContent details summary:hover {
-  color: var(--t1);
+#panelContent details summary::-webkit-details-marker {
+  display: none;
+}
+
+.summaryChevron {
+  flex: none;
+  color: var(--t3);
+  transition: transform 0.18s var(--ease);
+}
+
+details[open] .summaryChevron {
+  transform: rotate(180deg);
 }
 
 .displayMode {
@@ -1367,6 +1344,7 @@ dialog select:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding: 4px 0 8px;
 }
 
 .modeActions:not(:has(> :not([hidden]))) {
@@ -1404,11 +1382,11 @@ dialog select:hover {
 
 .panelActionBtn {
   width: 100%;
-  margin-top: 12px;
-  padding: 11px 14px;
+  min-height: 40px;
+  margin: 4px 0 12px;
+  padding: 8px 14px;
   font-size: 14px;
-  font-weight: 540;
-  border-radius: var(--inner);
+  font-weight: 500;
   text-align: center;
 }
 
@@ -1770,24 +1748,28 @@ dialog select:hover {
 
 /* Diagnostics & Wake-on-LAN */
 .readings {
+  margin: 0;
+  padding: 12px 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 20px;
+  border-top: 1px solid var(--s2);
   font-size: 13px;
-  margin: 10px 0 4px;
 }
 
 .readings dt {
-  font-weight: 600;
-  color: var(--t2);
-  margin-top: 8px;
+  color: var(--t3);
 }
 
 .readings dd {
+  margin: 0;
+  color: var(--t1);
   font-variant-numeric: tabular-nums;
-  color: var(--t3);
-  margin: 2px 0;
+  overflow-wrap: anywhere;
 }
 
 .readings dd.relay-fix-row {
-  margin-top: 8px;
+  grid-column: 1 / -1;
 }
 
 .relay-fix-btn {
@@ -1807,68 +1789,20 @@ dialog select:hover {
 }
 
 .wolSection {
-  margin-top: var(--gap);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--s2);
 }
 
 .wolTitle {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--t3);
-}
-
-.wolList {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.wolRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--inner);
-  background: var(--s2);
-}
-
-.wolInfo {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 2px;
-}
-
-.wolName {
   font-size: 13.5px;
-  font-weight: 560;
-  color: var(--t1);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wolMeta {
-  font-size: 12px;
-  color: var(--t3);
+  font-weight: 600;
 }
 
 .wolBtn {
   flex: none;
   padding: 7px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--s3);
-  color: var(--t1);
   font-size: 13px;
-  font-weight: 530;
-}
-
-.wolBtn:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--accent-ink);
+  font-weight: 500;
 }
 
 /* Stats HUD */
@@ -2816,7 +2750,8 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
   }
   #toolbar .disp-more,
   #toolbar #pinBarButton,
-  #toolbar #updateButton {
+  #toolbar #updateButton,
+  #toolbar #exitButton {
     width: 44px;
     min-width: 44px;
     padding: 0;
@@ -2831,10 +2766,21 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
   }
   dialog {
     width: min(400px, calc(100% - 20px));
-    padding: var(--gap);
   }
-  dialog button {
-    min-height: 42px;
+  dialog button:not(.switch) {
+    min-height: 40px;
+  }
+  dialog .segmented button {
+    min-height: 34px;
+  }
+  .connectionActions button {
+    min-height: 44px;
+  }
+  .field,
+  .displayRow,
+  .addVirtualRow,
+  .wolRow {
+    min-height: 56px;
   }
   .rowIconBtn {
     width: 40px;
@@ -2851,7 +2797,29 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
   }
 }
 
+/* A phone has no room for the stream mode as text. The buttons shrink before the bar gets too wide. */
 @media (max-width: 520px) {
+  #toolbar button {
+    flex: 0 1 44px;
+    min-width: 32px;
+    padding: 0;
+  }
+  #toolbar .dragHandle {
+    flex-basis: 30px;
+    min-width: 24px;
+  }
+  #toolbar :is(#pinBarButton, #updateButton, #exitButton) {
+    min-width: 32px;
+  }
+  #toolbar #qualityButton .btnLabel {
+    display: none;
+  }
+  #toolbar #qualityButton .icon {
+    display: block;
+  }
+  #toolbar #exitButton {
+    margin-left: 0;
+  }
   .dropDockPills {
     gap: 4px;
     padding: 4px;

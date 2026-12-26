@@ -73,6 +73,47 @@ final class HubRoutesTests: XCTestCase {
     }
 
     @MainActor
+    func testSystemInfoAndStayAwakeNeedFullControl() async throws {
+        let host = HostController()
+        var awake = false
+        host.systemHooks.read = { ["os": "macOS 15.0.0"] }
+        host.systemHooks.isAwake = { awake }
+        host.systemHooks.setAwake = { awake = $0 }
+        func info() async throws -> (status: Int, json: [String: Any]) {
+            let response = await host.handle(HostRequest(
+                method: "GET", path: "/api/system", body: Data(), local: false, direct: false, directToken: nil,
+                clientIP: "100.64.0.2", hostHeader: "127.0.0.1:17581", viewerKey: key
+            ))
+            let json = try JSONSerialization.jsonObject(with: response.body) as? [String: Any]
+            return (response.status, json ?? [:])
+        }
+        host.viewerAccess = tr_access()
+        host.viewerAccess.mode = TR_VIEW
+        _ = try addViewer(host, address: "100.64.0.2")
+        for path in ["/api/awake", "/api/tailscale/update"] {
+            let refused = try await post(host, path, ["on": true], local: false)
+            XCTAssertEqual(refused.status, 403, path)
+        }
+        let hidden = try await info()
+        XCTAssertEqual(hidden.status, 403)
+        XCTAssertFalse(awake)
+
+        host.viewerAccess = tr_access()
+        host.viewerAccess.mode = TR_CONTROL
+        _ = try addViewer(host, address: "100.64.0.2")
+        for (body, status) in [(["on": true], 200), ([:], 400), (["on": "yes"], 400)] as [([String: Any], Int)] {
+            let reply = try await post(host, "/api/awake", body, local: false)
+            XCTAssertEqual(reply.status, status)
+        }
+        let shown = try await info()
+        XCTAssertEqual(shown.status, 200)
+        XCTAssertEqual(shown.json["os"] as? String, "macOS 15.0.0")
+        XCTAssertEqual(shown.json["awake"] as? Bool, true)
+        let update = try await post(host, "/api/tailscale/update", [:], local: false)
+        XCTAssertEqual(update.status, 409)
+    }
+
+    @MainActor
     func testAccessChanges() async throws {
         let defaults = UserDefaults.standard
         let savedMode = defaults.string(forKey: "ViewerAccess")

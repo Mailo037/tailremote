@@ -21,4 +21,8 @@ bool canSleep();
 // object and stops when other users are signed in. `force` closes everything instead.
 Result request(Action action, bool force);
 
+// Keeps this PC from going to sleep by itself. The display may still turn off, and Sleep still works.
+bool keepsAwake();
+bool keepAwake(bool on);
+
 } // namespace tv::power

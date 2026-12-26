@@ -75,6 +75,16 @@ final class HostApi {
         return new Raw(status, body.toByteArray());
     }
 
+    static Answer get(String origin, String path, String viewerKey, int readTimeoutMs) throws IOException {
+        HttpURLConnection conn = open(origin, path, readTimeoutMs);
+        try {
+            conn.setRequestProperty("X-TailRemote-Viewer", viewerKey);
+            return read(conn);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
     static Answer post(String origin, String path, String json, String viewerKey, int readTimeoutMs)
             throws IOException {
         HttpURLConnection conn = open(origin, path, readTimeoutMs);

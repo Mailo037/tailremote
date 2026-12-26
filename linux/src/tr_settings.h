@@ -47,6 +47,8 @@ void tr_settings_load_blocked(tr_access *access);
 bool tr_settings_save_blocked(const tr_access *access);
 bool tr_settings_load_share_tab_is_direct(void);
 bool tr_settings_save_share_tab_is_direct(bool is_direct);
+bool tr_settings_load_keep_awake(void);
+bool tr_settings_save_keep_awake(bool on);
 
 #ifdef __cplusplus
 }

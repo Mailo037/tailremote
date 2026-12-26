@@ -55,11 +55,36 @@ const CONTEXT_ICONS = {
   external: [
     ['path', { d: 'M6 4.25h5.75V10M11.75 4.25 4.25 11.75' }],
   ],
+  pointer: [
+    ['path', { d: 'M3.25 2.75 12.9 6.5 8.9 8.4 7 12.4Z', class: 'iconFill' }],
+    ['path', { d: 'm9.25 8.75 3.5 3.5' }],
+  ],
+  clipboard: [
+    ['rect', { x: '3', y: '3', width: '10', height: '11', rx: '2', class: 'iconFill' }],
+    ['path', { d: 'M6 3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.25H6ZM5.75 7.75h4.5M5.75 10.5h3' }],
+  ],
+  file: [
+    ['path', { d: 'M4.75 2h4.5L12.5 5.25v7A1.75 1.75 0 0 1 10.75 14h-6A1.75 1.75 0 0 1 3 12.25v-8.5A1.75 1.75 0 0 1 4.75 2Z', class: 'iconFill' }],
+    ['path', { d: 'M9 2.25V5.5h3.25' }],
+  ],
+  plus: [
+    ['path', { d: 'M8 3.5v9M3.5 8h9' }],
+  ],
+  chevron: [
+    ['path', { d: 'M4.25 6.25 8 10l3.75-3.75' }],
+  ],
   remove: [
     ['path', { d: 'M4 5.25h8l-.65 7.35a1.5 1.5 0 0 1-1.5 1.4H6.15a1.5 1.5 0 0 1-1.5-1.4Z', class: 'iconFill' }],
     ['path', { d: 'M2.75 5.25h10.5M6.25 5.25V3.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v1.75M6.75 8v3.25M9.25 8v3.25' }],
   ],
 };
+
+/** A plain icon in front of a panel row. */
+export function rowIcon(name, css = 'rowIcon') {
+  const icon = svgShapes(CONTEXT_ICONS[name], 18);
+  icon.setAttribute('class', css);
+  return icon;
+}
 
 function svgIcon(paths, size = 14) {
   const svg = document.createElementNS(SVG_NS, 'svg');

@@ -34,6 +34,7 @@
     <link rel="modulepreload" href="/transfer-queue.js" />
     <link rel="modulepreload" href="/uac-card.js" />
     <link rel="modulepreload" href="/ui-controls.js" />
+    <link rel="modulepreload" href="/window-identity.js" />
     <link rel="modulepreload" href="/zoom.js" />
     <script>
       if (location.search.includes('token=')) {
@@ -159,19 +160,14 @@
       <div id="keyBar" class="touch-only" role="toolbar" aria-label="Special keys" data-i18n-aria="keys.special" hidden></div>
       <div id="connection" role="status">
         <div class="connectionCard">
-          <div class="connectionBrand">
-            <img src="/icon.svg" alt="" width="24" height="24" />
-            <span>TailRemote</span>
+          <div class="connectionHead">
+            <img src="/icon.svg" alt="" width="32" height="32" />
+            <div class="connectionText">
+              <div id="connectionTitle" data-i18n="conn.connecting">Connecting to your desktop…</div>
+              <div id="connectionSub" class="connectionSub" hidden></div>
+            </div>
+            <div class="spinner" aria-hidden="true"></div>
           </div>
-          <div class="connectionBadge" aria-hidden="true">
-            <div class="spinner"></div>
-            <svg class="alertIcon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="10" cy="10" r="7.5" />
-              <path d="M10 6.5v4.2M10 13.5h.01" />
-            </svg>
-          </div>
-          <div id="connectionTitle" data-i18n="conn.connecting">Connecting to your desktop…</div>
-          <div id="connectionSub" class="connectionSub" hidden></div>
           <form id="authForm" class="authForm" hidden>
             <input
               id="authToken"
@@ -194,6 +190,7 @@
             <button id="dataSaverButton" type="button" hidden data-i18n="conn.enableDataSaver">Enable Data Saver</button>
             <button id="fallbackH264Button" type="button" hidden data-i18n="conn.tryH264">Switch to H.264</button>
             <button id="addVirtualButton" hidden data-i18n="conn.addVirtual">Add virtual display</button>
+            <button id="exitConnection" type="button" data-i18n="conn.exit">Close</button>
           </div>
         </div>
       </div>
@@ -291,6 +288,11 @@
             </svg>
           </span>
           <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
+        </button>
+        <button id="exitButton" class="iconOnly" type="button" aria-label="Disconnect" data-i18n-aria="toolbar.exit" title="Disconnect" data-i18n-title="toolbar.exit">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.5 2.75H4.25a1.5 1.5 0 0 0-1.5 1.5v7.5a1.5 1.5 0 0 0 1.5 1.5H6.5M10.25 5.25 13 8l-2.75 2.75M13 8H6.25" />
+          </svg>
         </button>
       </nav>
       <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls"></button>

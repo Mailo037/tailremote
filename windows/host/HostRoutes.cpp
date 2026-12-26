@@ -3,6 +3,8 @@
 #include "media/DesktopSync.h"
 #include "Power.h"
 #include "Service.h"
+#include "SettingsStore.h"
+#include "SystemInfo.h"
 #include "VirtualDisplay.h"
 #include "WakeOnLAN.h"
 #include "WinFs.h"
@@ -189,6 +191,41 @@ Outcome changePower(HostState& state, JsonVal body) {
         out.doc.root().set("error", result.error);
         if (!result.code.empty()) out.doc.root().set("code", result.code);
     }
+    return out;
+}
+
+Outcome systemInfo() {
+    Outcome out;
+    sysinfo::write(out.doc.root());
+    out.doc.root().set("awake", power::keepsAwake());
+    return out;
+}
+
+Outcome changeAwake(HostState& state, JsonVal body) {
+    const JsonVal on = body["on"];
+    Outcome out;
+    std::string error;
+    if (!on.isBool()) {
+        out.status = 400;
+        out.doc.root().set("error", "Expected on").set("code", "invalid");
+    } else if (!power::keepAwake(on.boolean())) {
+        out.status = 500;
+        out.doc.root().set("error", "Windows does not let TailRemote change the power state.");
+    } else if (!state.test && !settings::update([&](MutJsonVal root) { root.set("keepAwake", on.boolean()); }, &error)) {
+        out.status = 500;
+        out.doc.root().set("error", error);
+    } else {
+        out.doc.root().set("ok", true).set("awake", on.boolean());
+    }
+    return out;
+}
+
+Outcome updateTailscale(HostState& state) {
+    // Tests must never change the Tailscale of the PC they run on.
+    const auto result = state.test ? sysinfo::Result{} : sysinfo::updateTailscale();
+    Outcome out{result.status};
+    if (result.status == 200) out.doc.root().set("ok", true);
+    else out.doc.root().set("error", result.error).set("code", result.code);
     return out;
 }
 
@@ -506,6 +543,15 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     });
     srv.Post("/api/power", [&state](const Req& r, Res& res) {
         const Outcome out = changePower(state, parseBody(r.body).root());
+        reply(res, out.doc, out.status);
+    });
+    srv.Get("/api/system", [](const Req&, Res& res) { reply(res, systemInfo().doc); });
+    srv.Post("/api/awake", [&state](const Req& r, Res& res) {
+        const Outcome out = changeAwake(state, parseBody(r.body).root());
+        reply(res, out.doc, out.status);
+    });
+    srv.Post("/api/tailscale/update", [&state](const Req&, Res& res) {
+        const Outcome out = updateTailscale(state);
         reply(res, out.doc, out.status);
     });
     srv.Post("/api/update/check", [&, isDirect](const Req& r, Res& res) {

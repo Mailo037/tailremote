@@ -568,6 +568,188 @@ svg.ic .iconFill {
   display: block;
 }
 
+/* Map of the devices */
+.page.is-map {
+  max-width: none;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.map {
+  position: relative;
+  flex: 1;
+  min-height: 340px;
+  border-radius: var(--radius);
+  background: var(--s1);
+  overflow: hidden;
+}
+
+.map-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.map-lines.is-dragged {
+  cursor: grabbing;
+}
+
+.map-line {
+  pointer-events: none;
+  fill: none;
+  stroke: var(--s3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 2 6;
+  transition: stroke 150ms var(--ease), stroke-width 150ms var(--ease);
+}
+
+.map-line.is-used {
+  stroke: var(--t3);
+  stroke-dasharray: none;
+}
+
+.map-line.is-dead {
+  stroke: var(--s3);
+  stroke-dasharray: 2 6;
+}
+
+/* The lines of the selected device stand out, all others step back. */
+.has-selection .map-line.is-used:not(.is-dead) {
+  stroke: var(--t4);
+}
+
+.has-selection .map-line.is-selected {
+  stroke: var(--t3);
+  stroke-width: 2.5;
+}
+
+.has-selection .map-line.is-selected.is-used:not(.is-dead, .is-active) {
+  stroke: var(--t1);
+}
+
+.map .map-line.is-active.is-used {
+  stroke: var(--accent);
+}
+
+/* Placed by device-map.js. */
+.map-node,
+.map-path {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.map-node {
+  z-index: 2;
+  max-width: 160px;
+  padding: 10px 12px 8px;
+  border-radius: var(--inner);
+  background: var(--s2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  touch-action: none;
+  transition: background 150ms var(--ease);
+}
+
+.map-node:hover,
+.map-node[aria-pressed="true"],
+.map-node:focus-visible {
+  background: var(--s3);
+}
+
+.map-node.is-self,
+.map-node.is-dragged {
+  cursor: grab;
+}
+
+.map-node.is-dragged {
+  z-index: 3;
+  cursor: grabbing;
+}
+
+.map-node.is-active .row-icon {
+  color: var(--accent);
+}
+
+.map-node.is-offline .row-icon,
+.map-node.is-offline .map-name {
+  color: var(--t3);
+}
+
+/* Long names wrap: nothing on the map is cut off. */
+.map-name,
+.map-sub {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.map-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.map-sub {
+  margin-top: -4px;
+  font-size: 11.5px;
+  color: var(--t3);
+}
+
+.map-path {
+  z-index: 1;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--s1);
+  color: var(--t3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background 150ms var(--ease), color 150ms var(--ease);
+}
+
+.map-path.is-used {
+  color: var(--t1);
+}
+
+.map-path.is-dead {
+  color: var(--t3);
+}
+
+.has-selection .map-path {
+  color: var(--t3);
+}
+
+.has-selection .map-path.is-selected {
+  color: var(--t2);
+}
+
+.has-selection .map-path.is-selected.is-used:not(.is-dead, .is-active) {
+  color: var(--t1);
+}
+
+.map .map-path.is-active.is-used {
+  color: var(--accent);
+}
+
+.map .map-path.map-path:hover,
+.map .map-path.map-path:focus-visible {
+  background: var(--s3);
+  color: var(--t1);
+}
+
+.map ~ .rows {
+  flex-shrink: 0;
+  margin-top: 10px;
+}
+
 /* Segmented controls */
 .seg-track {
   position: relative;
@@ -1334,6 +1516,15 @@ svg.ic .iconFill {
 @media (max-width: 619px) {
   .sidebar {
     width: 52px;
+  }
+
+  .map {
+    min-height: 380px;
+  }
+
+  .map-node {
+    max-width: 128px;
+    padding: 8px 8px 6px;
   }
 
   .sidebar .brand-name,

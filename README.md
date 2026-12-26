@@ -76,6 +76,12 @@ Some features depend on your system and graphics card.
 
 Waking a computer uses Wake-on-LAN. It works best from sleep. After a shutdown, Wake-on-LAN must be on in the computer's BIOS, and many computers then only wake over a network cable. A Mac cannot be woken after a shutdown. To wake a computer from another place, one more computer with TailRemote must be on in its network.
 
+## See how your devices are connected
+
+Under **My Devices**, the button at the top right switches between the list and a map. The map shows this computer, your other devices, and how long each one takes to answer. Drag the devices where you want them, or drag the empty space to turn the whole map. Click a device to connect to it or to change its name and icon.
+
+If a device has **Direct Network** on and is in the same network, the map shows a second line for **LAN**. Click a line to prefer that path for the device. TailRemote goes back to Tailscale when the device does not answer over LAN. Tailscale stays the default because it encrypts everything. Over LAN, the page and the passcode are sent without encryption, so prefer it only in networks you trust.
+
 ## Decide who may do what
 
 Open **Access** in TailRemote and choose what happens when someone new connects.

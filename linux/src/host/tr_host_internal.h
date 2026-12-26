@@ -197,6 +197,13 @@ void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
 /* tr_host_power.c */
 void tr_host_power_support(bool *can_sleep, bool *can_shut_down);
 void tr_host_handle_power(tailhttp_conn_t *conn, const tailhttp_req_t *req);
+bool tr_host_keeps_awake(void);
+bool tr_host_keep_awake(bool on, char *err, size_t err_cap);
+void tr_host_handle_awake(tailhttp_conn_t *conn, const tailhttp_req_t *req);
+
+/* tr_host_info.c */
+void tr_host_handle_system(tailhttp_conn_t *conn);
+void tr_host_handle_tailscale_update(tailhttp_conn_t *conn);
 
 /* tr_host_wake.c: also used by `tailremote wake` without a running host. */
 void tr_host_wake_mac(const char *mac, const char *broadcast, const char *hostname,

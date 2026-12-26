@@ -57,6 +57,16 @@ export const UI_ICONS = {
     ['circle', { cx: '8', cy: '8', r: '5.8', class: 'iconFill' }],
     ['path', { d: 'M2.5 8h11M8 2.2c1.7 1.6 2.5 3.6 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2.2Z' }],
   ],
+  list: [
+    ['path', { d: 'M6 4.25h7.25M6 8h7.25M6 11.75h7.25M2.9 4.25h.01M2.9 8h.01M2.9 11.75h.01' }],
+  ],
+  map: [
+    ['path', { d: 'M7 6.9 4.6 5.1M9.3 7 11.6 4.9M8.2 9.6l.3 1.6' }],
+    ['circle', { cx: '8', cy: '7.9', r: '1.75', class: 'iconFill' }],
+    ['circle', { cx: '3.4', cy: '4.2', r: '1.5', class: 'iconFill' }],
+    ['circle', { cx: '12.7', cy: '3.9', r: '1.5', class: 'iconFill' }],
+    ['circle', { cx: '8.8', cy: '12.7', r: '1.5', class: 'iconFill' }],
+  ],
   shield: [
     ['path', { d: 'M8 2.1 13 4.2v3.6c0 3.1-2 5.2-5 6.1-3-.9-5-3-5-6.1V4.2L8 2.1Z', class: 'iconFill' }],
   ],

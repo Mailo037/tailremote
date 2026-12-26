@@ -47,6 +47,10 @@ int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port);
 
 int64_t tr_parse_rfc3339_utc(const char *s);
 
+/* Runs the Tailscale CLI with a NULL-terminated list of up to 8 arguments. Returns its exit code or -1.
+ * Caller frees *out. */
+int tr_tailscale_run(const char *const args[], char **out, size_t *out_len);
+
 /* Expose http://127.0.0.1:<local_port> on https://<magicdns>:<https_port> via `tailscale serve`. */
 int tr_tailscale_serve_start(uint16_t local_port, uint16_t https_port, char *err_out, size_t err_cap);
 

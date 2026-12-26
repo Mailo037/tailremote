@@ -144,6 +144,9 @@ void writeLanList(MutJsonVal arr, const std::vector<LanInterface>& lans);
 // What `POST /api/power` can do on this PC.
 void writePowerActions(MutJsonVal arr);
 Outcome changePower(HostState& state, JsonVal body);
+Outcome systemInfo();
+Outcome changeAwake(HostState& state, JsonVal body);
+Outcome updateTailscale(HostState& state);
 // Requests of the Android app in the local network.
 void loadLink(HostState& state);
 void registerLinkRoutes(http::Server& srv, HostState& state);

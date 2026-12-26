@@ -3,7 +3,7 @@ import { canReuseVideoOffer, displayModeControls, getDisplayModeVersion, videoTa
 import { localizeError, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
 import { renderPermissionsPanel } from './panel-permissions.js';
-import { attachContextMenu, attachScrollFade, closeFloatingMenus } from './ui-controls.js';
+import { attachContextMenu, attachScrollFade, closeFloatingMenus, rowIcon } from './ui-controls.js';
 
 export { formatNetworkPath };
 
@@ -162,7 +162,7 @@ export function installPanels({
     disposeModes();
     syncDataSaverUi = null;
     syncOpenDisplayPanel = null;
-    content.replaceChildren();
+    content.replaceChildren(el('h2', title, 'panelTitle'));
     if (kind) panel.dataset.kind = kind;
     else delete panel.dataset.kind;
     panel.setAttribute('aria-label', title);
@@ -231,7 +231,7 @@ export function installPanels({
           el('span', d.name, 'rowTitle'),
           el('span', formatDisplayMeta(d), 'rowMeta'),
         );
-        main.append(info);
+        main.append(rowIcon('display'), info);
         main.onclick = () => {
           if (d.id === getDisplay()?.id) return;
           closePanel();
@@ -316,7 +316,8 @@ export function installPanels({
       }
 
       if (canControl() && hostData.virtualDisplays !== false && !(hostData.displays || []).some((d) => d.isVirtual)) {
-        const add = el('button', t('panel.addVirtualRow'), 'addVirtualRow');
+        const add = el('button', null, 'addVirtualRow');
+        add.append(rowIcon('plus'), el('span', t('panel.addVirtualRow')));
         add.type = 'button';
         add.title = t('panel.addVirtualTitle');
         add.disabled = creatingVirtualDisplay;
@@ -406,8 +407,6 @@ export function installPanels({
       if (!modeHost?.querySelector('fieldset:disabled')) renderModeControls(getHost());
     };
     if (!touchViewer || showModes) {
-      content.append(el('div', null, 'panelDivider'));
-
       const controlsBox = el('div', null, 'controlsSection');
       content.append(controlsBox);
       if (!touchViewer) {
@@ -560,7 +559,7 @@ export function installPanels({
   };
 
   $('permissionsButton').onclick = () => {
-    if (!openPanel(t('toolbar.permissions'), $('permissionsButton'), 'permissions')) return;
+    if (!openPanel(t('panel.permissionsTitle'), $('permissionsButton'), 'permissions')) return;
     renderPermissionsPanel({ content, getPermissions, setPermission });
   };
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from .web_harness import open_cdp_target
+from .web_harness import close_cdp_target, open_cdp_target
 
 
 def run_display_panel_scroll_check(
@@ -821,3 +821,63 @@ def run_folder_drop_error_check(
             cdp.call("Target.closeTarget", {"targetId": target_id})
         except Exception:
             pass
+
+
+def run_phone_layout_and_exit_check(cdp: Any, base_url: str, status_state: dict[str, Any], wait_until: Any) -> None:
+    """The connection card and toolbar fit a phone, and Disconnect leaves the viewer."""
+    prev_status = dict(status_state)
+    status_state.clear()
+    status_state.update({
+        "name": "smoke-host", "platform": "windows", "codecs": ["H264"], "sameDevice": False,
+        "displays": [{"id": "exit-1", "name": "Exit", "width": 1920, "height": 1080,
+                      "pixelWidth": 1920, "pixelHeight": 1080, "primary": True, "isVirtual": False}],
+        "language": "en", "update": None,
+    })
+    target_id, sid = open_cdp_target(cdp)
+    try:
+        cdp.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}, session_id=sid)
+        cdp.call("Emulation.setDeviceMetricsOverride",
+                 {"width": 360, "height": 760, "deviceScaleFactor": 2, "mobile": True}, session_id=sid)
+        cdp.call("Page.navigate", {"url": f"{base_url}/display/exit-1"}, session_id=sid)
+        wait_until(
+            lambda: cdp.evaluate("document.readyState === 'complete' && document.getElementById('displayButton')?.textContent?.trim() === 'Exit'", sid),
+            "Timed out loading exit-1",
+        )
+        layout = cdp.evaluate(
+            """(() => {
+              document.getElementById('updateButton').hidden = false;
+              const card = document.querySelector('.connectionCard').getBoundingClientRect();
+              const bar = document.getElementById('toolbar');
+              const last = document.getElementById('exitButton').getBoundingClientRect();
+              return { left: card.left, right: innerWidth - card.right, width: innerWidth,
+                       overflow: bar.scrollWidth - bar.clientWidth, exitRight: last.right };
+            })()""",
+            sid,
+        )
+        if abs(layout["left"] - layout["right"]) > 1 or layout["overflow"] > 0 or layout["exitRight"] > layout["width"]:
+            raise RuntimeError(f"Phone layout does not fit: {layout!r}")
+        in_app = cdp.evaluate(
+            """(() => {
+              let calls = 0;
+              window.TailRemoteNative = { exitViewer: () => { calls += 1; } };
+              document.getElementById('exitConnection').click();
+              document.getElementById('exitButton').click();
+              delete window.TailRemoteNative;
+              return calls;
+            })()""",
+            sid,
+        )
+        if in_app != 2:
+            raise RuntimeError(f"Disconnect did not return to the Android app: {in_app!r}")
+        cdp.evaluate("window.close = () => {}; document.getElementById('exitConnection').click()", sid)
+        wait_until(
+            lambda: cdp.evaluate(
+                "document.getElementById('connectionTitle').textContent === 'Disconnected.' && !document.getElementById('reconnect').hidden && document.getElementById('exitConnection').hidden",
+                sid,
+            ),
+            "Disconnect in a browser tab did not end the session",
+        )
+    finally:
+        status_state.clear()
+        status_state.update(prev_status)
+        close_cdp_target(cdp, target_id, sid, clear_touch=True)

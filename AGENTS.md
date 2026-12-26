@@ -15,6 +15,7 @@ Keep the web viewer zero-dependency (no runtime CDN assets, no npm runtime bundl
 - `web/toolbar-dock.js` — Movable and dockable toolbar positioning, snap targets, persistence, `#revealBar` syncing, and dynamic `#panel` anchoring.
 - `web/ui-controls.js` — Shared base UI primitives: custom select dropdown (synced with a visually hidden native `<select>` for accessibility and smoke tests), right-click / mobile long-press context menu, and scroll-edge fade observer.
 - `web/panels.js`, `web/panel-stream.js`, `web/display-mode.js`, `web/display-switcher.js` — Display, stream, and host update panels built on the shared controls.
+- `web/window-identity.js` — Window title and taskbar icon of the device. The Hub sends both in the address fragment (`hub/ui/window-icon.js`), so change both together.
 - `web/overlay.js`, `web/i18n.js` — Connection/auth overlay, HUD stats, and localization packs (`web/i18n/*.json`).
 
 ## Desktop Hub (`hub/`)
@@ -27,7 +28,7 @@ Keep the web viewer zero-dependency (no runtime CDN assets, no npm runtime bundl
 
 - Lightweight native Android WebView shell (`android/src/com/tailremote/viewer/MainActivity.java`) paired with a Variant C host launcher in `android/assets/`.
 - Built directly with Android SDK `aapt2`, `javac`, `d8`, `zipalign`, and `apksigner` via `android/build.ps1` (Windows) or `android/build.sh` (Linux/macOS), outputting `android/dist/TailRemote-android.apk`.
-- `android/assets/launcher.js` holds the shell and the device list, `prompts.js` the Requests screen, `updates.js` the logic of the Updates screen, `power.js` the logic for turning PCs off and waking them (`WakePacket.java` sends the packet). `PromptWatcher.java` follows the approval prompts, `PromptService.java` shows them as notifications. `HostLink.java` encrypts requests to Windows PCs in the local network; its other side is `windows/host/HostLink.cpp`, so change both together.
+- `android/assets/launcher.js` holds the shell and the device list, `prompts.js` the Requests screen, `updates.js` the logic of the Updates screen, `power.js` the logic for turning PCs off and waking them (`WakePacket.java` sends the packet), `info.js` the Info page of a PC, `gestures.js` swiping between screens and pulling down to refresh. `AppLanguage.java` gives notifications the language chosen in the app. `PromptWatcher.java` follows the approval prompts, `PromptService.java` shows them as notifications. `HostLink.java` encrypts requests to Windows PCs in the local network; its other side is `windows/host/HostLink.cpp`, so change both together.
 
 ## UI & Consistency Rules
 

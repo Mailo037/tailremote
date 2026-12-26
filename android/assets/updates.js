@@ -55,11 +55,12 @@ export function updateRow(host, status, newest, updating = false) {
       key: 'update.' + status.updateState,
       vars: { ver: status.updateAvailable || newest || '', pct },
       progress: status.updateState === 'downloading' ? pct : null,
+      accent: true,
     };
   }
-  if (updating) return { key: online ? 'update.preparing' : 'update.restarting' };
-  if (status?.state === 'checking') return { key: 'status.checking' };
-  if (!online) return ver ? { key: 'updates.offline', vars: { ver } } : { key: 'status.offline' };
+  if (updating) return { key: online ? 'update.preparing' : 'update.restarting', accent: true };
+  if (status?.state === 'checking') return { key: 'status.checking', accent: true };
+  if (!online) return ver ? { key: 'updates.offline', vars: { ver }, error: true } : { key: 'status.offline', error: true };
   // In the local network a PC only tells its version to a phone that scanned its current QR code.
   if (!ver && /^https:/i.test(host.url)) return { key: 'status.online' };
   if (!ver) return { key: lanKey(host.url) ? 'lan.passcode' : 'lan.scan' };

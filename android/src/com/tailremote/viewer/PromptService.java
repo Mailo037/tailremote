@@ -55,14 +55,7 @@ public class PromptService extends Service implements PromptWatcher.Listener {
         super.onCreate();
         running = this;
         notifications = getSystemService(NotificationManager.class);
-        NotificationChannel prompts = new NotificationChannel(
-                CHANNEL_PROMPT, getString(R.string.channel_prompts), NotificationManager.IMPORTANCE_HIGH);
-        prompts.enableVibration(true);
-        NotificationChannel waiting = new NotificationChannel(
-                CHANNEL_WAITING, getString(R.string.channel_waiting), NotificationManager.IMPORTANCE_MIN);
-        waiting.setShowBadge(false);
-        notifications.createNotificationChannel(prompts);
-        notifications.createNotificationChannel(waiting);
+        createChannels();
         startForeground(ID_WAITING, waitingNotification());
 
         watcher = PromptWatcher.get(this);
@@ -81,6 +74,19 @@ public class PromptService extends Service implements PromptWatcher.Listener {
         };
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networkCallback);
         showPrompts();
+    }
+
+    /** Also gives existing channels their name in a newly chosen language. */
+    private void createChannels() {
+        Context texts = AppLanguage.texts(this);
+        NotificationChannel prompts = new NotificationChannel(
+                CHANNEL_PROMPT, texts.getString(R.string.channel_prompts), NotificationManager.IMPORTANCE_HIGH);
+        prompts.enableVibration(true);
+        NotificationChannel waiting = new NotificationChannel(
+                CHANNEL_WAITING, texts.getString(R.string.channel_waiting), NotificationManager.IMPORTANCE_MIN);
+        waiting.setShowBadge(false);
+        notifications.createNotificationChannel(prompts);
+        notifications.createNotificationChannel(waiting);
     }
 
     @Override
@@ -115,6 +121,7 @@ public class PromptService extends Service implements PromptWatcher.Listener {
     }
 
     private void showWaiting() {
+        createChannels();
         notifications.notify(ID_WAITING, waitingNotification());
     }
 
@@ -144,7 +151,7 @@ public class PromptService extends Service implements PromptWatcher.Listener {
         }
         return new Notification.Builder(this, CHANNEL_WAITING)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(getString(R.string.waiting_title))
+                .setContentTitle(AppLanguage.texts(this).getString(R.string.waiting_title))
                 .setContentText(names)
                 .setContentIntent(openRequests())
                 .setOngoing(true)
@@ -160,8 +167,8 @@ public class PromptService extends Service implements PromptWatcher.Listener {
                 : R.string.prompt_unreachable;
         return new Notification.Builder(this, CHANNEL_PROMPT)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(getString(R.string.prompt_title, prompt.host.name))
-                .setContentText(getString(text))
+                .setContentTitle(AppLanguage.texts(this).getString(R.string.prompt_title, prompt.host.name))
+                .setContentText(AppLanguage.texts(this).getString(text))
                 .setContentIntent(openRequests())
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
