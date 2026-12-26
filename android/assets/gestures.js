@@ -35,6 +35,7 @@ export function installGestures({ pager, indicator, current, neighbour, show, re
   let touch = null;
   let refreshing = false;
   let settling = 0;
+  let afterSettling = null;
 
   const move = (el, x) => { el.style.transform = x ? `translate3d(${x}px, 0, 0)` : ''; };
 
@@ -53,6 +54,7 @@ export function installGestures({ pager, indicator, current, neighbour, show, re
   function reset() {
     clearTimeout(settling);
     settling = 0;
+    afterSettling = null;
     pager.classList.remove('settling');
     for (const el of pager.querySelectorAll('.screen')) {
       move(el, 0);
@@ -63,14 +65,18 @@ export function installGestures({ pager, indicator, current, neighbour, show, re
 
   function settle(done) {
     pager.classList.add('settling');
-    settling = setTimeout(() => {
-      done?.();
-      reset();
-    }, SETTLE_MS);
+    afterSettling = done;
+    settling = setTimeout(finish, SETTLE_MS);
+  }
+
+  /** Ends a movement that is still settling, so that the next swipe starts from the new screen. */
+  function finish() {
+    afterSettling?.();
+    reset();
   }
 
   function start(e) {
-    if (settling) reset();
+    if (settling) finish();
     touch = null;
     if (e.touches.length !== 1 || e.target.closest?.('input, textarea')) return;
     const { clientX, clientY } = e.touches[0];
@@ -153,6 +159,7 @@ export function installGestures({ pager, indicator, current, neighbour, show, re
         indicator.classList.remove('spinning');
       }
       if (touch) touch.kind = '';
+      if (settling) finish();
       pager.classList.add('settling');
     }
     setPull(screen, 0);
