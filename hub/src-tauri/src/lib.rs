@@ -4,6 +4,7 @@ mod cli;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod paths;
 mod peer;
 #[cfg(unix)]
 mod unix;
@@ -444,6 +445,9 @@ fn open_url_sync(url: &str, app_mode: bool) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("Only http/https URLs are allowed".into());
     }
+    // A viewer address can carry the window icon in its fragment. That is too long for the system's
+    // URL handler, and an ordinary browser tab works without it.
+    let fallback = if app_mode { url.split('#').next().unwrap_or(url) } else { url };
 
     #[cfg(target_os = "windows")]
     {
@@ -457,7 +461,7 @@ fn open_url_sync(url: &str, app_mode: bool) -> Result<(), String> {
             }
         }
         let mut cmd = Command::new("rundll32.exe");
-        cmd.args(["url.dll,FileProtocolHandler", url]);
+        cmd.args(["url.dll,FileProtocolHandler", fallback]);
         spawn_quiet(&mut cmd).map_err(|e| e.to_string())
     }
 
@@ -472,7 +476,7 @@ fn open_url_sync(url: &str, app_mode: bool) -> Result<(), String> {
             return Ok(());
         }
         let opener = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
-        unix::spawn_detached(Command::new(opener).arg(url))
+        unix::spawn_detached(Command::new(opener).arg(fallback))
     }
 }
 
@@ -1286,6 +1290,7 @@ pub fn run() {
             host_request,
             offline_peers,
             offline_wake,
+            paths::measure_paths,
             peer::peer_request,
             render_qr_svg,
             tailscale_status,

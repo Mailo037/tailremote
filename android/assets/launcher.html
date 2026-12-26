@@ -11,204 +11,275 @@
   </head>
   <body>
     <div class="app">
-      <main id="screenDevices" class="screen">
-        <header class="topBar">
-          <div class="brand phoneBrand">
-            <span class="iconSlot" data-icon="brand"></span>
-            <h1 class="screenTitle">TailRemote</h1>
-          </div>
-          <h1 class="screenTitle wideTitle" data-i18n="devices.title"></h1>
-          <div class="topActions">
-            <button id="wideRefreshBtn" class="iconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
-            <button id="scanBtn" class="iconBtn" type="button" data-i18n-label="action.scanQr"><span class="iconSlot" data-icon="scan"></span></button>
-            <button id="addBtn" class="iconBtn" type="button" data-i18n-label="action.addHost"><span class="iconSlot" data-icon="plus"></span></button>
-          </div>
-        </header>
-
-        <section id="tsNotice" class="card shareCard" hidden>
-          <div class="shareHead">
-            <div class="iconTile"><span class="iconSlot" data-icon="lan"></span></div>
-            <div class="rowInfo">
-              <div class="titleRow">
-                <span class="rowTitle">Tailscale</span>
-                <span id="tsNoticeChip" class="stateChip"></span>
-              </div>
-              <span id="tsNoticeSub" class="rowSub"></span>
+      <div id="pager" class="pager">
+        <div id="pullIndicator" class="pullIndicator" aria-hidden="true"><span class="iconSlot" data-icon="refresh"></span></div>
+        <main id="screenDevices" class="screen">
+          <header class="topBar">
+            <div class="brand phoneBrand">
+              <span class="iconSlot" data-icon="brand"></span>
+              <h1 class="screenTitle">TailRemote</h1>
             </div>
-          </div>
-          <div class="cardActions">
-            <button id="tsNoticeBtn" class="btn btnAccent" type="button"></button>
-          </div>
-        </section>
-
-        <div id="errorBanner" class="errorBanner" hidden role="alert">
-          <span id="errorBannerText"></span>
-          <button id="errorRetryBtn" class="btn btnNeutral" type="button"></button>
-        </div>
-
-        <section id="deviceSection" class="group">
-          <div class="groupHead">
-            <h2 class="groupLabel" data-i18n="devices.title"></h2>
-            <button id="refreshBtn" class="ghostIconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
-          </div>
-          <div id="hostList" class="card listCard"></div>
-        </section>
-
-        <section id="emptyState" class="card emptyState" hidden>
-          <div>
-            <h2 class="emptyTitle" data-i18n="empty.title"></h2>
-            <p class="emptySub" data-i18n="empty.sub"></p>
-          </div>
-          <div class="cardActions">
-            <button id="emptyScanBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="scan"></span><span data-i18n="action.scanQr"></span></button>
-            <button id="emptyAddBtn" class="btn btnNeutral" type="button" data-i18n="action.addHost"></button>
-          </div>
-        </section>
-      </main>
-
-      <main id="screenRequests" class="screen" hidden>
-        <header class="topBar">
-          <h1 class="screenTitle" data-i18n="nav.requests"></h1>
-        </header>
-
-        <div id="promptList" class="promptList"></div>
-        <section id="promptsEmpty" class="card emptyState">
-          <div>
-            <h2 class="emptyTitle" data-i18n="prompts.empty"></h2>
-            <p class="emptySub" data-i18n="prompts.emptySub"></p>
-          </div>
-        </section>
-
-        <section id="promptHosts" class="group">
-          <h2 class="groupLabel" data-i18n="prompts.notify"></h2>
-          <div class="card listCard">
-            <div id="promptNotifyRow" class="settingRow" hidden>
-              <div class="iconTile isActive"><span class="iconSlot" data-icon="bell"></span></div>
-              <div class="rowInfo">
-                <span class="rowTitle" data-i18n="prompts.blocked"></span>
-                <span class="rowSub" data-i18n="prompts.blockedSub"></span>
-              </div>
-              <button id="promptNotifyBtn" class="btn btnNeutral" type="button" data-i18n="prompts.permit"></button>
+            <h1 class="screenTitle wideTitle" data-i18n="devices.title"></h1>
+            <div class="topActions">
+              <button id="wideRefreshBtn" class="iconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
+              <button id="scanBtn" class="iconBtn" type="button" data-i18n-label="action.scanQr"><span class="iconSlot" data-icon="scan"></span></button>
+              <button id="addBtn" class="iconBtn" type="button" data-i18n-label="action.addHost"><span class="iconSlot" data-icon="plus"></span></button>
             </div>
-            <div id="promptBatteryRow" class="settingRow" hidden>
-              <div class="iconTile isActive"><span class="iconSlot" data-icon="auto"></span></div>
-              <div class="rowInfo">
-                <span class="rowTitle" data-i18n="prompts.battery"></span>
-                <span class="rowSub" data-i18n="prompts.batterySub"></span>
-              </div>
-              <button id="promptBatteryBtn" class="btn btnNeutral" type="button" data-i18n="prompts.permit"></button>
-            </div>
-            <div id="promptHostList" class="rowList"></div>
-          </div>
-          <p class="groupNote" data-i18n="prompts.notifySub"></p>
-        </section>
-      </main>
+          </header>
 
-      <main id="screenUpdates" class="screen" hidden>
-        <header class="topBar">
-          <h1 class="screenTitle" data-i18n="nav.updates"></h1>
-          <div class="topActions">
-            <button id="updatesRefreshBtn" class="iconBtn" type="button" data-i18n-label="update.check"><span class="iconSlot" data-icon="refresh"></span></button>
-          </div>
-        </header>
-
-        <section id="hostUpdates" class="group">
-          <div class="groupHead">
-            <h2 class="groupLabel" data-i18n="updates.pcs"></h2>
-            <button id="updateAllBtn" class="btn btnNeutral" type="button" data-i18n="updates.all" hidden></button>
-          </div>
-          <div id="hostUpdateList" class="card listCard"></div>
-        </section>
-        <p id="updatesEmpty" class="card emptyState" data-i18n="empty.title" hidden></p>
-      </main>
-
-      <main id="screenSettings" class="screen" hidden>
-        <header class="topBar">
-          <h1 class="screenTitle" data-i18n="nav.settings"></h1>
-        </header>
-
-        <section id="connectionGroup" class="group">
-          <h2 class="groupLabel" data-i18n="setting.connection"></h2>
-          <div class="card listCard">
-            <div id="tailscaleRow" class="settingRow" hidden>
+          <section id="tsNotice" class="card shareCard" hidden>
+            <div class="shareHead">
               <div class="iconTile"><span class="iconSlot" data-icon="lan"></span></div>
               <div class="rowInfo">
                 <div class="titleRow">
                   <span class="rowTitle">Tailscale</span>
-                  <span id="tsChip" class="stateChip"></span>
+                  <span id="tsNoticeChip" class="stateText"></span>
                 </div>
-                <span id="tsSub" class="rowSub"></span>
+                <span id="tsNoticeSub" class="rowSub"></span>
               </div>
-              <button id="tsActionBtn" class="btn btnNeutral" type="button" hidden></button>
             </div>
-            <div id="autoConnectRow" class="settingRow" hidden>
-              <div class="iconTile"><span class="iconSlot" data-icon="auto"></span></div>
-              <div class="rowInfo">
-                <span id="autoConnectLabel" class="rowTitle" data-i18n="setting.autoConnect"></span>
-                <span class="rowSub" data-i18n="setting.autoConnectSub"></span>
+            <div class="cardActions">
+              <button id="tsNoticeBtn" class="btn btnAccent" type="button"></button>
+            </div>
+          </section>
+
+          <div id="errorBanner" class="errorBanner" hidden role="alert">
+            <span id="errorBannerText"></span>
+            <button id="errorRetryBtn" class="btn btnNeutral" type="button"></button>
+          </div>
+
+          <section id="deviceSection" class="group">
+            <div class="groupHead">
+              <h2 class="groupLabel" data-i18n="devices.title"></h2>
+              <button id="refreshBtn" class="ghostIconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
+            </div>
+            <div id="hostList" class="card listCard"></div>
+          </section>
+
+          <section id="emptyState" class="card emptyState" hidden>
+            <div>
+              <h2 class="emptyTitle" data-i18n="empty.title"></h2>
+              <p class="emptySub" data-i18n="empty.sub"></p>
+            </div>
+            <div class="cardActions">
+              <button id="emptyScanBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="scan"></span><span data-i18n="action.scanQr"></span></button>
+              <button id="emptyAddBtn" class="btn btnNeutral" type="button" data-i18n="action.addHost"></button>
+            </div>
+          </section>
+        </main>
+
+        <main id="screenRequests" class="screen" hidden>
+          <header class="topBar">
+            <h1 class="screenTitle" data-i18n="nav.requests"></h1>
+          </header>
+
+          <div id="promptList" class="promptList"></div>
+          <section id="promptsEmpty" class="card emptyState">
+            <div>
+              <h2 class="emptyTitle" data-i18n="prompts.empty"></h2>
+              <p class="emptySub" data-i18n="prompts.emptySub"></p>
+            </div>
+          </section>
+
+          <section id="promptHosts" class="group">
+            <h2 class="groupLabel" data-i18n="prompts.notify"></h2>
+            <div class="card listCard">
+              <div id="promptNotifyRow" class="settingRow" hidden>
+                <div class="iconTile isActive"><span class="iconSlot" data-icon="bell"></span></div>
+                <div class="rowInfo">
+                  <span class="rowTitle" data-i18n="prompts.blocked"></span>
+                  <span class="rowSub" data-i18n="prompts.blockedSub"></span>
+                </div>
+                <button id="promptNotifyBtn" class="btn btnNeutral" type="button" data-i18n="prompts.permit"></button>
               </div>
-              <button id="autoConnectToggle" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="autoConnectLabel">
-                <span class="switchKnob"></span>
+              <div id="promptBatteryRow" class="settingRow" hidden>
+                <div class="iconTile isActive"><span class="iconSlot" data-icon="auto"></span></div>
+                <div class="rowInfo">
+                  <span class="rowTitle" data-i18n="prompts.battery"></span>
+                  <span class="rowSub" data-i18n="prompts.batterySub"></span>
+                </div>
+                <button id="promptBatteryBtn" class="btn btnNeutral" type="button" data-i18n="prompts.permit"></button>
+              </div>
+              <div id="promptHostList" class="rowList"></div>
+            </div>
+            <p class="groupNote" data-i18n="prompts.notifySub"></p>
+          </section>
+        </main>
+
+        <main id="screenUpdates" class="screen" hidden>
+          <header class="topBar">
+            <h1 class="screenTitle" data-i18n="nav.updates"></h1>
+            <div class="topActions">
+              <button id="updatesRefreshBtn" class="iconBtn" type="button" data-i18n-label="update.check"><span class="iconSlot" data-icon="refresh"></span></button>
+            </div>
+          </header>
+
+          <section id="hostUpdates" class="group">
+            <div class="groupHead">
+              <h2 class="groupLabel" data-i18n="updates.pcs"></h2>
+              <button id="updateAllBtn" class="btn btnNeutral" type="button" data-i18n="updates.all" hidden></button>
+            </div>
+            <div id="hostUpdateList" class="card listCard"></div>
+          </section>
+          <p id="updatesEmpty" class="card emptyState" data-i18n="empty.title" hidden></p>
+        </main>
+
+        <main id="screenSettings" class="screen" hidden>
+          <header class="topBar">
+            <h1 class="screenTitle" data-i18n="nav.settings"></h1>
+          </header>
+
+          <section id="connectionGroup" class="group">
+            <h2 class="groupLabel" data-i18n="setting.connection"></h2>
+            <div class="card listCard">
+              <div id="tailscaleRow" class="settingRow" hidden>
+                <div class="iconTile"><span class="iconSlot" data-icon="lan"></span></div>
+                <div class="rowInfo">
+                  <div class="titleRow">
+                    <span class="rowTitle">Tailscale</span>
+                    <span id="tsChip" class="stateText"></span>
+                  </div>
+                  <span id="tsSub" class="rowSub"></span>
+                </div>
+                <button id="tsActionBtn" class="btn btnNeutral" type="button" hidden></button>
+              </div>
+              <div id="autoConnectRow" class="settingRow" hidden>
+                <div class="iconTile"><span class="iconSlot" data-icon="auto"></span></div>
+                <div class="rowInfo">
+                  <span id="autoConnectLabel" class="rowTitle" data-i18n="setting.autoConnect"></span>
+                  <span class="rowSub" data-i18n="setting.autoConnectSub"></span>
+                </div>
+                <button id="autoConnectToggle" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="autoConnectLabel">
+                  <span class="switchKnob"></span>
+                </button>
+              </div>
+              <button id="autoConnectDevice" class="settingRow settingLink" type="button" aria-haspopup="menu" hidden>
+                <span id="autoConnectIcon" class="iconTile"></span>
+                <span class="rowInfo">
+                  <span class="rowTitle" data-i18n="setting.device"></span>
+                  <span id="autoConnectTarget" class="rowSub"></span>
+                </span>
+                <span class="iconSlot" data-icon="chevronDown"></span>
               </button>
             </div>
-            <button id="autoConnectDevice" class="settingRow settingLink" type="button" aria-haspopup="menu" hidden>
-              <span id="autoConnectIcon" class="iconTile"></span>
-              <span class="rowInfo">
-                <span class="rowTitle" data-i18n="setting.device"></span>
-                <span id="autoConnectTarget" class="rowSub"></span>
-              </span>
-              <span class="iconSlot" data-icon="chevronDown"></span>
-            </button>
-          </div>
-        </section>
+          </section>
 
-        <section id="shareGroup" class="group" hidden>
-          <h2 class="groupLabel" data-i18n="share.group"></h2>
-          <div class="card shareCard">
-            <div class="shareHead">
-              <div id="shareIcon" class="iconTile"><span class="iconSlot" data-icon="phone"></span></div>
-              <div class="rowInfo">
-                <div class="titleRow">
-                  <span class="rowTitle" data-i18n="share.title"></span>
-                  <span class="stateChip" data-i18n="share.beta"></span>
+          <section id="shareGroup" class="group" hidden>
+            <h2 class="groupLabel" data-i18n="share.group"></h2>
+            <div class="card shareCard">
+              <div class="shareHead">
+                <div id="shareIcon" class="iconTile"><span class="iconSlot" data-icon="phone"></span></div>
+                <div class="rowInfo">
+                  <div class="titleRow">
+                    <span class="rowTitle" data-i18n="share.title"></span>
+                    <span class="stateText" data-i18n="share.beta"></span>
+                  </div>
+                  <span id="shareSub" class="rowSub"></span>
                 </div>
-                <span id="shareSub" class="rowSub"></span>
+              </div>
+              <dl id="shareFacts" class="shareFacts" hidden></dl>
+              <div class="cardActions">
+                <button id="shareStart" class="btn btnNeutral" type="button" data-i18n="share.start"></button>
+                <button id="shareNewCode" class="btn btnNeutral" type="button" data-i18n="share.newCode" hidden></button>
+                <button id="shareStop" class="btn btnDanger" type="button" data-i18n="share.stop" hidden></button>
               </div>
             </div>
-            <dl id="shareFacts" class="shareFacts" hidden></dl>
-            <div class="cardActions">
-              <button id="shareStart" class="btn btnNeutral" type="button" data-i18n="share.start"></button>
-              <button id="shareNewCode" class="btn btnNeutral" type="button" data-i18n="share.newCode" hidden></button>
-              <button id="shareStop" class="btn btnDanger" type="button" data-i18n="share.stop" hidden></button>
-            </div>
-          </div>
-        </section>
+          </section>
 
-        <section class="group">
-          <div class="groupHead">
-            <h2 class="groupLabel" data-i18n="setting.about"></h2>
-            <button id="appUpdateCheckBtn" class="ghostIconBtn" type="button" data-i18n-label="update.check"><span class="iconSlot" data-icon="refresh"></span></button>
-          </div>
-          <div class="card shareCard">
-            <div class="shareHead">
-              <div id="appUpdateIcon" class="iconTile"><span class="iconSlot" data-icon="phone"></span></div>
-              <div class="rowInfo">
-                <div class="titleRow">
-                  <span id="appUpdateVersion" class="rowTitle"></span>
-                  <span id="appUpdateChip" class="stateChip" hidden></span>
+          <section class="group">
+            <h2 class="groupLabel" data-i18n="setting.general"></h2>
+            <div class="card listCard">
+              <button id="languageRow" class="settingRow settingLink" type="button" aria-haspopup="menu">
+                <span class="iconTile"><span class="iconSlot" data-icon="language"></span></span>
+                <span class="rowInfo">
+                  <span class="rowTitle" data-i18n="setting.language"></span>
+                  <span id="languageValue" class="rowSub"></span>
+                </span>
+                <span class="iconSlot" data-icon="chevronDown"></span>
+              </button>
+            </div>
+          </section>
+
+          <section class="group">
+            <div class="groupHead">
+              <h2 class="groupLabel" data-i18n="setting.about"></h2>
+              <button id="appUpdateCheckBtn" class="ghostIconBtn" type="button" data-i18n-label="update.check"><span class="iconSlot" data-icon="refresh"></span></button>
+            </div>
+            <div class="card shareCard">
+              <div class="shareHead">
+                <div id="appUpdateIcon" class="iconTile"><span class="iconSlot" data-icon="phone"></span></div>
+                <div class="rowInfo">
+                  <div class="titleRow">
+                    <span id="appUpdateVersion" class="rowTitle"></span>
+                    <span id="appUpdateChip" class="stateText" hidden></span>
+                  </div>
+                  <span id="appUpdateSub" class="rowSub"></span>
                 </div>
-                <span id="appUpdateSub" class="rowSub"></span>
+              </div>
+              <div id="appUpdateProgressTrack" class="progressTrack" hidden>
+                <div id="appUpdateProgressBar" class="progressFill"></div>
+              </div>
+              <div id="appUpdateActions" class="cardActions" hidden>
+                <button id="appUpdateInstallBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="download"></span><span data-i18n="appUpdate.updateBtn"></span></button>
               </div>
             </div>
-            <div id="appUpdateProgressTrack" class="progressTrack" hidden>
-              <div id="appUpdateProgressBar" class="progressFill"></div>
+          </section>
+        </main>
+
+        <main id="screenInfo" class="screen" hidden>
+          <header class="topBar">
+            <div class="brand infoBrand">
+              <button id="infoBackBtn" class="iconBtn" type="button" data-i18n-label="action.back"><span class="iconSlot" data-icon="chevronLeft"></span></button>
+              <h1 id="infoTitle" class="screenTitle"></h1>
             </div>
-            <div id="appUpdateActions" class="cardActions" hidden>
-              <button id="appUpdateInstallBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="download"></span><span data-i18n="appUpdate.updateBtn"></span></button>
+            <div class="topActions">
+              <button id="infoRefreshBtn" class="iconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
+              <button id="infoMoreBtn" class="iconBtn" type="button" aria-haspopup="menu"><span class="iconSlot" data-icon="more"></span></button>
             </div>
-          </div>
-        </section>
-      </main>
+          </header>
+
+          <section id="infoOverview" class="card infoCard"></section>
+          <div id="infoActions" class="infoActions" hidden></div>
+          <p id="infoNote" class="groupNote" role="status" hidden></p>
+
+          <section id="infoPower" class="group" hidden>
+            <h2 class="groupLabel" data-i18n="info.power"></h2>
+            <div class="card infoCard">
+              <div class="settingRow">
+                <div class="rowInfo">
+                  <span id="infoAwakeLabel" class="rowTitle" data-i18n="info.awake"></span>
+                  <span class="rowSub" data-i18n="info.awakeSub"></span>
+                </div>
+                <button id="infoAwakeToggle" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="infoAwakeLabel">
+                  <span class="switchKnob"></span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section id="infoResources" class="group" hidden>
+            <h2 class="groupLabel" data-i18n="info.resources"></h2>
+            <div id="infoResourceList" class="card infoCard"></div>
+          </section>
+
+          <section id="infoTailscale" class="card shareCard" hidden>
+            <div class="shareHead">
+              <div class="iconTile"><span class="iconSlot" data-icon="lan"></span></div>
+              <div class="rowInfo">
+                <div class="titleRow">
+                  <span class="rowTitle">Tailscale</span>
+                  <span id="infoTsChip" class="stateText"></span>
+                </div>
+                <span id="infoTsSub" class="rowSub"></span>
+              </div>
+            </div>
+            <p id="infoTsNote" class="rowSub" hidden></p>
+            <div id="infoTsActions" class="cardActions" hidden>
+              <button id="infoTsUpdate" class="btn btnNeutral" type="button"><span class="iconSlot" data-icon="download"></span><span data-i18n="info.tsUpdate"></span></button>
+            </div>
+          </section>
+        </main>
+      </div>
 
       <nav class="tabBar" data-i18n-label="nav.label">
         <div class="sidebarBrand brand"><span class="iconSlot" data-icon="brand"></span>TailRemote</div>

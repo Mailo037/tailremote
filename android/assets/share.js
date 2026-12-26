@@ -11,7 +11,10 @@ export function shareView(state) {
 }
 
 export function createShareCard({ t, $, native }) {
+  let last = {};
+
   function update(state) {
+    last = state;
     const view = shareView(state);
     $('shareGroup').hidden = !state?.supported;
     $('shareIcon').classList.toggle('isActive', view.active);
@@ -32,6 +35,8 @@ export function createShareCard({ t, $, native }) {
 
   return {
     update,
+    /** After the language changed. */
+    relabel: () => update(last),
     start() {
       $('shareStart').onclick = () => native?.startShare?.();
       $('shareStop').onclick = () => native?.stopShare?.();

@@ -274,6 +274,14 @@ int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port) {
         out, https_port);
 }
 
+int tr_tailscale_run(const char *const args[], char **out, size_t *out_len) {
+    char ts_bin[PATH_MAX];
+    if (!resolve_trusted_tailscale_bin(ts_bin, sizeof(ts_bin))) return -1;
+    const char *argv[10] = { ts_bin };
+    for (size_t i = 0; i < 8 && args[i]; ++i) argv[i + 1] = args[i];
+    return run_cmd_capture(argv, false, out, out_len, 64 * 1024);
+}
+
 TR_TS_TESTABLE int tr_tailscale_serve_start_with_bin(const char *ts_bin, uint16_t local_port,
                                                      uint16_t https_port, char *err_out, size_t err_cap) {
     if (https_port == 0) https_port = TR_TS_DEFAULT_HTTPS_PORT;

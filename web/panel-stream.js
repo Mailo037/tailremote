@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
-import { enhanceSelect } from './ui-controls.js';
+import { enhanceSelect, rowIcon } from './ui-controls.js';
 
 export function formatNetworkPath(path) {
   if (!path) return '';
@@ -39,6 +39,28 @@ export function segmentedField(parent, label, choices, selected, onChange) {
     group.append(button);
   }
   row.append(el('span', label), group);
+  parent.append(row);
+  return row;
+}
+
+export function switchField(parent, label, checked, onChange, { hint = '', icon = '' } = {}) {
+  const row = el('div', null, 'field');
+  if (icon) row.append(rowIcon(icon));
+  const text = el('div', null, 'rowInfo');
+  text.append(el('span', label, 'rowTitle'));
+  if (hint) text.append(el('span', hint, 'rowHint'));
+  const button = el('button', null, 'switch');
+  button.type = 'button';
+  button.setAttribute('role', 'switch');
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-checked', String(checked));
+  button.append(el('span', null, 'switchKnob'));
+  button.onclick = () => {
+    const next = button.getAttribute('aria-checked') !== 'true';
+    button.setAttribute('aria-checked', String(next));
+    onChange(next);
+  };
+  row.append(text, button);
   parent.append(row);
   return row;
 }
@@ -94,22 +116,13 @@ export function renderStreamPanel({
     if (modeButtons[0]) modeButtons[0].setAttribute('aria-pressed', String(!isSaver));
     if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
   };
-  segmentedField(
-    content,
-    t('panel.statsHud'),
-    [
-      ['off', t('panel.off')],
-      ['on', t('panel.on')],
-    ],
-    prefs.hud ? 'on' : 'off',
-    (v) => {
-      const currentPrefs = getPrefs();
-      if (!currentPrefs) return;
-      currentPrefs.hud = v === 'on';
-      save();
-      refreshHud();
-    },
-  );
+  switchField(content, t('panel.statsHud'), Boolean(prefs.hud), (on) => {
+    const currentPrefs = getPrefs();
+    if (!currentPrefs) return;
+    currentPrefs.hud = on;
+    save();
+    refreshHud();
+  });
   if (canControl && getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';
@@ -121,6 +134,7 @@ export function renderStreamPanel({
   }
   const details = el('details');
   const summary = el('summary', t('panel.advanced'));
+  summary.append(rowIcon('chevron', 'summaryChevron'));
   details.append(summary);
   const browserCodecs = window.RTCRtpReceiver?.getCapabilities?.('video')?.codecs;
   const supported = (getHost().codecs || []).filter(
@@ -134,12 +148,10 @@ export function renderStreamPanel({
     (v) => preference('codec', v),
   );
   if (getDisplay()?.hdr === true) {
-    segmentedField(details, t('panel.hdr'), [['off', t('panel.off')], ['on', t('panel.on')]],
-      prefs.hdr ? 'on' : 'off', (v) => preference('hdr', v === 'on'));
+    switchField(details, t('panel.hdr'), Boolean(prefs.hdr), (on) => preference('hdr', on));
   }
   if (canControl && canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
-    segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
-      getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));
+    switchField(details, t('panel.swapCtrlCmd'), Boolean(getSwapCtrlCmd?.()), (on) => setSwapCtrlCmd?.(on));
   }
   const readings = el('dl', null, 'readings');
   function reading(label) {
@@ -197,10 +209,10 @@ export function renderStreamPanel({
     for (const peer of wakeablePeers) {
       if (!peer?.mac) continue;
       const row = el('div', null, 'wolRow');
-      const info = el('div', null, 'wolInfo');
+      const info = el('div', null, 'rowInfo');
       const rel = formatLastSeen(peer.lastSeen);
       const meta = rel ? `${t('wol.offline')} · ${rel}` : t('wol.offline');
-      info.append(el('span', peer.name || peer.mac, 'wolName'), el('span', meta, 'wolMeta'));
+      info.append(el('span', peer.name || peer.mac, 'rowTitle'), el('span', meta, 'rowMeta'));
       const btn = el('button', t('wol.wake'), 'wolBtn');
       btn.type = 'button';
       btn.onclick = async () => {
@@ -217,7 +229,7 @@ export function renderStreamPanel({
           btn.disabled = false;
         }
       };
-      row.append(info, btn);
+      row.append(rowIcon('display'), info, btn);
       wolList.append(row);
     }
     if (wolList.childElementCount > 0) {

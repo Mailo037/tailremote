@@ -7,6 +7,9 @@ import { isNewerVersion, lanKey } from './updates.js';
 const FIRST_VERSION_WITH_PHONES = '2.7.3';
 const ANSWER_TIMEOUT_MS = 20000;
 
+// What works or is under way is blue, a PC that is off is red.
+const ROW_TONES = { 'prompts.ready': 'isAccent', 'status.checking': 'isAccent', 'status.offline': 'isError' };
+
 /** Only Windows has these prompts. An unknown platform may still turn out to be one. */
 export function canHavePrompts(host) {
   return !host?.platform || String(host.platform).toLowerCase() === 'windows';
@@ -61,8 +64,8 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     return el;
   }
 
-  function button(className, label) {
-    const btn = element('button', `btn ${className}`, label);
+  function button(className) {
+    const btn = element('button', `btn ${className}`);
     btn.type = 'button';
     return btn;
   }
@@ -77,14 +80,12 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     code.type = 'password';
     code.autocomplete = 'off';
     code.maxLength = 128;
-    code.placeholder = t('prompts.code');
-    code.setAttribute('aria-label', t('prompts.code'));
     code.enterKeyHint = 'send';
     const note = element('p', 'promptNote');
     note.setAttribute('role', 'status');
     const actions = element('div', 'sheetActions');
-    const deny = button('btnNeutral', t('prompts.deny'));
-    const allow = button('btnAccent', t('prompts.allow'));
+    const deny = button('btnNeutral');
+    const allow = button('btnAccent');
     allow.type = 'submit';
     actions.append(deny, allow);
     form.append(title, image, code, note, actions);
@@ -131,6 +132,10 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     const name = hostLabel(host);
     const wantsCode = prompt.kind === 'credentials';
     card.title.textContent = t('prompts.title', { name });
+    card.code.placeholder = t('prompts.code');
+    card.code.setAttribute('aria-label', t('prompts.code'));
+    card.deny.textContent = t('prompts.deny');
+    card.allow.textContent = t('prompts.allow');
     card.image.hidden = !prompt.image;
     const src = prompt.image ? `data:image/jpeg;base64,${prompt.image}` : '';
     if (src && card.image.src !== src) card.image.src = src;
@@ -143,6 +148,7 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     card.note.hidden = !note;
     card.note.textContent = note ? t(note, { name }) : '';
     card.note.classList.toggle('isError', Boolean(error) && !sending);
+    card.note.classList.toggle('isAccent', sending);
   }
 
   function renderCards() {
@@ -178,7 +184,7 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     const icon = element('span', 'iconTile');
     icon.append(createHostIcon(host));
     const info = element('div', 'rowInfo');
-    info.append(element('span', 'rowTitle', name), element('span', 'rowSub', t(key, { name })));
+    info.append(element('span', 'rowTitle', name), element('span', `rowSub ${ROW_TONES[key] || ''}`, t(key, { name })));
     const toggle = element('button', 'switch');
     toggle.type = 'button';
     toggle.setAttribute('role', 'switch');
@@ -239,6 +245,10 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
 
   return {
     render,
+    /** The language changed. The rest is written anew with render(). */
+    relabel() {
+      for (const hostId of cards.keys()) renderCard(hostId);
+    },
     start() {
       $('promptNotifyBtn').onclick = () => native?.openAlertsSetting?.('notifications');
       $('promptBatteryBtn').onclick = () => native?.openAlertsSetting?.('battery');

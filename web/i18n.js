@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'd89020ea40a2';
+export const I18N_VERSION = 'b01776b3fa9a';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -68,6 +68,8 @@ const EN_DICT = {
   "conn.activeOtherTab": "This display is active in another tab.",
   "conn.noWebRTC": "This browser does not support WebRTC.",
   "conn.directionSwitched": "Control switched to the other desktop.",
+  "conn.exit": "Close",
+  "conn.ended": "Disconnected.",
   "conn.lost": "Connection lost.",
   "conn.sessionLocked": "Windows is locked. Unlock it on the host or enable Remote Unlock.",
   "conn.reverseControl": "{name} is controlling this device. Switching will disconnect its remote desktop sessions with this device.",
@@ -99,6 +101,7 @@ const EN_DICT = {
   "toolbar.fullscreen": "Full screen",
   "toolbar.exitFullscreen": "Exit full screen",
   "toolbar.fullscreenAria": "Toggle full screen",
+  "toolbar.exit": "Disconnect",
   "toolbar.showControls": "Show controls",
   "toolbar.remoteInput": "Remote text input",
   "panel.displays": "Displays",
@@ -109,7 +112,7 @@ const EN_DICT = {
   "panel.switchDisplay": "Switch to display",
   "panel.openNamedNewTab": "Open {name} in new tab",
   "panel.removeVirtual": "Remove virtual display",
-  "panel.addVirtualRow": "+ Add virtual display",
+  "panel.addVirtualRow": "Add virtual display",
   "panel.addingVirtualDriver": "Setting up virtual display… approve any Windows driver prompt if shown",
   "panel.addVirtualTitle": "Create a virtual display matched 1:1 to this screen",
   "panel.streamMode": "Mode",
@@ -117,8 +120,6 @@ const EN_DICT = {
   "panel.dataSaver": "Data Saver",
   "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
   "panel.permissionsTitle": "Connection permissions",
-  "panel.permissionsDesc": "These controls start enabled. Turn off anything this browser should not use for this host.",
-  "panel.permissionToggle": "{permission} permission",
   "panel.permissionInput": "Remote control",
   "panel.permissionInputDesc": "Allow mouse and keyboard input to the remote desktop.",
   "panel.permissionClipboard": "Clipboard",
@@ -126,8 +127,6 @@ const EN_DICT = {
   "panel.permissionFiles": "File transfers",
   "panel.permissionFilesDesc": "Allow files to be sent to and downloaded from the host.",
   "panel.statsHud": "Stats HUD",
-  "panel.off": "Off",
-  "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
   "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
   "uac.title": "Windows asks for approval",

@@ -1,4 +1,26 @@
 # Changelog
+
+All notable changes to TailRemote are documented in this file.
+Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
+
+## v2.11.0 (2026-12-26)
+
+> Watch your Android phone from another device (beta), see your devices on a map, and a redesigned viewer and Android app.
+
+### Highlights
+- **Watch your Android phone (beta)**: Under **Settings → Share this screen**, the Android app shows an address and a code. Open the address in the browser of another device in the same Wi-Fi or through Tailscale, enter the code, and watch the phone. Android asks on the phone every time before it starts. View only and without sound for now, one viewer at a time.
+- **See your devices on a map**: **My Devices** in the desktop window can switch from the list to a map that shows how your devices are connected and how long each one takes to answer. Click a line to prefer the local network over Tailscale for a device that has **Direct Network** on.
+- **Info page for every PC**: The menu of a PC in the Android app has a new **Info** page with system, processor, memory, storage, battery, and Tailscale version. It can also keep the PC awake and update Tailscale. The PC needs this version for it.
+- **Disconnect button and new menus in the viewer**: A red **Disconnect** button ends the session and returns to the device list in the Android app. The loading screen is more compact and can always be closed, and the menus for display, stream, and permissions have icons and real switches.
+- **Easier Android app**: Swipe between the screens, pull down to refresh, and choose the language under Settings. Status is plain coloured text, and the main buttons have icons.
+- **Windows show the device name and icon**: A window opened from the desktop window has the name and icon you gave the device, in the title and in the taskbar.
+- **New Android icon**: The icon fills the whole shape instead of sitting on a white background, and supports themed icons.
+
+### Fixes
+- **Sheets in the Android app**: They now end at the edge of the screen, with their buttons above the navigation bar.
+- **Loading screen on phones**: It is centred again.
+- **Permissions while only watching**: The viewer hides the **Permissions** button when it may only watch, because the switches have no effect there.
+
 ## v2.10.0 (2026-12-26)
 
 > Safer power actions, a clearer layout, and versions in About.
@@ -8,9 +30,6 @@
 - **Clearer Android landscape layout**: The app uses a desktop-like sidebar when there is room, with About under Settings.
 - **Versions in About**: The Android app and Hub show their own version in Settings → About. PC updates stay in their own Updates page.
 - **Clearer menus**: Device menus now use divider lines between normal, power, and remove actions.
-
-All notable changes to TailRemote are documented in this file.
-Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
 ## v2.9.0 (2026-12-26)
 

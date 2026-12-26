@@ -587,6 +587,21 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         return;
     }
 
+    if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/system") == 0) {
+        tr_host_handle_system(conn);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/awake") == 0) {
+        tr_host_handle_awake(conn, req);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/tailscale/update") == 0) {
+        tr_host_handle_tailscale_update(conn);
+        return;
+    }
+
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/direct") == 0) {
         if (!local || is_direct_req) {
             tailhttp_send_error(conn, 403, "Local access required.", NULL, false);

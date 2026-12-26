@@ -177,6 +177,14 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         changed();
     }
 
+    /** Shows the notification in the language the user just chose. */
+    static void languageChanged() {
+        ScreenShareService service = running;
+        if (service != null) service.share.post(() -> {
+            if (!service.stopped) service.showNotification(false);
+        });
+    }
+
     static String stateJson(Context context) {
         JSONObject out = new JSONObject();
         try {
@@ -298,10 +306,11 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
     private void showNotification(boolean first) {
         NotificationManager notifications = getSystemService(NotificationManager.class);
         NotificationChannel channel = new NotificationChannel(
-                CHANNEL, getString(R.string.channel_share), NotificationManager.IMPORTANCE_LOW);
+                CHANNEL, AppLanguage.texts(this).getString(R.string.channel_share), NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         notifications.createNotificationChannel(channel);
         Viewer now = viewer;
+        Context texts = AppLanguage.texts(this);
         PendingIntent open = PendingIntent.getActivity(this, 1,
                 new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE);
@@ -309,15 +318,16 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
                 new Intent(this, ScreenShareService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(getString(R.string.share_title))
+                .setContentTitle(texts.getString(R.string.share_title))
                 .setContentText(now != null && now.connected
-                        ? getString(R.string.share_watched, now.address) : getString(R.string.share_waiting))
+                        ? texts.getString(R.string.share_watched, now.address)
+                        : texts.getString(R.string.share_waiting))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .addAction(new Notification.Action.Builder(
                         Icon.createWithResource(this, R.drawable.ic_notification),
-                        getString(R.string.share_stop), stop).build())
+                        texts.getString(R.string.share_stop), stop).build())
                 .build();
         if (!first) {
             notifications.notify(NOTIFICATION, notification);

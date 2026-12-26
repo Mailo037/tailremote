@@ -101,6 +101,7 @@ Outcome dispatch(HostState& state, const Req& req, const std::atomic<bool>* stop
 
     const std::string action = body.str("action");
     if (action == "status") return hostStatus(state);
+    if (action == "system") return systemInfo();
 
     const std::string id = "lan:" + message.device;
     const auto allowed = [&] {
@@ -119,6 +120,8 @@ Outcome dispatch(HostState& state, const Req& req, const std::atomic<bool>* stop
     if (action == "answer") return answerUac(state, body);
     if (action == "check") return checkForUpdate(state);
     if (action == "install") return installUpdate(state);
+    if (action == "awake") return changeAwake(state, body);
+    if (action == "tailscale") return updateTailscale(state);
     if (action == "power") return changePower(state, body["power"]);
     return refusal(400, "invalid", "Invalid request");
 }

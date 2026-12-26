@@ -6,10 +6,13 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 
 - **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, and viewer access. A sidebar switches between Share, Devices, Access, Notifications, Updates, and Settings. Versions and app updates are in Settings → About.
   - `ui/alert.html` and `ui/alert.js`: the small window for approval prompts of other PCs.
+  - `ui/device-map.js` draws the map on the Devices page. `ui/map-layout.js` places everything so that nothing covers anything else. `ui/paths.js` holds the rules: which addresses of a device are in the same network, and which path a connection takes.
+  - `ui/window-icon.js` adds the chosen name and icon of a device to the address of its viewer window, for the title and the taskbar.
   - `ui/versions.js` holds the version rules of the Updates page: which device has an update, and what its update is doing.
   - `ui/i18n/` holds one pack per language. Every pack needs the same keys; `tests/hub-ui.test.mjs` checks this. Write "PC" for the computer the Hub runs on: on macOS it is shown as "Mac".
 - **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to the local host, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and shows a tray icon when no host is installed next to it.
   - `src/alerts.rs`: waits for approval prompts of other PCs and opens the window for them.
+  - `src/paths.rs`: measures how long a device takes to answer, through Tailscale and in the local network.
   - `src/peer.rs`: asks other devices for their version and updates them. It uses the system's `curl` and only accepts HTTPS addresses.
   - `src/unix.rs`: one Hub at a time on macOS and Linux. A second launch raises the first window.
   - `src/linux.rs`: remote-input guard, finding and waking devices without a running host (`tailremote peers`, `tailremote wake`), autostart through the `tailremote-host.service` user unit, viewer app windows, AI helper.
@@ -29,6 +32,10 @@ On macOS only the host app can change its login item, Remote Unlock, and privacy
 | `POST /api/peers/open` | `{"id": "<peer id>", "name": "<device name>"}`; raises an open viewer window or opens a new one |
 
 On Windows, `POST /api/settings` also takes `{"autoUpdate": bool}`. `GET /api/status` reports `autoUpdate`, and `autoUpdateSilent` when an update needs no approval from Windows. The Hub shows the switch only for hosts that report it.
+
+## Paths to other devices
+
+Connections use Tailscale unless the user prefers the local network for a device on the map. The Hub then opens `http://<ip>:<port>/` of its Direct Network, and the viewer asks for the passcode the first time. The address comes from the device's `/api/status`, and only counts if both computers report the same subnet. Before every connection the Hub checks that the address answers, and uses Tailscale if it does not. The choice is stored per device on this computer.
 
 ## Approval prompts of other PCs
 
@@ -55,6 +62,18 @@ The Updates page reads `/api/status` of every device that is online. To update o
 The device menu offers Sleep and Shut down when the device lists them in the `power` array of its `/api/status`. Before sending a power action, the Hub checks whether this PC or a live TailRemote PC in the target LAN can wake it. If none is found, it shows a warning. It then asks for access as above and sends `POST /api/power` with `{"action": "sleep" | "shutdown", "force": false}`. Windows answers `409` with the code `force-needed` when someone else is signed in; the next Shut down sends `force`. Code: `windows/host/Power.cpp`, `linux/src/host/tr_host_power.c`, `macos/Sources/TailRemote/HostControllerPower.swift`.
 
 Waking goes through the local host, which knows the network cards of every device it has seen online. If this computer is in another network, it asks an online device there to send the packet, and that device must give this computer full control.
+
+## Information about a device
+
+The Info page of the Android app uses these routes. Like Sleep and Shut down, they need full control. A phone in the local network sends the actions `system`, `awake`, and `tailscale` through `POST /api/link` instead, and `system` then only needs the passcode.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/system` | `os`, `uptime` in seconds, `cpu`, `memory`, `disks`, `battery`, `tailscale`, and `awake`. Sizes are in bytes. Values the system does not know are missing. |
+| `POST /api/awake` | `{"on": bool}` keeps the computer from going to sleep by itself. The host stores it and applies it again after a restart. |
+| `POST /api/tailscale/update` | Starts the update of Tailscale and answers at once. Afterwards `tailscale` in `/api/system` reports `updating`, `updateFailed`, or the new `version`. On macOS `canUpdate` is `false`. |
+
+Code: `windows/host/SystemInfo.cpp`, `linux/src/host/tr_host_info.c`, `macos/Sources/TailRemote/HostControllerSystem.swift`.
 
 ## Command line
 

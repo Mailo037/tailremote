@@ -290,6 +290,10 @@ static tr_access_role parse_access(const tr_jv_t *root) {
     return tr_admitted(mode) ? mode : TR_ASK;
 }
 
+static bool parse_keep_awake(const tr_jv_t *root) {
+    return tr_jv_bool(tr_jv_get(root, "keepAwake"), false);
+}
+
 static void parse_blocked(const tr_jv_t *root, tr_access *access) {
     const tr_jv_t *rows = tr_jv_get(root, "blockedDevices");
     for (size_t i = 0; i < tr_jv_len(rows); i++) {
@@ -316,7 +320,7 @@ static bool write_settings_state_locked(const char *path,
                                         const tr_direct_settings_t *dn,
                                         bool write_direct,
                                         bool share_tab_direct, tr_access_role mode,
-                                        const tr_access *blocks) {
+                                        const tr_access *blocks, bool keep_awake) {
     tr_jb_t jb;
     tr_jb_init(&jb, 256);
     tr_jb_obj_begin(&jb);
@@ -329,6 +333,7 @@ static bool write_settings_state_locked(const char *path,
     }
     tr_jb_kv_str(&jb, "viewerAccess", tr_role_name(mode));
     tr_jb_kv_str(&jb, "shareTab", share_tab_direct ? "direct" : "tailscale");
+    if (keep_awake) tr_jb_kv_bool(&jb, "keepAwake", true);
     tr_jb_kv_arr_begin(&jb, "blockedDevices");
     for (int i = 0; i < TR_BLOCKED_CAPACITY; i++) {
         const tr_blocked *b = &blocks->blocked[i];
@@ -373,7 +378,8 @@ bool tr_settings_save_direct(const tr_direct_settings_t *cfg) {
     bool share_tab_direct = parse_share_tab_from_doc(root);
     tr_access blocks = {0};
     parse_blocked(root, &blocks);
-    bool ok = write_settings_state_locked(path, cfg, true, share_tab_direct, parse_access(root), &blocks);
+    bool ok = write_settings_state_locked(path, cfg, true, share_tab_direct, parse_access(root), &blocks,
+                                          parse_keep_awake(root));
     tr_json_free(root);
     tr_settings_lock_release(lock_fd);
     return ok;
@@ -497,7 +503,8 @@ void tr_settings_remove_local_key(const char *expected_key) {
 }
 
 // NULL and TR_INVALID keep the stored value.
-static bool save_options(const bool *is_direct, tr_access_role mode, const tr_access *blocks) {
+static bool save_options(const bool *is_direct, tr_access_role mode, const tr_access *blocks,
+                         const bool *keep_awake) {
     char path[PATH_MAX];
     if (!tr_settings_path(path, sizeof(path))) return false;
     int lock_fd = tr_settings_lock_acquire(path);
@@ -509,20 +516,32 @@ static bool save_options(const bool *is_direct, tr_access_role mode, const tr_ac
     parse_blocked(root, &stored);
     bool ok = write_settings_state_locked(path, &dn, dn.has_enabled,
         is_direct ? *is_direct : parse_share_tab_from_doc(root),
-        mode == TR_INVALID ? parse_access(root) : mode, blocks ? blocks : &stored);
+        mode == TR_INVALID ? parse_access(root) : mode, blocks ? blocks : &stored,
+        keep_awake ? *keep_awake : parse_keep_awake(root));
     tr_json_free(root);
     tr_settings_lock_release(lock_fd);
     return ok;
 }
 
 bool tr_settings_save_share_tab_is_direct(bool is_direct) {
-    return save_options(&is_direct, TR_INVALID, NULL);
+    return save_options(&is_direct, TR_INVALID, NULL, NULL);
 }
 
 bool tr_settings_save_access(tr_access_role mode) {
-    return save_options(NULL, mode, NULL);
+    return save_options(NULL, mode, NULL, NULL);
 }
 
 bool tr_settings_save_blocked(const tr_access *access) {
-    return save_options(NULL, TR_INVALID, access);
+    return save_options(NULL, TR_INVALID, access, NULL);
+}
+
+bool tr_settings_load_keep_awake(void) {
+    tr_jv_t *root = read_settings_doc();
+    bool on = parse_keep_awake(root);
+    tr_json_free(root);
+    return on;
+}
+
+bool tr_settings_save_keep_awake(bool on) {
+    return save_options(NULL, TR_INVALID, NULL, &on);
 }

@@ -1,4 +1,5 @@
 #include <winsock2.h>
+#include "Power.h"
 #include "Host.h"
 #include "HostInternal.h"
 #include "mdns/DirectMdns.h"
@@ -559,6 +560,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         }
     }
     if (!test) rtc.startHevcProbe();
+    if (!test && settings::read().root().boolean("keepAwake", false)) power::keepAwake(true);
     if (test) refresh();
     std::jthread maintenance([&](std::stop_token stop){
         if (!test && !stop.stop_requested() && !quitting) refresh();

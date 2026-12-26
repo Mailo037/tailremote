@@ -1,3 +1,5 @@
+import { installGestures } from './gestures.js';
+import { createInfoScreen, hostStatus } from './info.js';
 import { createPromptsScreen } from './prompts.js';
 import { followRun, hasWakeRoute, readLan, startRun, wakeRelays } from './power.js';
 import { createShareCard } from './share.js';
@@ -163,6 +165,46 @@ export const DICT = {
     'appUpdate.updateBtn': 'Update now',
     'appUpdate.upToDateToast': 'TailRemote App v{ver} is up to date',
     'appUpdate.failed': 'Could not check for app updates',
+    'info.power': 'Power',
+    'info.awake': 'Stay awake',
+    'info.awakeSub': 'This PC does not go to sleep by itself. The screen may turn off.',
+    'action.back': 'Back',
+    'action.info': 'Info',
+    'setting.general': 'General',
+    'setting.language': 'Language',
+    'setting.languageSystem': 'System',
+    'info.loading': 'Loading…',
+    'info.status': 'Status',
+    'info.lastConnected': 'Last connected',
+    'info.lastSeen': 'Last online',
+    'info.never': 'Never',
+    'info.uptime': 'Running for',
+    'info.days': '{d} d {h} h',
+    'info.hours': '{h} h {m} min',
+    'info.minutes': '{m} min',
+    'info.system': 'System',
+    'info.resources': 'Resources',
+    'info.cpu': 'Processor',
+    'info.memory': 'Memory',
+    'info.storage': 'Storage {name}',
+    'info.free': '{free} of {total} free',
+    'info.battery': 'Battery',
+    'info.percent': '{pct} %',
+    'info.charging': '{pct} % · Charging',
+    'info.tsStarting': 'Starting…',
+    'info.tsSignIn': 'Signed out',
+    'info.tsUpdatingChip': 'Updating…',
+    'info.tsUpdating': 'The connection can drop for a moment',
+    'info.tsCurrent': 'v{ver} · Up to date',
+    'info.tsEnough': 'v{ver} is enough',
+    'info.tsAvailable': 'v{ver} is enough · v{next} available',
+    'info.tsRequired': 'v{ver} is too old. TailRemote needs v{min} or newer.',
+    'info.tsUpdate': 'Update Tailscale',
+    'info.tsUpdateNote': 'The update interrupts the connection to this PC for a moment.',
+    'info.tsByHand': 'You can only update Tailscale on the PC itself.',
+    'info.tsDone': 'Tailscale on {name} is now v{ver}',
+    'info.tsFailed': '{name} could not update Tailscale',
+    'info.tsLate': '{name} did not come back with a newer Tailscale',
   },
   de: {
     'empty.title': 'Noch keine Geräte',
@@ -323,6 +365,46 @@ export const DICT = {
     'appUpdate.updateBtn': 'Jetzt aktualisieren',
     'appUpdate.upToDateToast': 'TailRemote App v{ver} ist aktuell',
     'appUpdate.failed': 'App-Update-Prüfung fehlgeschlagen',
+    'info.power': 'Energie',
+    'info.awake': 'Wach halten',
+    'info.awakeSub': 'Der PC geht nicht von selbst in den Energiesparmodus. Der Bildschirm darf ausgehen.',
+    'action.back': 'Zurück',
+    'action.info': 'Info',
+    'setting.general': 'Allgemein',
+    'setting.language': 'Sprache',
+    'setting.languageSystem': 'System',
+    'info.loading': 'Wird geladen…',
+    'info.status': 'Status',
+    'info.lastConnected': 'Zuletzt verbunden',
+    'info.lastSeen': 'Zuletzt online',
+    'info.never': 'Noch nie',
+    'info.uptime': 'Läuft seit',
+    'info.days': '{d} T. {h} Std.',
+    'info.hours': '{h} Std. {m} Min.',
+    'info.minutes': '{m} Min.',
+    'info.system': 'System',
+    'info.resources': 'Auslastung',
+    'info.cpu': 'Prozessor',
+    'info.memory': 'Arbeitsspeicher',
+    'info.storage': 'Speicher {name}',
+    'info.free': '{free} von {total} frei',
+    'info.battery': 'Akku',
+    'info.percent': '{pct} %',
+    'info.charging': '{pct} % · Lädt',
+    'info.tsStarting': 'Startet…',
+    'info.tsSignIn': 'Abgemeldet',
+    'info.tsUpdatingChip': 'Wird aktualisiert…',
+    'info.tsUpdating': 'Die Verbindung kann kurz abbrechen',
+    'info.tsCurrent': 'v{ver} · Aktuell',
+    'info.tsEnough': 'v{ver} reicht aus',
+    'info.tsAvailable': 'v{ver} reicht aus · v{next} verfügbar',
+    'info.tsRequired': 'v{ver} ist zu alt. TailRemote braucht mindestens v{min}.',
+    'info.tsUpdate': 'Tailscale updaten',
+    'info.tsUpdateNote': 'Das Update unterbricht die Verbindung zu diesem PC kurz.',
+    'info.tsByHand': 'Tailscale lässt sich nur direkt auf dem PC updaten.',
+    'info.tsDone': 'Tailscale auf {name} ist jetzt v{ver}',
+    'info.tsFailed': '{name} konnte Tailscale nicht updaten',
+    'info.tsLate': '{name} hat sich nicht mit einem neueren Tailscale zurückgemeldet',
   },
 };
 
@@ -399,6 +481,17 @@ const UI_ICONS = {
   chevronDown: [
     ['path', { d: 'M4.25 6.25 8 10l3.75-3.75' }],
   ],
+  chevronLeft: [
+    ['path', { d: 'M9.75 4.25 6 8l3.75 3.75' }],
+  ],
+  info: [
+    ['circle', { cx: '8', cy: '8', r: '5.8', class: 'iconFill' }],
+    ['path', { d: 'M8 7.5v3.25M8 5.25h.01' }],
+  ],
+  language: [
+    ['path', { d: 'M3.5 2.25h9A1.5 1.5 0 0 1 14 3.75v6a1.5 1.5 0 0 1-1.5 1.5H8.25L5 13.75v-2.5H3.5A1.5 1.5 0 0 1 2 9.75v-6a1.5 1.5 0 0 1 1.5-1.5Z', class: 'iconFill' }],
+    ['path', { d: 'M6 9l2-4.5L10 9M6.7 7.5h2.6' }],
+  ],
   more: [
     ['circle', { cx: '3.75', cy: '8', r: '1', fill: 'currentColor', stroke: 'none' }],
     ['circle', { cx: '8', cy: '8', r: '1', fill: 'currentColor', stroke: 'none' }],
@@ -463,8 +556,14 @@ export function resolveHostIconKey(host, livePlatform = '') {
   return 'desktop';
 }
 
-const lang = (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
-document.documentElement.lang = lang;
+/** The language of the app: the chosen one, or the one of the phone if the app has it. */
+export function pickLanguage(chosen, system) {
+  if (DICT[chosen]) return chosen;
+  return String(system || '').toLowerCase().startsWith('de') ? 'de' : 'en';
+}
+
+const LANGUAGE_NAMES = { en: 'English', de: 'Deutsch' };
+let lang = pickLanguage('', navigator.language);
 
 function t(key, vars) {
   let str = DICT[lang]?.[key] ?? DICT.en[key] ?? key;
@@ -481,7 +580,7 @@ const STORAGE_HOSTS = 'tailremote.mobile.hosts';
 const STORAGE_SETTINGS = 'tailremote.mobile.settings';
 
 let hosts = [];
-let settings = { autoConnect: false, defaultHostId: '' };
+let settings = { autoConnect: false, defaultHostId: '', language: '' };
 const statusById = new Map();
 const updateBusyIds = new Set();
 let tailscaleStatus = { state: 'unknown', installed: false, ip: '' };
@@ -499,7 +598,17 @@ let selectedCustomImage = '';
 let lastFailedUrl = '';
 let toastTimer = 0;
 const SCREENS = { devices: 'Devices', requests: 'Requests', updates: 'Updates', settings: 'Settings' };
-let activeScreen = 'devices';
+const SCREEN_ORDER = Object.keys(SCREENS);
+let activeScreen = 'devices'; // or `info`, which belongs to the Devices tab
+let gestures = null;
+// PCs that have not answered the last check yet, and who waits for all of them.
+const pendingPings = new Set();
+let pingWaiters = [];
+const REFRESH_MIN_MS = 600;
+const REFRESH_MAX_MS = 6000;
+// When a PC went on or off: id -> time. Its status blinks for a moment.
+const changedAt = new Map();
+const CHANGE_MS = 1800;
 let openPrompts = 0;
 
 let appUpdateState = {
@@ -616,9 +725,10 @@ function loadData() {
     settings = {
       autoConnect: Boolean(parsed?.autoConnect),
       defaultHostId: typeof parsed?.defaultHostId === 'string' ? parsed.defaultHostId : '',
+      language: DICT[parsed?.language] ? parsed.language : '',
     };
   } catch {
-    settings = { autoConnect: false, defaultHostId: '' };
+    settings = { autoConnect: false, defaultHostId: '', language: '' };
   }
 }
 
@@ -633,9 +743,11 @@ function saveData() {
   } catch {}
 }
 
-function showToast(msg, ms = 2400) {
+/** `kind` is `error`, `busy` for something that runs or worked, or empty. */
+function showToast(msg, kind = '', ms = 2400) {
   const el = $('toast');
   el.textContent = msg;
+  el.className = 'toast' + (kind ? ' ' + kind : '') + (el.classList.contains('visible') ? ' visible' : '');
   el.hidden = false;
   requestAnimationFrame(() => el.classList.add('visible'));
   clearTimeout(toastTimer);
@@ -672,6 +784,10 @@ function createIcon(name) {
   return svg;
 }
 
+function setButton(btn, icon, label) {
+  btn.replaceChildren(createIcon(icon), element('span', '', label));
+}
+
 function createHostIcon(host) {
   if (typeof host.customIcon === 'string' && host.customIcon.startsWith('data:image/')) {
     const img = document.createElement('img');
@@ -691,13 +807,66 @@ function autoConnectHost() {
 }
 
 function showScreen(name) {
-  if (!SCREENS[name]) return;
+  if (!SCREENS[name] && name !== 'info') return;
+  const tab = name === 'info' ? 'devices' : name;
+  const before = screenElement(activeScreen);
   activeScreen = name;
-  for (const [key, id] of Object.entries(SCREENS)) {
-    $('screen' + id).hidden = key !== name;
-    $('tab' + id).setAttribute('aria-current', key === name ? 'page' : 'false');
+  for (const [key, id] of Object.entries(SCREENS)) $('tab' + id).setAttribute('aria-current', key === tab ? 'page' : 'false');
+  const next = screenElement(name);
+  if (next !== before) {
+    before.hidden = true;
+    // After a swipe the screen is already in its place.
+    next.classList.toggle('enter', next.hidden);
+    next.hidden = false;
   }
+  gestures?.reset();
   syncNativeOverlayFlag();
+}
+
+function screenElement(name) {
+  return $(name === 'info' ? 'screenInfo' : 'screen' + SCREENS[name]);
+}
+
+/** The screen a swipe leads to. From the Info screen that is only the device list. */
+function screenBeside(step) {
+  if (activeScreen === 'info') return step < 0 ? 'devices' : '';
+  return SCREEN_ORDER[SCREEN_ORDER.indexOf(activeScreen) + step] || '';
+}
+
+function element(tag, className, text = '') {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function hostStatusOf(host) {
+  return hostStatus(statusById.get(host.id), {
+    power: powerRuns.get(host.id)?.action,
+    updating: updatesRunning.has(host.id),
+  });
+}
+
+const infoScreen = createInfoScreen({
+  t,
+  $,
+  native: nativeBridge,
+  language: () => lang,
+  getHost: (id) => hosts.find((h) => h.id === id),
+  getStatus: (host) => statusById.get(host?.id),
+  statusOf: hostStatusOf,
+  hostLabel,
+  hostAddress: displayHostAddress,
+  errorText: hostErrorText,
+  createAction: createHostAction,
+  showToast,
+  element,
+});
+
+function openInfo(host) {
+  infoScreen.open(host.id);
+  screenElement('info').scrollTop = 0;
+  showScreen('info');
 }
 
 const promptsScreen = createPromptsScreen({
@@ -737,10 +906,12 @@ function renderTailscale() {
   const chipText = t(on ? 'ts.on' : off ? 'ts.off' : 'ts.missing');
 
   $('tailscaleRow').hidden = !known;
-  $('tsChip').classList.toggle('on', on);
-  $('tsChip').textContent = chipText;
+  for (const id of ['tsChip', 'tsNoticeChip']) {
+    $(id).className = `stateText ${on ? 'on' : 'off'}`;
+    $(id).textContent = chipText;
+  }
   $('tsSub').textContent = on ? tailscaleStatus.ip || t('ts.onSub') : t('ts.lanOnly');
-  $('tsActionBtn').textContent = t(off ? 'ts.open' : 'ts.install');
+  setButton($('tsActionBtn'), off ? 'connect' : 'download', t(off ? 'ts.open' : 'ts.install'));
   $('tsActionBtn').hidden = on;
   // Without Tailscale status and without devices the group has no rows left.
   $('connectionGroup').hidden = !known && hosts.length === 0;
@@ -749,9 +920,8 @@ function renderTailscale() {
   const needed = hosts.length === 0 || hosts.some((h) => isTailnetUrl(h.url));
   const notice = known && !on && needed;
   $('tsNotice').hidden = !notice;
-  $('tsNoticeChip').textContent = chipText;
   $('tsNoticeSub').textContent = t(off ? 'ts.offSub' : 'ts.missingSub');
-  $('tsNoticeBtn').textContent = t(off ? 'ts.openApp' : 'ts.installApp');
+  setButton($('tsNoticeBtn'), off ? 'connect' : 'download', t(off ? 'ts.openApp' : 'ts.installApp'));
   // Only one accent button at a time: Tailscale first, then scanning.
   $('emptyScanBtn').classList.toggle('btnAccent', !notice);
   $('emptyScanBtn').classList.toggle('btnNeutral', notice);
@@ -765,7 +935,7 @@ function requestHostUpdate(host, action) {
 function triggerHostUpdate(host, action) {
   if (!host?.id || !host?.url) return;
   if (!nativeBridge?.hostUpdateAction) {
-    showToast(t('update.failed'));
+    showToast(t('update.failed'), 'error');
     return;
   }
   if (action === 'install') {
@@ -777,7 +947,7 @@ function triggerHostUpdate(host, action) {
     // The PC installs what its own last check found, and that can be hours old.
     requestHostUpdate(host, 'check');
   } else {
-    showToast(t('update.checking'));
+    showToast(t('update.checking'), 'busy');
     requestHostUpdate(host, 'check');
   }
   renderHosts();
@@ -790,8 +960,10 @@ function settleUpdate(host) {
   const status = statusById.get(host.id);
   const name = hostLabel(host);
   let message = '';
+  let kind = 'error';
   if (status?.state === 'online' && isNewerVersion(status.version, running.from)) {
     message = t('update.done', { name, ver: status.version });
+    kind = 'busy';
   } else if (status?.state === 'online' && status.updateState === 'error') {
     message = status.updateError || t('update.failed');
   } else if (Date.now() > running.until) {
@@ -799,7 +971,7 @@ function settleUpdate(host) {
   }
   if (!message) return;
   updatesRunning.delete(host.id);
-  showToast(message);
+  showToast(message, kind);
 }
 
 function scheduleUpdatePollIfNeeded() {
@@ -830,7 +1002,7 @@ function powerHost(host, action) {
   renderHosts();
 }
 
-function powerErrorText(res, name) {
+function hostErrorText(res, name) {
   // When another PC was asked to wake this one, that PC is the one that refused.
   const asked = res.via || name;
   switch (res.code) {
@@ -852,7 +1024,7 @@ function settlePower(host) {
   const outcome = followRun(run, statusById.get(host.id)?.state === 'online', Date.now());
   if (outcome === 'wait') return;
   powerRuns.delete(host.id);
-  if (outcome === 'late') showToast(t('power.late.' + run.action, { name: hostLabel(host) }), 6000);
+  if (outcome === 'late') showToast(t('power.late.' + run.action, { name: hostLabel(host) }), 'error', 6000);
 }
 
 function canWake(host) {
@@ -861,18 +1033,21 @@ function canWake(host) {
     && (state?.state === 'offline' || state?.wasOffline));
 }
 
-function hostSubText(host, state) {
-  if (powerRuns.has(host.id)) return t('power.running.' + powerRuns.get(host.id).action);
-  if (updatesRunning.has(host.id)) return t('update.installing');
-  if (state.state === 'online') {
-    return state.version ? `${t('status.online')} · v${state.version}` : t('status.online');
-  }
-  return t(state.state === 'checking' ? 'status.checking' : 'status.offline');
+/** The button for what a PC can do right now: Connect or Wake up. Null when there is nothing. */
+function createHostAction(host, online = statusById.get(host.id)?.state === 'online') {
+  if (!online && !canWake(host)) return null;
+  const btn = element('button', 'btn btnNeutral' + (online ? ' connectBtn' : ''));
+  btn.type = 'button';
+  setButton(btn, online ? 'connect' : 'power', t(online ? 'action.connect' : 'power.wake'));
+  btn.disabled = !online && powerRuns.has(host.id);
+  btn.onclick = () => (online ? connectToHost(host) : powerHost(host, 'wake'));
+  return btn;
 }
 
 function createHostRow(host) {
   const state = statusById.get(host.id) || { state: 'offline' };
   const online = state.state === 'online';
+  const status = hostStatusOf(host);
 
   const row = document.createElement('div');
   row.className = 'deviceRow';
@@ -889,29 +1064,25 @@ function createHostRow(host) {
   title.className = 'rowTitle';
   title.textContent = hostLabel(host);
   const sub = document.createElement('span');
-  sub.className = 'rowSub';
-  sub.textContent = hostSubText(host, state);
+  sub.className = 'rowSub statusLine';
+  const word = element('span', `stateText ${status.tone}`, t(status.key));
+  const changed = Date.now() - (changedAt.get(host.id) || 0);
+  if (changed < CHANGE_MS) {
+    // The list is built anew with every answer. The delay lets the blinking go on where it was.
+    word.classList.add('changed');
+    word.style.animationDelay = `-${changed}ms`;
+  }
+  sub.append(word);
+  const version = status.tone === 'on' && state.version ? `v${state.version}` : '';
+  if (version) sub.append(element('span', 'statusMore', `· ${version}`));
   info.append(title, sub);
   main.append(tile, info);
+  main.setAttribute('aria-label', `${hostLabel(host)}, ${[t(status.key), version].filter(Boolean).join(' · ')}`);
   main.onclick = () => connectToHost(host);
   row.append(main);
 
-  if (online) {
-    const connect = document.createElement('button');
-    connect.type = 'button';
-    connect.className = 'btn btnNeutral connectBtn';
-    connect.textContent = t('action.connect');
-    connect.onclick = () => connectToHost(host);
-    row.append(connect);
-  } else if (canWake(host)) {
-    const wake = document.createElement('button');
-    wake.type = 'button';
-    wake.className = 'btn btnNeutral';
-    wake.textContent = t('power.wake');
-    wake.disabled = powerRuns.has(host.id);
-    wake.onclick = () => powerHost(host, 'wake');
-    row.append(wake);
-  }
+  const action = createHostAction(host, online);
+  if (action) row.append(action);
 
   const more = document.createElement('button');
   more.type = 'button';
@@ -955,7 +1126,7 @@ function createUpdateRow(host) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btnNeutral';
-    btn.textContent = t('update.installShort');
+    setButton(btn, 'download', t('update.installShort'));
     btn.disabled = updateBusyIds.has(host.id);
     btn.onclick = () => triggerHostUpdate(host, 'install');
     row.append(btn);
@@ -990,6 +1161,7 @@ function renderHosts() {
   }
   renderUpdates();
   promptsScreen.render();
+  if (activeScreen === 'info') infoScreen.render();
 }
 
 function renderIconPicker() {
@@ -1146,6 +1318,37 @@ function openAutoConnectMenu() {
   });
 }
 
+function openLanguageMenu() {
+  const choices = [['', t('setting.languageSystem')], ...Object.entries(LANGUAGE_NAMES)];
+  openMenu((addItem) => {
+    for (const [value, label] of choices) {
+      addItem(label, {
+        active: settings.language === value,
+        onClick: (_, __, done) => {
+          settings.language = value;
+          saveData();
+          applyLanguage();
+          done();
+        },
+      });
+    }
+  });
+}
+
+/** Writes every text of the page in the chosen language. */
+function applyLanguage() {
+  lang = pickLanguage(settings.language, navigator.language);
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.dataset.i18nLabel));
+  $('languageValue').textContent = settings.language ? LANGUAGE_NAMES[settings.language] : t('setting.languageSystem');
+  promptsScreen.relabel();
+  shareCard.relabel();
+  if (!$('errorBanner').hidden) window.__onConnectionError(lastFailedUrl);
+  renderHosts();
+  renderAppUpdateCard();
+}
+
 function openHostMenu(host) {
   openMenu((addItem, menu) => fillHostMenu(host, addItem, menu));
 }
@@ -1189,7 +1392,7 @@ async function checkPowerAction(host, action, btn, label) {
   if (!ready) {
     menu.hidden = true;
     $('powerQuestion').textContent = t('power.question.' + action, { name: hostLabel(host) });
-    $('powerConfirm').textContent = t('power.' + action);
+    setButton($('powerConfirm'), action === 'sleep' ? 'sleep' : 'power', t('power.' + action));
     $('powerConfirm').onclick = proceed;
     $('powerWarning').hidden = false;
     $('powerCancel').focus();
@@ -1202,6 +1405,7 @@ async function checkPowerAction(host, action, btn, label) {
 }
 
 function fillHostMenu(host, addItem, menu) {
+  const onInfo = activeScreen === 'info';
   let confirmDelete = false;
   const addGap = () => {
     const gap = document.createElement('div');
@@ -1215,6 +1419,13 @@ function fillHostMenu(host, addItem, menu) {
     onClick: (_, __, done) => {
       done();
       connectToHost(host);
+    },
+  });
+  if (!onInfo) addItem(t('action.info'), {
+    icon: createIcon('info'),
+    onClick: (_, __, done) => {
+      done();
+      openInfo(host);
     },
   });
   const hostSt = statusById.get(host.id);
@@ -1293,6 +1504,7 @@ function fillHostMenu(host, addItem, menu) {
       if (settings.defaultHostId === host.id) settings.defaultHostId = hosts[0]?.id || '';
       if (hosts.length === 0) settings.autoConnect = false;
       saveData();
+      if (onInfo) showScreen('devices');
       renderHosts();
       done();
     },
@@ -1332,9 +1544,10 @@ function renderAppUpdateCard() {
   $('appUpdateVersion').textContent = `TailRemote v${cur}`;
   $('appUpdateChip').textContent = chip;
   $('appUpdateChip').hidden = !chip;
-  $('appUpdateChip').classList.toggle('on', avail && phase !== 'error');
+  $('appUpdateChip').className = 'stateText' + (phase === 'error' ? ' off' : phase === 'downloading' ? ' busy' : avail ? ' on' : '');
   $('appUpdateSub').textContent = sub;
   $('appUpdateSub').classList.toggle('isError', phase === 'error');
+  $('appUpdateSub').classList.toggle('isAccent', busy || phase === 'installing');
   $('appUpdateIcon').classList.toggle('isActive', avail);
   $('appUpdateProgressTrack').hidden = phase !== 'downloading' && phase !== 'verifying';
   $('appUpdateProgressBar').style.width = `${pct}%`;
@@ -1348,7 +1561,7 @@ function renderAppUpdateCard() {
 function checkAppUpdate(manual = false) {
   if (['checking', 'downloading', 'verifying', 'installing'].includes(appUpdateState.phase)) return;
   if (!nativeBridge?.checkAppUpdate) {
-    if (manual) showToast(t('appUpdate.failed'));
+    if (manual) showToast(t('appUpdate.failed'), 'error');
     return;
   }
   appUpdateState.phase = 'checking';
@@ -1681,7 +1894,7 @@ window.__onAppUpdateResult = (rawJson) => {
     if (!res?.ok) {
       appUpdateState.phase = 'error';
       appUpdateState.error = res?.error || t('appUpdate.failed');
-      if (res?.manual) showToast(t('appUpdate.failed'));
+      if (res?.manual) showToast(t('appUpdate.failed'), 'error');
     } else {
       appUpdateState.latestVersion = res.latestVersion || appUpdateState.currentVersion;
       appUpdateState.apkUrl = res.apkUrl || '';
@@ -1690,7 +1903,7 @@ window.__onAppUpdateResult = (rawJson) => {
       appUpdateState.error = '';
       if (res.manual) {
         if (appUpdateState.updateAvailable) {
-          showToast(t('appUpdate.available', { ver: appUpdateState.latestVersion }));
+          showToast(t('appUpdate.available', { ver: appUpdateState.latestVersion }), 'busy');
         } else {
           showToast(t('appUpdate.upToDateToast', { ver: appUpdateState.currentVersion }));
         }
@@ -1710,7 +1923,7 @@ window.__onAppUpdateProgress = (rawJson) => {
     appUpdateState.progress = Number(res?.progress || 0);
     appUpdateState.error = res?.error || '';
     if (appUpdateState.phase === 'error' && appUpdateState.error) {
-      showToast(appUpdateState.error);
+      showToast(appUpdateState.error, 'error');
     } else if (appUpdateState.phase === 'permission') {
       showToast(t('appUpdate.permission'));
     }
@@ -1752,26 +1965,26 @@ window.__onHostUpdateResult = (id, rawJson) => {
     if (running && res?.ok && res.action === 'check' && host && res.updateState === 'available') {
       requestHostUpdate(host, 'install');
     } else if (running && res?.ok && res.action === 'install') {
-      showToast(t('update.started', { name }));
+      showToast(t('update.started', { name }), 'busy');
     } else if (running && res?.ok) {
       updatesRunning.delete(id);
       showToast(t('update.upToDate', { name, ver: res.version || prev.version || '—' }));
     } else if (!res?.ok) {
       updatesRunning.delete(id);
       if (res?.code === 'approval_required') {
-        showToast(t('update.approvalRequired', { name }));
+        showToast(t('update.approvalRequired', { name }), 'error');
       } else if (res?.code === 'access_denied') {
-        showToast(t('update.accessDenied', { name }));
+        showToast(t('update.accessDenied', { name }), 'error');
       } else if (res?.code === 'uac-not-allowed') {
-        showToast(t('prompts.refused', { name }));
+        showToast(t('prompts.refused', { name }), 'error');
       } else if (res?.code === 'wrong-passcode') {
-        showToast(t('lan.passcode', { name }));
+        showToast(t('lan.passcode', { name }), 'error');
       } else {
-        showToast(res?.error || t('update.failed'));
+        showToast(res?.error || t('update.failed'), 'error');
       }
     } else if (res.action === 'check') {
       if (res.updateState === 'available' && res.updateAvailable) {
-        showToast(t('update.available', { ver: res.updateAvailable }));
+        showToast(t('update.available', { ver: res.updateAvailable }), 'busy');
       } else {
         showToast(t('update.upToDate', { name, ver: res.version || prev.version || '—' }));
       }
@@ -1779,7 +1992,7 @@ window.__onHostUpdateResult = (id, rawJson) => {
     renderHosts();
     scheduleUpdatePollIfNeeded();
   } catch {
-    showToast(t('update.failed'));
+    showToast(t('update.failed'), 'error');
     renderHosts();
   }
 };
@@ -1795,7 +2008,7 @@ window.__onPowerResult = (rawJson) => {
     } else {
       powerRuns.delete(host.id);
       if (res.code === 'force-needed') forceShutdown.add(host.id);
-      showToast(powerErrorText(res, hostLabel(host)), 6000);
+      showToast(hostErrorText(res, hostLabel(host)), 'error', 6000);
     }
     renderHosts();
     scheduleUpdatePollIfNeeded();
@@ -1808,7 +2021,19 @@ window.__onHostPingResult = (id, rawJson) => {
     const relay = relayChecks.get(id);
     if (relay) return relay(res);
     const host = hosts.find((h) => h.id === id);
+    pendingPings.delete(id);
+    if (!pendingPings.size) {
+      for (const done of pingWaiters) done();
+      pingWaiters = [];
+    }
     if (!host) return;
+    const before = statusById.get(id);
+    const wasOnline = before?.state === 'online';
+    if (before && wasOnline !== Boolean(res?.online)) {
+      infoScreen.forget(id);
+      // Right after the start the app only finds out what was already true.
+      if (wasOnline || before.wasOffline || before.state === 'offline') changedAt.set(id, Date.now());
+    }
     if (res?.online) {
       const lan = readLan(res.lan);
       statusById.set(id, {
@@ -1824,6 +2049,10 @@ window.__onHostPingResult = (id, rawJson) => {
         lan,
       });
       let changed = false;
+      if (Date.now() - (host.lastSeenAt || 0) > 60000) {
+        host.lastSeenAt = Date.now();
+        changed = true;
+      }
       if (lan.length && JSON.stringify(lan) !== JSON.stringify(host.lan)) {
         host.lan = lan;
         changed = true;
@@ -1859,6 +2088,16 @@ window.__onShare = (rawJson) => {
 
 window.__showScreen = showScreen;
 
+/** The parts of the page below the system bars. The WebView itself only knows the camera cutout. */
+window.__onInsets = (rawJson) => {
+  try {
+    const insets = JSON.parse(rawJson);
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      document.documentElement.style.setProperty(`--inset-${side}`, `${Number(insets[side]) || 0}px`);
+    }
+  } catch {}
+};
+
 window.__onExternalUrl = (rawUrl) => {
   const normalized = normalizeHostUrl(rawUrl);
   if (!normalized) return;
@@ -1884,7 +2123,7 @@ window.__onConnectionError = (failedUrl) => {
     return;
   }
   $('errorBannerText').textContent = t('error.unreachable', { host: displayHostAddress(lastFailedUrl) });
-  $('errorRetryBtn').textContent = t('action.retry');
+  setButton($('errorRetryBtn'), 'refresh', t('action.retry'));
   $('errorBanner').hidden = false;
 };
 
@@ -1900,9 +2139,11 @@ function refreshTailscaleStatus() {
   renderTailscale();
 }
 
+const REFRESH_BUTTONS = ['refreshBtn', 'wideRefreshBtn', 'updatesRefreshBtn', 'infoRefreshBtn'];
+
 function pingAllHosts() {
   refreshTailscaleStatus();
-  for (const id of ['refreshBtn', 'wideRefreshBtn', 'updatesRefreshBtn']) {
+  for (const id of REFRESH_BUTTONS) {
     const btn = $(id);
     btn.classList.add('spinning');
     setTimeout(() => btn.classList.remove('spinning'), 700);
@@ -1914,24 +2155,36 @@ function pingAllHosts() {
       statusById.set(host.id, { state: 'checking', wasOffline: before?.state === 'offline' || before?.wasOffline });
     }
     if (nativeBridge?.pingHost) {
+      pendingPings.add(host.id);
       nativeBridge.pingHost(host.id, host.url);
     }
   }
   renderHosts();
 }
 
+/** What pulling down does on every screen. Resolves when all PCs have answered, or after a while. */
+async function refreshAll() {
+  const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  pingAllHosts();
+  checkAppUpdate(false);
+  const answers = [infoScreen.refresh(activeScreen === 'info')];
+  if (pendingPings.size) answers.push(new Promise((resolve) => { pingWaiters.push(resolve); }));
+  await Promise.all([wait(REFRESH_MIN_MS), Promise.race([Promise.all(answers), wait(REFRESH_MAX_MS)])]);
+}
+
 function init() {
-  for (const el of document.querySelectorAll('[data-i18n]')) {
-    el.textContent = t(el.dataset.i18n);
-  }
-  for (const el of document.querySelectorAll('[data-i18n-label]')) {
-    el.setAttribute('aria-label', t(el.dataset.i18nLabel));
-  }
+  if (nativeBridge?.getInsets) window.__onInsets(nativeBridge.getInsets());
   for (const el of document.querySelectorAll('[data-icon]')) {
     el.replaceChildren(createIcon(el.dataset.icon));
   }
   for (const [name, id] of Object.entries(SCREENS)) $('tab' + id).onclick = () => showScreen(name);
   $('autoConnectDevice').onclick = () => openAutoConnectMenu();
+  $('languageRow').onclick = () => openLanguageMenu();
+  $('infoMoreBtn').onclick = () => {
+    const host = hosts.find((h) => h.id === infoScreen.hostId());
+    if (host) openHostMenu(host);
+  };
+  $('infoBackBtn').onclick = () => showScreen('devices');
   $('addBtn').onclick = () => openHostSheet();
   $('emptyAddBtn').onclick = () => openHostSheet();
   const scanBtn = $('scanBtn');
@@ -1959,18 +2212,11 @@ function init() {
     if (file) scanQrFromPhotoFile(file);
   });
   $('appUpdateCheckBtn').onclick = () => checkAppUpdate(true);
-  $('updatesRefreshBtn').onclick = () => {
-    pingAllHosts();
-    checkAppUpdate(false);
-  };
   $('updateAllBtn').onclick = () => {
     for (const host of outdatedHosts()) triggerHostUpdate(host, 'install');
   };
   $('appUpdateInstallBtn').onclick = () => installAppUpdate();
-  $('wideRefreshBtn').onclick = $('refreshBtn').onclick = () => {
-    pingAllHosts();
-    checkAppUpdate(false);
-  };
+  for (const id of REFRESH_BUTTONS) $(id).onclick = () => refreshAll();
   for (const id of ['tsActionBtn', 'tsNoticeBtn']) {
     $(id).onclick = () => nativeBridge?.openTailscale?.();
   }
@@ -2056,14 +2302,26 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.10.0';
+    appUpdateState.currentVersion = '2.11.0';
   }
 
   loadData();
-  renderHosts();
-  renderAppUpdateCard();
+  infoScreen.start();
   promptsScreen.start();
   shareCard.start();
+  applyLanguage();
+  gestures = installGestures({
+    pager: $('pager'),
+    indicator: $('pullIndicator'),
+    current: () => screenElement(activeScreen),
+    neighbour: (step) => (screenBeside(step) ? screenElement(screenBeside(step)) : null),
+    show: (step) => showScreen(screenBeside(step)),
+    refresh: refreshAll,
+  });
+  // A PC can go on or off while the app is in the background.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pingAllHosts();
+  });
   pingAllHosts();
   checkAppUpdate(false);
 

@@ -538,6 +538,7 @@ export function initOverlay({
     $('dataSaverButton').hidden = true;
     $('fallbackH264Button').hidden = true;
     $('reconnect').hidden = !failed;
+    $('exitConnection').hidden = false;
     const copyBtn = $('copyForAI');
     clearTimeout(aiCopyResetTimer);
     aiCopyResetTimer = null;

@@ -1,11 +1,32 @@
 #include "Power.h"
 #include <windows.h>
 #include <powrprof.h>
+#include <mutex>
 #include <thread>
 
 namespace tv::power {
 namespace {
 constexpr DWORD kSleepDelayMs = 1500;
+constexpr DWORD kStandbyMs = 30000;
+
+std::mutex awakeMutex;
+HANDLE awakeRequest = nullptr;
+bool awake = false;
+
+bool applyAwake(bool on) {
+    if (!awakeRequest) {
+        if (!on) return true;
+        REASON_CONTEXT reason{};
+        reason.Version = POWER_REQUEST_CONTEXT_VERSION;
+        reason.Flags = POWER_REQUEST_CONTEXT_SIMPLE_STRING;
+        wchar_t text[] = L"Kept awake in TailRemote";
+        reason.Reason.SimpleReasonString = text;
+        const HANDLE request = PowerCreateRequest(&reason);
+        if (request == INVALID_HANDLE_VALUE) return false;
+        awakeRequest = request;
+    }
+    return (on ? PowerSetRequest : PowerClearRequest)(awakeRequest, PowerRequestSystemRequired) != FALSE;
+}
 
 bool enableShutdownPrivilege() {
     HANDLE token = nullptr;
@@ -37,9 +58,19 @@ Result sleep() {
     if (!enableShutdownPrivilege()) return {500, "", "Windows does not let TailRemote change the power state."};
     std::thread([states] {
         Sleep(kSleepDelayMs);
-        // Windows refuses SetSuspendState with Modern Standby.
-        if (states.classic) SetSuspendState(FALSE, FALSE, FALSE);
-        else PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2);
+        if (states.classic) {
+            SetSuspendState(FALSE, FALSE, FALSE);
+            return;
+        }
+        // Windows refuses SetSuspendState with Modern Standby, and Modern Standby waits for power requests.
+        std::unique_lock lock(awakeMutex);
+        const bool paused = awake && applyAwake(false);
+        lock.unlock();
+        PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2);
+        if (!paused) return;
+        Sleep(kStandbyMs);
+        lock.lock();
+        if (awake) applyAwake(true);
     }).detach();
     return {};
 }
@@ -74,6 +105,19 @@ std::optional<Action> parse(std::string_view name) {
 bool canSleep() {
     const SleepStates states = sleepStates();
     return states.classic || states.modern;
+}
+
+bool keepsAwake() {
+    std::lock_guard lock(awakeMutex);
+    return awake;
+}
+
+bool keepAwake(bool on) {
+    std::lock_guard lock(awakeMutex);
+    if (on == awake) return true;
+    if (!applyAwake(on)) return false;
+    awake = on;
+    return true;
 }
 
 Result request(Action action, bool force) { return action == Action::Sleep ? sleep() : shutdown(force); }

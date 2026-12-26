@@ -13,6 +13,7 @@ import { codecName, initSession } from './session.js';
 import { installToolbarDock } from './toolbar-dock.js';
 import { installUacCard } from './uac-card.js';
 import { attachScrollFade, closeFloatingMenus } from './ui-controls.js';
+import { initWindowIdentity, windowTitle } from './window-identity.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -57,6 +58,7 @@ startViewer();
 
 function startViewer() {
   initLanguage();
+  const windowIdentity = initWindowIdentity();
   document.body.classList.add('view-mode');
   const video = $('screen');
   const touchViewer =
@@ -494,10 +496,7 @@ function startViewer() {
     const path = '/display/' + encodeURIComponent(display.id);
     if (push) history.pushState(null, '', path);
     else if (location.pathname !== path) history.replaceState(null, '', path);
-    document.title =
-      host.displays.length > 1
-        ? host.name + ' · ' + display.name + ' · TailRemote'
-        : host.name + ' · TailRemote';
+    document.title = windowTitle(windowIdentity, host.name, host.displays.length > 1 ? display.name : '');
     if (!touchViewer) zoom.setViewMode(prefs.view);
     setLabel('displayButton', display.name);
     $('displayButton').title = t('toolbar.displayTitle');
@@ -625,6 +624,27 @@ function startViewer() {
   $('switchDirection').onclick = () => session.connect(true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
   $('reconnect').onclick = load;
+  function exitViewer() {
+    // The Android app goes back to its device list.
+    const app = window.TailRemoteNative;
+    if (app?.exitViewer) {
+      app.exitViewer();
+      return;
+    }
+    // Closes the window the Hub opened. A normal browser tab stays, so it says that it is disconnected.
+    window.close();
+    setTimeout(() => {
+      beginSelection();
+      panels.closePanel();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      session.stopSession();
+      session.setSuppressAutoReconnect(true);
+      overlay.showConnection(t('conn.ended'), true);
+      $('exitConnection').hidden = true;
+    }, 150);
+  }
+  $('exitButton').onclick = exitViewer;
+  $('exitConnection').onclick = exitViewer;
   $('dataSaverButton').onclick = () => {
     if (overlay.hostUpdating || !display || !prefs) return;
     session.resetStartupRecovery();

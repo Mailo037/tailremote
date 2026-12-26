@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     static final String PREFS_NAME = "tailremote_viewer";
     static final String KEY_HOSTS = "hosts";
     static final String ACTION_REQUESTS = "com.tailremote.viewer.REQUESTS";
-    private static final String KEY_SETTINGS = "settings";
+    static final String KEY_SETTINGS = "settings";
     private static final String KEY_VIEWER_KEY = "viewer_key";
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     private static final String TAILSCALE_PKG = "com.tailscale.ipn";
@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     private final AtomicBoolean appUpdateDownloading = new AtomicBoolean(false);
     private volatile boolean pendingApkInstallAfterPermission = false;
     private volatile String activeHostOrigin = "";
+    private volatile String insets = "{}";
     private boolean started = false;
     private PromptWatcher prompts;
     private final PromptWatcher.Listener promptListener = () -> runOnUiThread(this::deliverPrompts);
@@ -108,6 +109,10 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#0E0E0F"));
         setContentView(webView);
+        webView.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+            takeInsets(windowInsets);
+            return view.onApplyWindowInsets(windowInsets);
+        });
 
         configureWebView();
         prompts = PromptWatcher.get(this);
@@ -176,6 +181,35 @@ public class MainActivity extends Activity {
         if (url == null || !url.startsWith("https://" + LAUNCHER_HOST + "/")) return;
         webView.evaluateJavascript(
                 "window." + function + " && window." + function + "(" + JSONObject.quote(payload) + ");", null);
+    }
+
+    /** Tells the launcher how much of the page the system bars cover, in CSS pixels. */
+    @SuppressWarnings("deprecation")
+    private void takeInsets(WindowInsets windowInsets) {
+        int left, top, right, bottom;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.graphics.Insets bars = windowInsets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            left = bars.left;
+            top = bars.top;
+            right = bars.right;
+            bottom = bars.bottom;
+        } else {
+            left = windowInsets.getStableInsetLeft();
+            top = windowInsets.getStableInsetTop();
+            right = windowInsets.getStableInsetRight();
+            bottom = windowInsets.getStableInsetBottom();
+        }
+        float density = getResources().getDisplayMetrics().density;
+        JSONObject out = new JSONObject();
+        try {
+            out.put("left", left / density);
+            out.put("top", top / density);
+            out.put("right", right / density);
+            out.put("bottom", bottom / density);
+        } catch (Exception ignored) {}
+        insets = out.toString();
+        callLauncher("__onInsets", insets);
     }
 
     private String alertsSetupJson() {
@@ -301,7 +335,7 @@ public class MainActivity extends Activity {
             return;
         }
         lastBackPressAt = now;
-        boolean de = Locale.getDefault().getLanguage().startsWith("de");
+        boolean de = AppLanguage.isGerman(MainActivity.this);
         String msg = de ? "Erneut Zurück für Geräteliste" : "Press Back again for devices";
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
     }
@@ -508,7 +542,7 @@ public class MainActivity extends Activity {
                     Uri u = Uri.parse(error.getUrl());
                     if (u.getHost() != null) host = u.getHost();
                 } catch (Exception ignored) {}
-                boolean de = Locale.getDefault().getLanguage().startsWith("de");
+                boolean de = AppLanguage.isGerman(MainActivity.this);
                 new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                         .setTitle(de ? "Zertifikat nicht vertrauenswürdig" : "Untrusted certificate")
                         .setMessage(de
@@ -809,8 +843,8 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Sends a request that needs full control. Fills `out` with ok, status, error and code. Returns the
-     * answer, or null when the PC has not allowed this phone.
+     * Sends a request that needs full control. Without `json` it only asks. Fills `out` with ok, status,
+     * error and code. Returns the answer, or null when the PC has not allowed this phone.
      */
     private JSONObject controlHost(String rawUrl, String action, JSONObject more, String path, JSONObject json,
                                    int timeoutMs, JSONObject out) throws Exception {
@@ -825,6 +859,8 @@ public class MainActivity extends Activity {
         }
         HostApi.Answer answer = link != null
                 ? link.request(this, action, more, timeoutMs, conn -> {})
+                : json == null
+                ? HostApi.get(origin, path, viewerKey, timeoutMs)
                 : HostApi.post(origin, path, json.toString(), viewerKey, timeoutMs);
         out.put("status", answer.status);
         out.put("ok", answer.status >= 200 && answer.status < 300);
@@ -979,6 +1015,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setOverlayOpen(boolean open) {
             launcherOverlayOpen = open;
+        }
+
+        /** The Disconnect button of the viewer. */
+        @JavascriptInterface
+        public void exitViewer() {
+            runOnUiThread(() -> {
+                if (!onLauncher && webView != null) loadLauncher(true, null);
+            });
+        }
+
+        @JavascriptInterface
+        public String getInsets() {
+            return insets;
         }
 
         @JavascriptInterface
@@ -1215,7 +1264,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveSettings(String json) {
             if (!onLauncher || json == null) return;
+            String before = AppLanguage.chosen(MainActivity.this);
             prefs.edit().putString(KEY_SETTINGS, json).apply();
+            if (before.equals(AppLanguage.chosen(MainActivity.this))) return;
+            PromptService.sync(MainActivity.this);
+            ScreenShareService.languageChanged();
         }
 
         @JavascriptInterface
@@ -1338,6 +1391,57 @@ public class MainActivity extends Activity {
                             + JSONObject.quote(id) + "," + JSONObject.quote(payload) + ");";
                     webView.evaluateJavascript(js, null);
                 });
+            });
+        }
+
+        /** Asks a PC for its memory, storage and Tailscale version. */
+        @JavascriptInterface
+        public void hostInfo(String id, String rawUrl) {
+            if (!onLauncher || id == null || rawUrl == null) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("host", id);
+                    JSONObject info = controlHost(rawUrl, "system", new JSONObject(), "/api/system", null, 15000, out);
+                    if (info != null && out.optBoolean("ok")) out.put("info", info);
+                } catch (Exception e) {
+                    putFailure(out, e);
+                }
+                runOnUiThread(() -> callLauncher("__onHostInfo", out.toString()));
+            });
+        }
+
+        /** Keeps a PC from going to sleep by itself, or lets it sleep again. */
+        @JavascriptInterface
+        public void keepAwake(String id, String rawUrl, boolean on) {
+            if (!onLauncher || id == null || rawUrl == null) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("host", id);
+                    out.put("on", on);
+                    JSONObject what = new JSONObject().put("on", on);
+                    controlHost(rawUrl, "awake", what, "/api/awake", what, 10000, out);
+                } catch (Exception e) {
+                    putFailure(out, e);
+                }
+                runOnUiThread(() -> callLauncher("__onKeepAwake", out.toString()));
+            });
+        }
+
+        /** Updates Tailscale on a PC. The answer only says whether the update started. */
+        @JavascriptInterface
+        public void updateTailscale(String id, String rawUrl) {
+            if (!onLauncher || id == null || rawUrl == null) return;
+            pingPool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("host", id);
+                    controlHost(rawUrl, "tailscale", new JSONObject(), "/api/tailscale/update", new JSONObject(), 20000, out);
+                } catch (Exception e) {
+                    putFailure(out, e);
+                }
+                runOnUiThread(() -> callLauncher("__onTailscaleUpdate", out.toString()));
             });
         }
 

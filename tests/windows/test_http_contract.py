@@ -319,7 +319,7 @@ class HTTPContract(unittest.TestCase):
                              ('files/upload', 'POST'), ('files/download?token=known', 'GET'),
                              ('displays', 'POST'), ('displays/virtual', 'DELETE'), ('displays/1/mode', 'POST'),
                              ('control-state', 'POST'), ('update/install', 'POST'), ('wake', 'POST'),
-                             ('power', 'POST')]:
+                             ('power', 'POST'), ('system', 'GET'), ('awake', 'POST'), ('tailscale/update', 'POST')]:
             self.assertEqual(remote(path, method)[0], 403, path)
         self.assertEqual(manage(id=pending['id'], role='control'), 200)
         self.assertEqual(remote('access', 'POST')[0], 403)
@@ -328,6 +328,19 @@ class HTTPContract(unittest.TestCase):
         for body, status in [(b'{"action":"sleep"}', 200), (b'{"action":"shutdown"}', 200),
                              (b'{"action":"restart"}', 400), (b'{}', 400), (b'', 400)]:
             self.assertEqual(self.request('/api/power', 'POST', h, body, port=p)[0], status, body)
+        info = json.loads(remote('system')[2])
+        self.assertTrue(info['os'].startswith('Windows'), info)
+        self.assertGreater(info['uptime'], 0)
+        self.assertTrue(info['disks'])
+        for part in [info['memory'], *info['disks']]:
+            self.assertTrue(0 <= part['free'] <= part['total'], part)
+        self.assertIn('state', info['tailscale'])
+        self.assertEqual(remote('tailscale/update', 'POST')[0], 200)
+        for body, status in [(b'{"on":true}', 200), (b'{}', 400), (b'{"on":1}', 400)]:
+            self.assertEqual(self.request('/api/awake', 'POST', h, body, port=p)[0], status, body)
+            self.assertIs(json.loads(remote('system')[2])['awake'], True)
+        self.assertEqual(self.request('/api/awake', 'POST', h, b'{"on":false}', port=p)[0], 200)
+        self.assertIs(json.loads(remote('system')[2])['awake'], False)
         other = {**h, 'X-TailRemote-Viewer': 'b' * 32}
         self.assertEqual(remote('files/download?token=missing', headers=other)[0], 403)
         self.assertEqual(manage(id=pending['id'], role='denied'), 200)

@@ -71,6 +71,8 @@ class Pc:
         self.power: list[dict] = []
         self.wakes: list[dict] = []
         self.subnet = "192.168.77.0/24"  # not the network of the emulator
+        self.awake = False
+        self.tailscale = "1.90.0"
 
     def lan(self) -> list[dict]:
         return [{"mac": "AA:BB:CC:DD:EE:01", "ip": self.subnet.replace("0/24", "5"),
@@ -82,6 +84,21 @@ class Pc:
             return 409, {"error": "Someone else is signed in", "code": "force-needed"}
         self.asleep = True
         return 200, {"ok": True}
+
+    def system(self) -> dict:
+        return {"os": "Windows 11 Pro 25H2", "uptime": 7500, "awake": self.awake,
+                "memory": {"total": 16 * 2**30, "free": 4 * 2**30}, "cpu": {"name": "Test CPU", "load": 0.25},
+                "disks": [{"name": "C:", "total": 500 * 2**30, "free": 100 * 2**30}],
+                "tailscale": {"state": "on", "version": self.tailscale, "latest": "1.92.0", "canUpdate": True,
+                              "updating": False, "updateFailed": False}}
+
+    def stay_awake(self, on: bool) -> dict:
+        self.awake = on
+        return {"ok": True, "awake": on}
+
+    def update_tailscale(self) -> dict:
+        threading.Timer(3, lambda: setattr(self, "tailscale", "1.92.0")).start()
+        return {"ok": True}
 
     def show(self, kind: str) -> None:
         with self.changed:
@@ -198,6 +215,12 @@ class LanPc(Pc):
             return 200, self.install()
         if action == "power":
             return self.turn_off(request["power"])
+        if action == "system":
+            return 200, self.system()
+        if action == "awake":
+            return 200, self.stay_awake(request["on"])
+        if action == "tailscale":
+            return 200, self.update_tailscale()
         return 400, {"error": "Invalid request"}
 
 
@@ -257,6 +280,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             query = parse_qs(url.query)
             PC.holds.append(query.get("hold", [""])[0])
             return self.send(200, PC.ask(query.get("seen", [""])[0]))
+        if url.path == "/api/system":
+            PC.calls.append(self.path)
+            return self.send(200, PC.system())
         self.send(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
@@ -280,6 +306,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, PC.install())
         if self.path == "/api/power":
             return self.send(*PC.turn_off(json.loads(body)))
+        if self.path == "/api/awake":
+            return self.send(200, PC.stay_awake(json.loads(body)["on"]))
+        if self.path == "/api/tailscale/update":
+            return self.send(200, PC.update_tailscale())
         if self.path == "/api/wake":
             PC.wakes.append(json.loads(body))
             LAN.asleep = False
@@ -421,6 +451,34 @@ def share_screen(save, shot) -> None:
     shell("cmd statusbar collapse")
 
 
+def swipe(x1: float, y1: float, x2: float, y2: float) -> None:
+    """A quick swipe between two points, given as parts of the screen."""
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    shell(f"input swipe {int(x1 * width)} {int(y1 * height)} {int(x2 * width)} {int(y2 * height)} 200")
+
+
+def info_page(pc: Pc, name: str, call: str, shot) -> None:
+    """Opens the Info page of a PC and uses everything on it."""
+    tap("Devices")
+    tap(f"Options for {name}")
+    tap("Info")
+    until("the PC tells about itself", lambda: shows("Windows 11 Pro 25H2"), 20)
+    shot("info")
+    switch = until("the Stay awake switch", lambda: find("Stay awake", "Switch") or find("Stay awake", "Toggle"))
+    shell(f"input tap {switch[2]} {switch[3]}")
+    until("the PC stays awake", lambda: pc.awake, 15)
+    asked = pc.calls.count(call)
+    swipe(0.5, 0.25, 0.5, 0.75)
+    until("pulling down asks the PC again", lambda: pc.calls.count(call) > asked, 15)
+    for _ in range(2):
+        swipe(0.5, 0.75, 0.5, 0.25)
+    tap("Update Tailscale", "Button")
+    until("Tailscale is up to date", lambda: shows("v1.92.0 · Up to date"), 40)
+    shot("info-tailscale")
+    shell("input keyevent KEYCODE_BACK")
+    until("Back returns to the devices", lambda: find(f"Options for {name}") and not shows("Windows 11 Pro 25H2"))
+
+
 def main() -> int:
     apk, shots = sys.argv[1], Path(sys.argv[2])
     shots.mkdir(parents=True, exist_ok=True)
@@ -520,6 +578,24 @@ def main() -> int:
         until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
         shot("9-updated")
 
+        info_page(PC, "Office", "/api/system", lambda name: shot(f"9-{name}"))
+        swipe(0.85, 0.6, 0.15, 0.6)
+        until("a swipe opens the next page", lambda: shows("No open prompts"))
+        swipe(0.15, 0.6, 0.85, 0.6)
+        until("and back", lambda: find("Options for Office"))
+
+        tap("Settings")
+        language = lambda text: until(f"'{text}' is on screen", lambda: next((n for n in nodes() if n[0].startswith(text)), None))
+        row = language("Language")
+        shell(f"input tap {row[2]} {row[3]}")
+        tap("Deutsch")
+        until("the app speaks German", lambda: find("Geräte") and find("Einstellungen"))
+        shot("9-german")
+        row = language("Sprache")
+        shell(f"input tap {row[2]} {row[3]}")
+        tap("English")
+        until("the app speaks English again", lambda: find("Devices"))
+
         # Installing over the running app must not end the notifications.
         adb("install", "-r", apk)
         until("the service is back after an app update", service, 40)
@@ -551,6 +627,8 @@ def main() -> int:
         tap("Update", "Button")
         until("the PC installs the update over LAN", lambda: "install" in LAN.calls, 20)
         until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
+
+        info_page(LAN, "Studio", "system", lambda name: shot(f"10-lan-{name}"))
 
         # Turning the PC off and on again.
         tap("Devices")
@@ -592,6 +670,8 @@ def main() -> int:
         assert PC.wakes[0] == {"mac": "AA:BB:CC:DD:EE:01", "broadcast": "192.168.77.255"}, PC.wakes
         tap("Options for Office")
         tap("Sleep")
+        until("the app warns that nothing here can wake it", lambda: shows("Put Office to sleep anyway?"), 20)
+        tap("Sleep", "Button")
         until("the PC goes to sleep", lambda: PC.asleep, 15)
         until("it can be woken", lambda: find("Wake up", "Button"), 40)
         shot("14-asleep")

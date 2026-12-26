@@ -1,12 +1,16 @@
 import { DEVICE_ICONS, createIcon } from './icons.js';
 import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i18n.js';
 import { hasWakeRoute } from './power.js';
+import { createDeviceMap } from './device-map.js';
+import { lanAddresses, lanUrl, loadPreferred, readPeerNetwork, savePreferred, usedPath } from './paths.js';
 import { hostTheme, isExpectedTailscaleError } from './platform.js';
 import { isNewerVersion, isUpdateRunning, peerUpdateTarget, readPeerStatus, versionLabel } from './versions.js';
+import { viewerWindowUrl } from './window-icon.js';
 
 const invoke = window.__TAURI__?.core?.invoke;
 
 const STORAGE_PAGE = 'tailremote.hub.page';
+const STORAGE_DEVICE_VIEW = 'tailremote.hub.deviceView';
 /** Icon and label of each choice for new connections. */
 const MODE_CHOICES = {
   control: ['pointer', 'accessControl'],
@@ -20,6 +24,7 @@ const STORAGE_ONBOARDED = 'tailremote.hub.onboarded';
 const REPO_URL = 'https://github.com/Mailo037/tailremote';
 const PEER_VERSION_MAX_AGE_MS = 5 * 60 * 1000;
 const PEER_UPDATE_TIMEOUT_MS = 6 * 60 * 1000;
+const PATHS_MAP_MS = 5000;
 const POWER_POLL_MS = 2500;
 const SLEEP_TIMEOUT_MS = 45 * 1000;
 const SHUTDOWN_TIMEOUT_MS = 2 * 60 * 1000;
@@ -71,6 +76,12 @@ const state = {
   discovering: false,
   peersFailed: false,
   peerInfo: new Map(),
+  /** Shows the devices as a map instead of a list. */
+  mapOpen: loadMapOpen(),
+  mapSelected: '',
+  /** What `measure_paths` found for each device. */
+  peerPaths: new Map(),
+  preferredPaths: loadPreferred(),
   page: loadPage(),
   directAddrIndex: 0,
   onboardingOpen: !loadOnboarded(),
@@ -112,6 +123,8 @@ let peerTimer = 0;
 let tsTimer = 0;
 let toastTimer = 0;
 let popupCleanup = null;
+let deviceMap = null;
+let pathsTimer = 0;
 
 function loadOnboarded() {
   try {
@@ -135,6 +148,20 @@ function loadPage() {
   } catch {
     return 'share';
   }
+}
+
+function loadMapOpen() {
+  try {
+    return localStorage.getItem(STORAGE_DEVICE_VIEW) === 'map';
+  } catch {
+    return false;
+  }
+}
+
+function saveMapOpen(open) {
+  try {
+    localStorage.setItem(STORAGE_DEVICE_VIEW, open ? 'map' : 'list');
+  } catch {}
 }
 
 function savePage(page) {
@@ -414,6 +441,7 @@ function applyStaticIconsAndLabels() {
   $('dirResetBtn').replaceChildren(createIcon('refresh'));
   $('refreshPeersBtn').replaceChildren(createIcon('refresh'));
   $('refreshPeersBtn').title = t('devicesRefresh');
+  $('devicesMapEl').setAttribute('aria-label', t('devicesMap'));
 
   $('dirTitle').textContent = t('directTitle');
   $('dirNoInterface').textContent = t('directNoIface');
@@ -732,6 +760,13 @@ function renderDevices() {
   const emptyEl = $('devicesEmpty');
   $('refreshPeersBtn').classList.toggle('spinning', state.discovering);
 
+  const mapOpen = state.mapOpen && state.peers.length > 0;
+  $('devicesPage').classList.toggle('is-map', mapOpen);
+  $('devicesMapEl').hidden = !mapOpen;
+  $('devicesList').hidden = mapOpen;
+  if (!mapOpen) $('mapDetails').hidden = true;
+  deviceMap?.show(isMapVisible());
+
   if (!state.peers.length) {
     emptyEl.hidden = false;
     emptyEl.textContent = state.discovering
@@ -744,106 +779,305 @@ function renderDevices() {
   }
 
   emptyEl.hidden = true;
+  if (mapOpen) renderDeviceMap();
+  else listEl.replaceChildren(...state.peers.map((peer) => buildDeviceRow(peer)));
+}
+
+function buildDeviceRow(peer, { edit = false } = {}) {
+  const key = peerKey(peer);
   const controlling = controllingPeerIds();
-  const frag = document.createDocumentFragment();
+  const isOnline = peer.available !== false;
+  const isControlling = Boolean(peer.id && controlling.has(peer.id));
+  const isWaking = state.wakingPeers.has(key);
+  const feedback = state.peerFeedback.get(key);
+  const version = versionLabel(state.peerInfo.get(key)?.version);
 
-  for (const peer of state.peers) {
-    const key = peerKey(peer);
-    const isOnline = peer.available !== false;
-    const isControlling = Boolean(peer.id && controlling.has(peer.id));
-    const isWaking = state.wakingPeers.has(key);
-    const feedback = state.peerFeedback.get(key);
-    const version = versionLabel(state.peerInfo.get(key)?.version);
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    openPeerContextMenu(peer, ev.clientX, ev.clientY);
+  });
 
-    const row = document.createElement('div');
-    row.className = 'row';
-    row.addEventListener('contextmenu', (ev) => {
-      ev.preventDefault();
-      openPeerContextMenu(peer, ev.clientX, ev.clientY);
-    });
+  const tile = document.createElement('div');
+  tile.className = 'row-icon';
+  if (isControlling) tile.classList.add('is-active');
+  if (!isOnline) row.classList.add('is-offline');
 
-    const tile = document.createElement('div');
-    tile.className = 'row-icon';
-    if (isControlling) tile.classList.add('is-active');
-    if (!isOnline) row.classList.add('is-offline');
+  const iconInfo = peerIconInfo(peer);
+  if (iconInfo.customImage) {
+    const img = document.createElement('img');
+    img.src = iconInfo.customImage;
+    img.alt = '';
+    tile.appendChild(img);
+  } else {
+    tile.appendChild(createIcon(iconInfo.icon));
+  }
+  row.appendChild(tile);
 
-    const iconInfo = peerIconInfo(peer);
-    if (iconInfo.customImage) {
-      const img = document.createElement('img');
-      img.src = iconInfo.customImage;
-      img.alt = '';
-      tile.appendChild(img);
-    } else {
-      tile.appendChild(createIcon(iconInfo.icon));
-    }
-    row.appendChild(tile);
+  const info = document.createElement('div');
+  info.className = 'row-text';
+  const nameEl = document.createElement('div');
+  nameEl.className = 'row-title';
+  nameEl.textContent = peerDisplayName(peer);
+  info.appendChild(nameEl);
 
-    const info = document.createElement('div');
-    info.className = 'row-text';
-    const nameEl = document.createElement('div');
-    nameEl.className = 'row-title';
-    nameEl.textContent = peerDisplayName(peer);
-    info.appendChild(nameEl);
-
-    const subEl = document.createElement('div');
-    subEl.className = 'row-sub';
-    if (feedback && feedback.expiresAt > Date.now()) {
-      subEl.textContent = feedback.text;
-      subEl.classList.toggle('is-error', feedback.isError);
-      subEl.classList.add('is-wrapped');
-    } else if (isControlling) {
-      subEl.classList.add('is-accent');
-      subEl.textContent = [t('controllingThisPc'), version].filter(Boolean).join(' · ');
-    } else if (isOnline) {
-      const parts = [];
+  const subEl = document.createElement('div');
+  subEl.className = 'row-sub';
+  if (feedback && feedback.expiresAt > Date.now()) {
+    subEl.textContent = feedback.text;
+    subEl.classList.toggle('is-error', feedback.isError);
+    subEl.classList.add('is-wrapped');
+  } else if (isControlling) {
+    subEl.classList.add('is-accent');
+    subEl.textContent = [t('controllingThisPc'), version].filter(Boolean).join(' · ');
+  } else if (isOnline) {
+    const parts = [];
+    const lan = pathOf(peer) === 'lan' ? state.peerPaths.get(key).lan : null;
+    if (lan) parts.push('LAN', formatMs(lan.ms));
+    else {
       if (peer.networkPath) parts.push(peer.networkPath);
-      if (typeof peer.latencyMs === 'number') parts.push(`${peer.latencyMs} ms`);
-      if (!parts.length) parts.push(t('online'));
-      if (version) parts.push(version);
-      subEl.textContent = parts.join(' · ');
-    } else {
-      const ago = formatLastSeen(peer.lastSeen);
-      subEl.textContent = ago ? `${t('offline')} · ${ago}` : t('offline');
+      const ms = state.peerPaths.get(key)?.tailscale?.ms ?? peer.latencyMs;
+      if (typeof ms === 'number') parts.push(formatMs(ms));
     }
-    info.appendChild(subEl);
-    row.appendChild(info);
+    if (!parts.length) parts.push(t('online'));
+    if (version) parts.push(version);
+    subEl.textContent = parts.join(' · ');
+  } else {
+    const ago = formatLastSeen(peer.lastSeen);
+    subEl.textContent = ago ? `${t('offline')} · ${ago}` : t('offline');
+  }
+  info.appendChild(subEl);
+  row.appendChild(info);
 
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
+  const actions = document.createElement('div');
+  actions.className = 'row-actions';
 
-    if (isOnline) {
-      const actBtn = document.createElement('button');
-      actBtn.type = 'button';
-      actBtn.className = 'btn btn-neutral';
-      actBtn.textContent = peer.viewing ? t('show') : t('connect');
-      actBtn.addEventListener('click', () => connectPeer(peer));
-      actions.appendChild(actBtn);
-    } else if (peer.canWake) {
-      const wakeBtn = document.createElement('button');
-      wakeBtn.type = 'button';
-      wakeBtn.className = 'btn btn-neutral';
-      wakeBtn.disabled = isWaking;
-      wakeBtn.textContent = isWaking ? t('waking') : t('wake');
-      wakeBtn.addEventListener('click', () => wakePeer(peer));
-      actions.appendChild(wakeBtn);
-    }
-
-    const moreBtn = document.createElement('button');
-    moreBtn.type = 'button';
-    moreBtn.className = 'btn btn-icon';
-    moreBtn.appendChild(createIcon('more'));
-    moreBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const rect = moreBtn.getBoundingClientRect();
-      openPeerContextMenu(peer, rect.right, rect.bottom + 4, true);
-    });
-    actions.appendChild(moreBtn);
-
-    row.appendChild(actions);
-    frag.appendChild(row);
+  if (isOnline) {
+    const actBtn = document.createElement('button');
+    actBtn.type = 'button';
+    actBtn.className = 'btn btn-neutral';
+    actBtn.textContent = peer.viewing ? t('show') : t('connect');
+    actBtn.addEventListener('click', () => connectPeer(peer));
+    actions.appendChild(actBtn);
+  } else if (peer.canWake) {
+    const wakeBtn = document.createElement('button');
+    wakeBtn.type = 'button';
+    wakeBtn.className = 'btn btn-neutral';
+    wakeBtn.disabled = isWaking;
+    wakeBtn.textContent = isWaking ? t('waking') : t('wake');
+    wakeBtn.addEventListener('click', () => wakePeer(peer));
+    actions.appendChild(wakeBtn);
   }
 
-  listEl.replaceChildren(frag);
+  if (edit) {
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-icon';
+    editBtn.title = t('editDevice');
+    editBtn.setAttribute('aria-label', t('editDevice'));
+    editBtn.appendChild(createIcon('edit'));
+    editBtn.addEventListener('click', () => openEditDeviceModal(peer));
+    actions.appendChild(editBtn);
+  }
+
+  const moreBtn = document.createElement('button');
+  moreBtn.type = 'button';
+  moreBtn.className = 'btn btn-icon';
+  moreBtn.appendChild(createIcon('more'));
+  moreBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const rect = moreBtn.getBoundingClientRect();
+    openPeerContextMenu(peer, rect.right, rect.bottom + 4, true);
+  });
+  actions.appendChild(moreBtn);
+
+  row.appendChild(actions);
+  return row;
+}
+
+/** `0.4` becomes `<1 ms`: below one millisecond the number says nothing. */
+function formatMs(ms) {
+  return ms < 1 ? '<1 ms' : `${Math.round(ms)} ms`;
+}
+
+/** The path a connection to this device takes right now: `lan` or `tailscale`. */
+function pathOf(peer) {
+  const key = peerKey(peer);
+  return usedPath(state.preferredPaths.get(key), state.peerPaths.get(key));
+}
+
+function isMapVisible() {
+  return state.mapOpen && !state.onboardingOpen && state.page === 'devices' && state.peers.length > 0;
+}
+
+function renderDeviceViewButton() {
+  const label = t(state.mapOpen ? 'devicesList' : 'devicesMap');
+  const btn = $('devicesViewBtn');
+  if (btn.title === label) return;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.replaceChildren(createIcon(state.mapOpen ? 'list' : 'map'));
+}
+
+/** How Tailscale itself reaches a device, or why there is no time to show. */
+function tailscaleDetail(measured) {
+  if (!measured) return t('pathMeasuring');
+  if (!measured.tailscale) return t('pathNoAnswer');
+  const { ms, route } = measured.tailscale;
+  const how = route === 'lan'
+    ? t('pathOverLan')
+    : route?.startsWith('relay:')
+      ? t('pathRelay', { region: route.slice(6) })
+      : route === 'direct'
+        ? t('pathDirect')
+        : '';
+  return [formatMs(ms), how].filter(Boolean).join(' · ');
+}
+
+function lanDetail(peer, measured) {
+  const network = state.peerInfo.get(peerKey(peer))?.network;
+  if (measured?.lan) return `${formatMs(measured.lan.ms)} · ${measured.lan.ip}`;
+  if (!network || !measured) return t('pathMeasuring');
+  const name = peerDisplayName(peer);
+  if (!network.direct) return t('pathLanOff', { name });
+  if (state.reachable && !lanAddresses(network, state.status?.lan).length) return t('pathLanOther', { name });
+  return t('pathNoAnswer');
+}
+
+function mapPaths(peer) {
+  const key = peerKey(peer);
+  const measured = state.peerPaths.get(key);
+  if (peer.available === false) return [{ id: 'tailscale', label: '', title: '', used: false, dead: true }];
+  const used = pathOf(peer);
+  const paths = [{
+    id: 'tailscale',
+    label: ['Tailscale', measured?.tailscale && formatMs(measured.tailscale.ms)].filter(Boolean).join(' '),
+    title: tailscaleDetail(measured),
+    used: used === 'tailscale',
+    dead: Boolean(measured) && !measured.tailscale,
+  }];
+  // A preferred path stays on the map while it does not answer, so that it can be changed there.
+  if (measured?.lan || state.preferredPaths.has(key)) {
+    paths.unshift({
+      id: 'lan',
+      label: ['LAN', measured?.lan && formatMs(measured.lan.ms)].filter(Boolean).join(' '),
+      title: lanDetail(peer, measured),
+      used: used === 'lan',
+      dead: !measured?.lan,
+    });
+  }
+  return paths;
+}
+
+function renderDeviceMap() {
+  const controlling = controllingPeerIds();
+  const selected = state.peers.find((peer) => peerKey(peer) === state.mapSelected);
+  const details = $('mapDetails');
+  details.hidden = !selected;
+  if (selected) {
+    details.replaceChildren(buildDeviceRow(selected, { edit: true }), ...(selected.available === false ? [] : buildPathRows(selected)));
+  }
+  deviceMap?.update(
+    {
+      name: state.status?.name || t('thisPc'),
+      sub: state.status?.name ? t('thisPc') : '',
+      icon: { icon: DEVICE_ICONS[state.status?.deviceType] ? state.status.deviceType : 'desktop' },
+    },
+    state.peers.map((peer) => ({
+      key: peerKey(peer),
+      name: peerDisplayName(peer),
+      sub: peer.available === false ? t('offline') : '',
+      icon: peerIconInfo(peer),
+      offline: peer.available === false,
+      active: Boolean(peer.id && controlling.has(peer.id)),
+      selected: peer === selected,
+      paths: mapPaths(peer),
+    }))
+  );
+}
+
+function buildPathRows(peer) {
+  const key = peerKey(peer);
+  const measured = state.peerPaths.get(key);
+  const preferred = state.preferredPaths.get(key) || 'tailscale';
+  const lanUsable = Boolean(measured?.lan) || preferred === 'lan';
+  const lanSub = lanDetail(peer, measured);
+  return [
+    { id: 'lan', icon: 'lan', title: 'LAN', sub: measured?.lan ? `${lanSub} · ${t('pathLanNote')}` : lanSub, usable: lanUsable },
+    { id: 'tailscale', icon: 'shield', title: 'Tailscale', sub: tailscaleDetail(measured), usable: true },
+  ].map((path) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const icon = document.createElement('div');
+    icon.className = 'row-icon';
+    icon.append(createIcon(path.icon));
+    const text = document.createElement('div');
+    text.className = 'row-text';
+    const title = document.createElement('div');
+    title.className = 'row-title';
+    title.textContent = path.title;
+    const sub = document.createElement('div');
+    sub.className = 'row-sub is-wrapped';
+    sub.textContent = path.sub;
+    text.append(title, sub);
+    row.append(icon, text);
+    if (preferred === path.id) {
+      const value = document.createElement('span');
+      value.className = 'row-value';
+      value.textContent = t('pathPreferred');
+      row.append(value);
+    } else if (path.usable) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-neutral';
+      btn.textContent = t('pathPrefer');
+      btn.addEventListener('click', () => preferPath(peer, path.id));
+      row.append(btn);
+    }
+    return row;
+  });
+}
+
+function preferPath(peer, path) {
+  if (!peer) return;
+  if (path === 'lan') state.preferredPaths.set(peerKey(peer), path);
+  else state.preferredPaths.delete(peerKey(peer));
+  savePreferred(state.preferredPaths);
+  renderDevices();
+}
+
+/** Measures how long each device takes to answer, through Tailscale and in the local network. */
+async function measurePaths(peers = state.peers) {
+  const online = peers.filter((peer) => peer.available !== false && peer.dns);
+  if (!invoke || !online.length) return;
+  const cards = state.reachable ? state.status?.lan : [];
+  const targets = online.map((peer) => {
+    const network = state.peerInfo.get(peerKey(peer))?.network;
+    return { key: peerKey(peer), dns: peer.dns, lan: lanAddresses(network, cards), port: network?.port || 0 };
+  });
+  try {
+    for (const { key, tailscale, lan } of await invoke('measure_paths', { targets })) {
+      state.peerPaths.set(key, { tailscale, lan });
+    }
+  } catch {
+    // An old time must not send a connection to a path nobody checked.
+    for (const { key } of targets) state.peerPaths.delete(key);
+  }
+  renderDevices();
+}
+
+/** Keeps the times on the map fresh for as long as it is open. */
+async function followPaths() {
+  clearTimeout(pathsTimer);
+  if (!state.mapOpen || state.page !== 'devices') return;
+  const next = () => {
+    clearTimeout(pathsTimer);
+    pathsTimer = setTimeout(followPaths, PATHS_MAP_MS);
+  };
+  if (document.hidden || !isMapVisible()) return next();
+  await measurePaths();
+  next();
 }
 
 function languageLabel(code) {
@@ -978,6 +1212,9 @@ function renderPage() {
     if (open) $('pageTitle').textContent = page === 'share' ? t('shareTitle') : t(label);
   }
   $('refreshPeersBtn').hidden = state.onboardingOpen || !['devices', 'updates'].includes(state.page);
+  $('devicesViewBtn').hidden = state.onboardingOpen || state.page !== 'devices';
+  renderDeviceViewButton();
+  deviceMap?.show(isMapVisible());
   if (state.onboardingOpen) {
     $('pageTitle').textContent = t('settingsOnboarding');
     renderOnboarding();
@@ -1004,6 +1241,8 @@ function openPage(page) {
   $('contentScroll').scrollTop = 0;
   renderSidebar();
   renderPage();
+  renderDevices();
+  followPaths();
   fetchStatus();
 }
 
@@ -1667,7 +1906,8 @@ async function fetchPeerVersion(peer) {
   try {
     const res = await invoke('peer_request', { url: peerUrl(peer), action: 'status', viewerKey: null });
     if (!res.ok) return false;
-    setPeerInfo(peer, { ...readPeerStatus(JSON.parse(res.body)), checkedAt: Date.now() });
+    const json = JSON.parse(res.body);
+    setPeerInfo(peer, { ...readPeerStatus(json), network: readPeerNetwork(json), checkedAt: Date.now() });
     return true;
   } catch {
     return false;
@@ -1903,7 +2143,8 @@ async function discoverPeers() {
   if (failed && !state.peers.length) state.peersFailed = true;
   renderDevices();
   if (state.page === 'alerts' || state.page === 'updates') renderPage();
-  refreshPeerVersions();
+  await refreshPeerVersions();
+  measurePaths();
 }
 
 async function probeTailscale() {
@@ -1978,12 +2219,25 @@ async function updateDirect(payload, successToast = '') {
 async function connectPeer(peer) {
   const url = peerUrl(peer);
   if (!url || !invoke) return;
+  if (state.preferredPaths.get(peerKey(peer)) === 'lan') {
+    // Measured again, because this computer may be in another network by now.
+    await measurePaths([peer]);
+    if (pathOf(peer) === 'lan') {
+      await openViewer(peer, lanUrl(state.peerPaths.get(peerKey(peer)).lan));
+      return;
+    }
+  }
   // The macOS host brings an open viewer window to the front instead of opening a second one.
   if (state.env.platform === 'macos' && state.reachable && peer.id) {
     const res = await hostApi('POST', '/api/peers/open', { id: peer.id, name: peer.name }, 8000);
     if (res.ok) return;
   }
+  await openViewer(peer, url);
+}
+
+async function openViewer(peer, address) {
   try {
+    const url = await viewerWindowUrl(address, peerDisplayName(peer), peerIconInfo(peer));
     await invoke('open_url', { url, appMode: true });
   } catch {
     showToast('Could not open browser');
@@ -2495,6 +2749,31 @@ function wireEvents() {
     refreshPeerVersions(true);
   });
 
+  $('devicesViewBtn').addEventListener('click', () => {
+    state.mapOpen = !state.mapOpen;
+    saveMapOpen(state.mapOpen);
+    $('contentScroll').scrollTop = 0;
+    renderPage();
+    renderDevices();
+    followPaths();
+  });
+  const mapPeer = (key) => state.peers.find((peer) => peerKey(peer) === key);
+  deviceMap = createDeviceMap($('devicesMapEl'), {
+    onSelect(key) {
+      state.mapSelected = state.mapSelected === key ? '' : key;
+      renderDevices();
+    },
+    onMenu(key, x, y) {
+      const peer = mapPeer(key);
+      if (peer) openPeerContextMenu(peer, x, y);
+      else openPopupMenu([{ icon: 'refresh', label: t('mapReset'), onSelect: () => deviceMap.reset() }], x, y);
+    },
+    onPath(key, path) {
+      state.mapSelected = key;
+      preferPath(mapPeer(key), path);
+    },
+  });
+
   // Notifications
   $('alertsReceiveToggle').addEventListener('click', toggleAlerts);
   $('alertsTestBtn').addEventListener('click', () => invoke?.('alerts_test', { name: t('alertsTestName') }));
@@ -2640,6 +2919,8 @@ async function init() {
   fetchStatus();
   discoverPeers();
   probeTailscale();
+
+  followPaths();
 
   peerTimer = setInterval(discoverPeers, 25000);
   tsTimer = setInterval(probeTailscale, 8000);

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'en' } });
+const node = () => ({ append: () => {}, setAttribute: () => {}, textContent: '' });
 globalThis.document = {
+  createElement: node,
+  createElementNS: node,
   documentElement: { lang: 'en' },
   getElementById: () => ({
     onclick: null,
@@ -24,8 +27,10 @@ globalThis.window = {};
 globalThis.location = { search: '' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
-const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, resolveHostIconKey } = await import('../android/assets/launcher.js');
+const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, pickLanguage, resolveHostIconKey } = await import('../android/assets/launcher.js');
 const { canHavePrompts, promptAccess, promptNote, takePrompt } = await import('../android/assets/prompts.js');
+const { gestureKind, pullDistance, PULL_TRIGGER, swipeStep } = await import('../android/assets/gestures.js');
+const { formatBytes, hostStatus, isTooOld, tailscaleView, timeAgo, uptimeText, usage } = await import('../android/assets/info.js');
 const { followRun, readLan, startRun, wakeRelays } = await import('../android/assets/power.js');
 const { shareView } = await import('../android/assets/share.js');
 const { isNewerVersion, lanKey, updateRow, updateTarget } = await import('../android/assets/updates.js');
@@ -231,4 +236,72 @@ test('a power action ends when the PC is on or off as wanted', () => {
   assert.equal(followRun(wake, false, 2), 'wait');
   assert.equal(followRun(wake, true, 3), 'done');
   assert.equal(followRun({ ...startRun('shutdown', 0), sent: true }, true, 10 * 60 * 1000), 'late');
+});
+
+test('the app speaks the chosen language, or the one of the phone', () => {
+  assert.equal(pickLanguage('', 'de-AT'), 'de');
+  assert.equal(pickLanguage('', 'fr-FR'), 'en');
+  assert.equal(pickLanguage('en', 'de-DE'), 'en');
+  assert.equal(pickLanguage('xx', 'de-DE'), 'de');
+});
+
+test('a PC that works or is busy is blue, one that is off is red', () => {
+  assert.deepEqual(hostStatus({ state: 'online' }), { key: 'status.online', tone: 'on' });
+  assert.equal(hostStatus({ state: 'checking' }).tone, 'busy');
+  assert.equal(hostStatus({ state: 'offline' }).tone, 'off');
+  assert.equal(hostStatus(undefined).tone, 'off');
+  assert.deepEqual(hostStatus({ state: 'offline' }, { power: 'wake' }), { key: 'power.running.wake', tone: 'busy' });
+  assert.equal(hostStatus({ state: 'offline' }, { updating: true }).tone, 'busy');
+  for (const action of ['wake', 'sleep', 'shutdown']) assert.ok(DICT.en[hostStatus(null, { power: action }).key]);
+});
+
+test('the Info screen shows sizes, times and shares', () => {
+  assert.equal(formatBytes(16 * 1024 ** 3, 'en'), '16 GB');
+  assert.equal(formatBytes(9.75 * 1024 ** 3, 'de'), '9,8 GB');
+  assert.equal(formatBytes(1.5 * 1024 ** 4, 'en'), '1.5 TB');
+  assert.equal(formatBytes(400 * 1024 ** 2, 'en'), '400 MB');
+  assert.deepEqual(uptimeText(90061), ['info.days', { d: 1, h: 1 }]);
+  assert.deepEqual(uptimeText(3900), ['info.hours', { h: 1, m: 5 }]);
+  assert.deepEqual(uptimeText(59), ['info.minutes', { m: 0 }]);
+  const now = Date.UTC(2026, 0, 20);
+  assert.equal(timeAgo(now - 5 * 60000, now, 'en'), '5 minutes ago');
+  assert.equal(timeAgo(now - 86400000, now, 'de'), 'gestern');
+  assert.match(timeAgo(now - 30 * 86400000, now, 'en'), /2025/);
+  assert.deepEqual(usage({ total: 100, free: 25 }), { total: 100, free: 25, used: 75 });
+  assert.equal(usage({ total: 0, free: 0 }), null);
+  assert.equal(usage(undefined), null);
+  assert.equal(isTooOld({ status: 404 }), true);
+  assert.equal(isTooOld({ status: 400, code: 'invalid' }), true);
+  assert.equal(isTooOld({ status: 403, code: 'access_denied' }), false);
+});
+
+test('Tailscale on a PC is enough, has an update, or is too old', () => {
+  const pc = { state: 'on', version: '1.104.5', latest: '1.106.6', canUpdate: true };
+  assert.deepEqual(tailscaleView(pc).text, { key: 'info.tsAvailable', vars: { ver: '1.104.5', next: '1.106.6' } });
+  assert.equal(tailscaleView(pc).button, true);
+  assert.equal(tailscaleView({ ...pc, latest: '1.104.5' }).text.key, 'info.tsCurrent');
+  assert.equal(tailscaleView({ ...pc, latest: '1.104.5' }).button, false);
+  // Without internet the PC does not know the newest version.
+  assert.equal(tailscaleView({ ...pc, latest: '' }).text.key, 'info.tsEnough');
+  const old = tailscaleView({ ...pc, version: '1.50.1', latest: '' });
+  assert.deepEqual([old.text.key, old.text.vars.min, old.text.error, old.button], ['info.tsRequired', '1.52', true, true]);
+  const byHand = tailscaleView({ ...pc, canUpdate: false });
+  assert.deepEqual([byHand.button, byHand.note], [false, 'info.tsByHand']);
+  assert.deepEqual([tailscaleView(pc, true).button, tailscaleView(pc, true).chip.tone], [false, 'busy']);
+  assert.deepEqual(tailscaleView({ state: 'missing' }), { chip: { key: 'ts.missing', tone: 'off' }, text: null, button: false, note: '' });
+});
+
+test('a finger swipes, pulls or scrolls', () => {
+  assert.equal(gestureKind(-12, 5, true), 'swipe');
+  assert.equal(gestureKind(3, 12, true), 'pull');
+  assert.equal(gestureKind(3, 12, false), '');
+  assert.equal(gestureKind(3, -12, true), '');
+  assert.equal(swipeStep(-200, 400, 0), 1);
+  assert.equal(swipeStep(200, 400, 0), -1);
+  assert.equal(swipeStep(-40, 400, 0), 0);
+  assert.equal(swipeStep(-40, 400, -1), 1);
+  // Thrown back towards the start.
+  assert.equal(swipeStep(-40, 400, 1), 0);
+  assert.equal(pullDistance(-10), 0);
+  assert.ok(pullDistance(60) < PULL_TRIGGER && pullDistance(200) > PULL_TRIGGER);
 });

@@ -52,6 +52,7 @@
       <header class="titlebar" data-tauri-drag-region>
         <h1 class="page-title" id="pageTitle" data-tauri-drag-region></h1>
         <div class="titlebar-spacer" data-tauri-drag-region></div>
+        <button class="ghost-icon-btn" id="devicesViewBtn" type="button" hidden></button>
         <button class="ghost-icon-btn" id="refreshPeersBtn" type="button" hidden></button>
         <button class="win-btn" id="winMinBtn" type="button" aria-label="Minimize"></button>
         <button class="win-btn win-btn-close" id="winCloseBtn" type="button" aria-label="Close"></button>
@@ -217,6 +218,8 @@
         <section class="page" id="devicesPage" hidden>
           <div class="empty-row" id="devicesEmpty"></div>
           <div class="rows" id="devicesList"></div>
+          <div class="map" id="devicesMapEl" role="group" hidden></div>
+          <div class="rows" id="mapDetails" hidden></div>
         </section>
 
         <!-- Viewer access -->

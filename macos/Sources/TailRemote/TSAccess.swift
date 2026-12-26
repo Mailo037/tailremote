@@ -321,6 +321,28 @@ struct TSAccess: Sendable {
         return state
     }
 
+    /// One word for the Info screen of the Android app.
+    static func stateName() -> String {
+        guard let cli = try? executable(),
+              let data = try? run(cli, ["status", "--json"]),
+              let state = try? State(data: data) else { return "off" }
+        switch state.BackendState {
+        case "Running": return "on"
+        case "Starting": return "starting"
+        case "NeedsLogin": return "signin"
+        default: return "off"
+        }
+    }
+
+    /// `latest` is empty without internet.
+    static func versions() -> (installed: String, latest: String)? {
+        guard let cli = try? executable() else { return nil }
+        let raw = (try? run(cli, ["version", "--json", "--upstream"])) ?? (try? run(cli, ["version", "--json"]))
+        guard let raw, let dict = try? JSONObject.decode(raw),
+              let installed = dict["majorMinorPatch"] as? String else { return nil }
+        return (installed, dict["upstream"] as? String ?? "")
+    }
+
     struct Link: Sendable {
         let hostIPs: [String]
         let viewer: Node
