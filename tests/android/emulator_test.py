@@ -556,7 +556,16 @@ def main() -> int:
 
         shell(f"am start -W -n {APP}/.MainActivity")
         until("the app asks the PC for prompts", lambda: "110" in PC.holds, 60)
-        until("the PC is online", lambda: shows("Online · v2.7.0"), 60)
+
+        def online() -> bool:
+            if shows("Online · v2.7.0"):
+                return True
+            # The first question can take too long while the emulator still starts, and the app asks only once.
+            if shows("Offline"):
+                tap("Refresh", "Button")
+            return False
+
+        until("the PC is online", online, 60)
         shot("1-devices")
         assert not service(), "Nothing may run in the background before the user turns it on"
 
