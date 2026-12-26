@@ -309,11 +309,12 @@ public class MainActivity extends Activity {
         }
         prompts.removeListener(promptListener);
         ScreenShareService.setOnChange(null);
-        if (pingPool != null) pingPool.shutdownNow();
+        // The page goes first, because it can still ask for something until then.
         if (webView != null) {
             webView.destroy();
             webView = null;
         }
+        if (pingPool != null) pingPool.shutdownNow();
         super.onDestroy();
     }
 
