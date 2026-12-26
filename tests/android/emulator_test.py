@@ -397,7 +397,8 @@ def page_of_the_app() -> CDPClient:
 def share_screen(save, shot) -> None:
     """The phone shares its screen and watches itself, because nothing outside the emulator reaches it."""
     code = "A3K9M7"
-    ip = re.search(r"inet (10\.0\.2\.\d+)", shell("ip -4 addr show wlan0")).group(1)
+    ip = until("the phone is in the Wi-Fi",
+               lambda: re.search(r"inet (10\.0\.2\.\d+)", shell("ip -4 addr show wlan0", check=False))).group(1)
     url = f"http://{ip}:7444"
     shell(f"am force-stop {APP}")
     save({"id": "h-3", "url": f"{url}/t/{code}", "name": "This phone", "customName": True}, share_code=code)
