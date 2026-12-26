@@ -419,6 +419,7 @@ def share_screen(save, shot) -> None:
     shot("16-sharing")
 
     tap("Devices")
+    tap("Refresh", "Button")
     tap("Connect", "Button")
     until("the phone knows that someone is watching", lambda: f"{ip} is watching" in notes(), 40)
     page = page_of_the_app()
