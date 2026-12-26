@@ -161,8 +161,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         assert!(connect_time(address).is_some_and(|ms| ms < 1000.0));
-        drop(listener);
-        assert_eq!(connect_time(address), None);
+        // Not the port from above: a process that another test starts can hold it open a little longer.
+        assert_eq!(connect_time(([127, 0, 0, 1], 1).into()), None);
     }
 
     #[test]
