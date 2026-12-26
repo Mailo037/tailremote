@@ -31,20 +31,20 @@
           <span class="icon-slot" id="alertsNavIcon"></span>
           <span class="nav-label" id="alertsNavLabel"></span>
         </button>
+        <button class="nav-item" id="updatesNavBtn" data-page="updates" type="button">
+          <span class="icon-slot" id="updatesNavIcon"></span>
+          <span class="nav-label" id="updatesNavLabel"></span>
+          <span class="nav-dot" id="updatesDot" hidden></span>
+        </button>
         <button class="nav-item" id="settingsNavBtn" data-page="settings" type="button">
           <span class="icon-slot" id="settingsNavIcon"></span>
           <span class="nav-label" id="settingsNavLabel"></span>
-        </button>
-        <button class="nav-item" id="infoNavBtn" data-page="info" type="button">
-          <span class="icon-slot" id="infoNavIcon"></span>
-          <span class="nav-label" id="infoNavLabel"></span>
-          <span class="nav-dot" id="infoUpdateDot" hidden></span>
+          <span class="nav-dot" id="settingsUpdateDot" hidden></span>
         </button>
       </nav>
       <div class="sidebar-foot" id="statusBadge" data-state="starting">
         <span class="status-dot" aria-hidden="true"></span>
         <span class="status-text" id="statusText"></span>
-        <span class="status-version" id="sidebarVersion"></span>
       </div>
     </aside>
 
@@ -283,9 +283,15 @@
           </div>
         </section>
 
+        <!-- Updates for other devices -->
+        <section class="page" id="updatesPage" hidden>
+          <div class="empty-row" id="updatesEmpty"></div>
+          <div class="rows" id="peerVersions" hidden></div>
+        </section>
+
         <!-- Settings -->
         <section class="page" id="settingsPage" hidden>
-          <div class="rows">
+          <div class="rows section">
           <div class="row">
             <div class="row-icon" id="setLangIcon"></div>
             <div class="row-text">
@@ -326,12 +332,9 @@
             <button class="btn btn-neutral" id="setOnboardBtn" type="button"></button>
           </div>
           </div>
-        </section>
-
-        <!-- Info -->
-        <section class="page" id="infoPage" hidden>
           <div class="section">
-            <h2 class="section-title" id="updatesTitle"></h2>
+            <h2 class="section-title" id="aboutTitle"></h2>
+            <div class="rows" id="localVersions"></div>
             <div class="rows">
               <div class="row can-wrap">
                 <div class="row-icon" id="updateIcon"></div>
@@ -361,10 +364,6 @@
             </div>
           </div>
           <div class="section">
-            <h2 class="section-title" id="infoVersionsTitle"></h2>
-            <div class="rows" id="infoVersions"></div>
-          </div>
-          <div class="section">
             <h2 class="section-title" id="infoThisTitle"></h2>
             <dl class="facts" id="infoFacts"></dl>
           </div>
@@ -383,6 +382,15 @@
 
   <!-- Modal Backdrop -->
   <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" id="powerModal" hidden role="alertdialog" aria-modal="true" aria-labelledby="powerQuestion" aria-describedby="powerWarning">
+      <h3 class="modal-title" id="powerQuestion"></h3>
+      <p class="modal-sub" id="powerWarning"></p>
+      <div class="modal-actions">
+        <button class="btn btn-neutral" id="powerCancelBtn" type="button"></button>
+        <button class="btn btn-danger" id="powerConfirmBtn" type="button"></button>
+      </div>
+    </div>
+
     <!-- Port Modal -->
     <div class="modal" id="portModal" hidden role="dialog" aria-modal="true">
       <h3 class="modal-title" id="portModalTitle"></h3>

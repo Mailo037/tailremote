@@ -1,4 +1,13 @@
 # Changelog
+## v2.10.0 (2026-12-26)
+
+> Safer power actions, a clearer layout, and versions in About.
+
+### Highlights
+- **Wake check before power actions**: The Hub and Android app check for a nearby device that can wake the PC before Sleep or Shut down. If none is found, the user can cancel or confirm the action.
+- **Clearer Android landscape layout**: The app uses a desktop-like sidebar when there is room, with About under Settings.
+- **Versions in About**: The Android app and Hub show their own version in Settings → About. PC updates stay in their own Updates page.
+- **Clearer menus**: Device menus now use divider lines between normal, power, and remove actions.
 
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).

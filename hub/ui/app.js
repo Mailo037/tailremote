@@ -1,5 +1,6 @@
 import { DEVICE_ICONS, createIcon } from './icons.js';
 import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i18n.js';
+import { hasWakeRoute } from './power.js';
 import { hostTheme, isExpectedTailscaleError } from './platform.js';
 import { isNewerVersion, isUpdateRunning, peerUpdateTarget, readPeerStatus, versionLabel } from './versions.js';
 
@@ -29,8 +30,8 @@ const PAGES = [
   ['devices', 'laptop', 'devicesTitle'],
   ['access', 'shield', 'accessTitle'],
   ['alerts', 'bell', 'alertsTitle'],
+  ['updates', 'download', 'updateTitle'],
   ['settings', 'settings', 'settingsTitle'],
-  ['info', 'info', 'infoTitle'],
 ];
 
 const ACCESS_MODES = ['control', 'view', 'ask'];
@@ -129,6 +130,7 @@ function saveOnboarded(done) {
 function loadPage() {
   try {
     const saved = localStorage.getItem(STORAGE_PAGE);
+    if (saved === 'info') return 'settings';
     return PAGES.some(([page]) => page === saved) ? saved : 'share';
   } catch {
     return 'share';
@@ -451,11 +453,10 @@ function applyStaticIconsAndLabels() {
   $('alertsUnlockSub').textContent = t('alertsNeedsUnlock');
   $('alertsUnlockBtn').textContent = t('turnOn');
 
-  $('updatesTitle').textContent = t('updateTitle');
+  $('aboutTitle').textContent = t('aboutTitle');
   $('updateIcon').replaceChildren(createIcon('download'));
   $('autoUpdateIcon').replaceChildren(createIcon('refresh'));
   $('autoUpdateTitle').textContent = t('autoUpdate');
-  $('infoVersionsTitle').textContent = t('infoVersions');
   $('infoThisTitle').textContent = t('thisPc');
   $('infoReleasesBtn').textContent = t('infoReleases');
   $('infoSourceBtn').textContent = t('infoSource');
@@ -705,9 +706,7 @@ function renderSidebar() {
   $('statusBadge').dataset.state = badgeState;
   $('statusText').textContent = badgeText;
 
-  const version = versionLabel(hostVersion());
-  $('sidebarVersion').textContent = version;
-  $('statusBadge').title = [badgeText, version].filter(Boolean).join(' · ');
+  $('statusBadge').title = badgeText;
 
   for (const [page] of PAGES) {
     const active = !state.onboardingOpen && state.page === page;
@@ -724,7 +723,8 @@ function renderSidebar() {
   countBadge.classList.toggle('is-pending', pendingCount > 0);
   countBadge.textContent = String(pendingCount || viewers.length);
 
-  $('infoUpdateDot').hidden = localUpdate().phase === 'idle';
+  $('settingsUpdateDot').hidden = localUpdate().phase === 'idle';
+  $('updatesDot').hidden = !state.peers.some((peer) => peer.available !== false && peerUpdateVersion(peer));
 }
 
 function renderDevices() {
@@ -977,7 +977,7 @@ function renderPage() {
     document.getElementById(`${page}Page`).hidden = !open;
     if (open) $('pageTitle').textContent = page === 'share' ? t('shareTitle') : t(label);
   }
-  $('refreshPeersBtn').hidden = state.onboardingOpen || state.page !== 'devices';
+  $('refreshPeersBtn').hidden = state.onboardingOpen || !['devices', 'updates'].includes(state.page);
   if (state.onboardingOpen) {
     $('pageTitle').textContent = t('settingsOnboarding');
     renderOnboarding();
@@ -987,8 +987,9 @@ function renderPage() {
     renderAlertsPage();
   } else if (state.page === 'settings') {
     renderSettingsPage();
-  } else if (state.page === 'info') {
-    renderInfoPage();
+    renderAbout();
+  } else if (state.page === 'updates') {
+    renderPeerVersions();
   }
 }
 
@@ -1398,7 +1399,6 @@ function updatePhaseText(phase, progress) {
 
 function renderUpdateSection() {
   const upd = localUpdate();
-  const version = versionLabel(hostVersion());
   const running = isUpdateRunning(upd.phase);
   const error = running || state.updateChecking ? '' : upd.phase === 'error' ? upd.error || t('updateFailed') : state.updateCheckError;
 
@@ -1411,7 +1411,8 @@ function renderUpdateSection() {
   $('updateIcon').classList.toggle('is-active', upd.phase !== 'idle' && !error);
 
   const sub = $('updateSub');
-  sub.textContent = error || (upd.available && version ? `${version} → v${upd.available}` : `TailRemote ${version}`);
+  sub.textContent = error;
+  sub.hidden = !error;
   sub.classList.toggle('is-error', Boolean(error));
   sub.classList.toggle('is-wrapped', Boolean(error));
 
@@ -1485,7 +1486,7 @@ function peerUpdateVersion(peer) {
   return peerUpdateTarget(state.peerInfo.get(peerKey(peer)), newest);
 }
 
-function renderVersions() {
+function renderLocalVersions() {
   const hostVer = state.reachable ? versionLabel(state.status?.update?.current) : '';
   const appVer = versionLabel(state.localSys.appVersion);
   const rows = [
@@ -1498,6 +1499,11 @@ function renderVersions() {
     }),
     buildVersionRow({ icon: 'brand', title: t('infoDesktopApp'), version: appVer }),
   ];
+  $('localVersions').replaceChildren(...rows);
+}
+
+function renderPeerVersions() {
+  const rows = [];
   for (const peer of state.peers) {
     const info = state.peerInfo.get(peerKey(peer));
     const online = peer.available !== false;
@@ -1516,7 +1522,10 @@ function renderVersions() {
       action: target ? { label: t('updateNow'), onClick: () => updatePeer(peer) } : null,
     }));
   }
-  $('infoVersions').replaceChildren(...rows);
+  $('peerVersions').replaceChildren(...rows);
+  $('peerVersions').hidden = !rows.length;
+  $('updatesEmpty').hidden = rows.length > 0;
+  $('updatesEmpty').textContent = t(state.discovering ? 'devicesLooking' : state.peersFailed ? 'devicesFailed' : 'devicesEmpty');
 }
 
 function displayFact(d) {
@@ -1548,9 +1557,9 @@ function localFacts() {
   ].filter(([, value]) => value);
 }
 
-function renderInfoPage() {
+function renderAbout() {
   renderUpdateSection();
-  renderVersions();
+  renderLocalVersions();
   // Rebuilding the list would drop a text selection, so only do it for new values.
   const list = $('infoFacts');
   const facts = localFacts();
@@ -1572,7 +1581,7 @@ async function runUpdateCheck() {
   if (state.updateChecking) return;
   state.updateChecking = true;
   state.updateCheckError = '';
-  renderInfoPage();
+  renderAbout();
 
   if (state.reachable) {
     const res = await hostApi('POST', '/api/update/check', { manual: true }, 18000);
@@ -1676,7 +1685,8 @@ async function refreshPeerVersions(force = false) {
   if (!due.length) return;
   await Promise.all(due.map(fetchPeerVersion));
   renderDevices();
-  if (state.page === 'info') renderPage();
+  renderSidebar();
+  if (state.page === 'updates') renderPage();
 }
 
 /** Follows an update on another device until it runs a new version, fails, or takes too long. */
@@ -1694,7 +1704,8 @@ async function watchPeerUpdate(peer, before, deadline) {
     if (!answered) setPeerInfo(peer, { phase: 'installing' });
     setTimeout(() => watchPeerUpdate(peer, before, deadline), 2000);
   }
-  if (state.page === 'info') renderPage();
+  renderSidebar();
+  if (state.page === 'updates') renderPage();
 }
 
 /** Sends a request to another device as this Hub, which that device may have to allow first. */
@@ -1891,7 +1902,7 @@ async function discoverPeers() {
   state.discovering = false;
   if (failed && !state.peers.length) state.peersFailed = true;
   renderDevices();
-  if (state.page === 'alerts') renderPage();
+  if (state.page === 'alerts' || state.page === 'updates') renderPage();
   refreshPeerVersions();
 }
 
@@ -2061,6 +2072,32 @@ async function turnOffPeer(peer, action) {
   followPower(peer, false, timeoutMs, sleep ? t('sleepLate', { name }) : t('shutDownLate', { name }));
 }
 
+async function checkWakeRoute(peer, action) {
+  const others = state.peers.filter((other) => {
+    const key = peerKey(other);
+    return key !== peerKey(peer) && !state.powerRuns.has(key) && !state.peerInfo.get(key)?.busy;
+  });
+  const local = state.reachable ? state.status?.lan : [];
+  return hasWakeRoute(peer, action, local, others, async (other) => {
+    const reply = await askPeer(other, 'status');
+    return reply.ok ? reply.json?.lan : [];
+  });
+}
+
+function warnBeforePower(peer, action) {
+  const name = peerDisplayName(peer);
+  $('powerQuestion').textContent = t(action === 'sleep' ? 'sleepQuestion' : 'shutDownQuestion', { name });
+  $('powerWarning').textContent = t('wakeWarning', { name });
+  $('powerCancelBtn').textContent = t('cancel');
+  $('powerConfirmBtn').textContent = t(action === 'sleep' ? 'sleep' : 'shutDown');
+  $('powerConfirmBtn').onclick = () => {
+    closeModal();
+    turnOffPeer(peer, action);
+  };
+  openModal('powerModal');
+  $('powerCancelBtn').focus();
+}
+
 // Custom Popup Menu (zero native dropdowns or context menus)
 function closePopupMenu() {
   const menu = $('popupMenu');
@@ -2081,15 +2118,29 @@ function openPopupMenu(items, x, y, alignRight = false) {
     btn.className = 'popup-item';
     if (item.selected) btn.classList.add('is-selected');
     if (item.danger) btn.classList.add('is-danger');
-    if (item.separated) btn.classList.add('is-separated');
+    if (item.separated && menu.childElementCount) {
+      const divider = document.createElement('div');
+      divider.className = 'popup-divider';
+      divider.setAttribute('role', 'separator');
+      menu.append(divider);
+    }
     if (item.icon) btn.appendChild(createIcon(item.icon));
     const lbl = document.createElement('span');
     lbl.className = 'popup-item-label';
     lbl.textContent = item.label;
     btn.appendChild(lbl);
     if (item.selected) btn.appendChild(createIcon('check'));
-    btn.addEventListener('click', () => {
-      // The first click asks, the second one does it.
+    btn.addEventListener('click', async () => {
+      if (item.power && lbl.textContent !== item.confirm) {
+        const buttons = menu.querySelectorAll('button');
+        buttons.forEach((button) => { button.disabled = true; });
+        lbl.textContent = '…';
+        const { peer, action } = item.power;
+        const ready = await checkWakeRoute(peer, action).catch(() => false);
+        if (!menu.contains(btn)) return;
+        buttons.forEach((button) => { button.disabled = false; });
+        if (!ready) return warnBeforePower(peer, action);
+      }
       if (item.confirm && lbl.textContent !== item.confirm) {
         lbl.textContent = item.confirm;
         return;
@@ -2145,7 +2196,7 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
       icon: 'download',
       label: t('updateNow'),
       onSelect: () => {
-        openPage('info');
+        openPage('updates');
         updatePeer(peer);
       },
     });
@@ -2157,13 +2208,18 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
   });
   const power = isOnline ? state.peerInfo.get(peerKey(peer))?.power || [] : [];
   if (power.includes('sleep')) {
-    items.push({ icon: 'sleep', label: t('sleep'), separated: true, onSelect: () => turnOffPeer(peer, 'sleep') });
+    items.push({
+      icon: 'sleep', label: t('sleep'), separated: true,
+      power: { peer, action: 'sleep' },
+      onSelect: () => turnOffPeer(peer, 'sleep'),
+    });
   }
   if (power.includes('shutdown')) {
     items.push({
       icon: 'power',
       label: t('shutDown'),
       confirm: t('shutDownConfirm'),
+      power: { peer, action: 'shutdown' },
       danger: true,
       separated: !power.includes('sleep'),
       onSelect: () => turnOffPeer(peer, 'shutdown'),
@@ -2176,7 +2232,7 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
 function closeModal() {
   state.activeModal = null;
   $('modalBackdrop').hidden = true;
-  for (const id of ['portModal', 'editDeviceModal', 'qrModal']) {
+  for (const id of ['portModal', 'editDeviceModal', 'qrModal', 'powerModal']) {
     $(id).hidden = true;
   }
 }
@@ -2185,7 +2241,7 @@ function openModal(id) {
   closePopupMenu();
   state.activeModal = id;
   $('modalBackdrop').hidden = false;
-  for (const mid of ['portModal', 'editDeviceModal', 'qrModal']) {
+  for (const mid of ['portModal', 'editDeviceModal', 'qrModal', 'powerModal']) {
     $(mid).hidden = mid !== id;
   }
 }
@@ -2444,7 +2500,7 @@ function wireEvents() {
   $('alertsTestBtn').addEventListener('click', () => invoke?.('alerts_test', { name: t('alertsTestName') }));
   $('alertsUnlockBtn').addEventListener('click', () => toggleRemoteUnlock(true));
 
-  // Info
+  // Settings > About
   $('updateCheckBtn').addEventListener('click', runUpdateCheck);
   $('updateInstallBtn').addEventListener('click', runUpdateInstall);
   $('autoUpdateToggle').addEventListener('click', toggleAutoUpdate);
@@ -2470,6 +2526,7 @@ function wireEvents() {
   $('modalBackdrop').addEventListener('click', (ev) => {
     if (ev.target === $('modalBackdrop')) closeModal();
   });
+  $('powerCancelBtn').addEventListener('click', closeModal);
   $('portCancelBtn').addEventListener('click', closeModal);
   $('portApplyBtn').addEventListener('click', async () => {
     const port = Number.parseInt($('portInput').value, 10);

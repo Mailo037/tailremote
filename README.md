@@ -99,7 +99,7 @@ Choose only your own devices: they can then approve changes to the whole PC. All
 
 ## Updates
 
-Open **Info** in TailRemote to see which version runs on this computer and on your other devices, and to update them. The Android app has the same under **Updates**. On Windows you can turn on **Update automatically** there. It installs updates when no one is connected. If TailRemote is installed, turn on **Remote unlock** too, because Windows asks for approval otherwise.
+Open **Settings → About** in TailRemote to see which version runs on this computer and on your other devices, and to update them. The Android app has the same under **Settings → About TailRemote**. On Windows you can turn on **Update automatically** there. It installs updates when no one is connected. If TailRemote is installed, turn on **Remote unlock** too, because Windows asks for approval otherwise.
 
 TailRemote looks for new versions in the releases of this fork. Version 2.6.6 and older still ask the original project, so install 2.7.0 or newer once by hand. On Arch Linux you build the package yourself, so there are no automatic updates.
 

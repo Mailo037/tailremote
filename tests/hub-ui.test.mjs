@@ -92,7 +92,7 @@ test('the sidebar has a button and a page for each entry', () => {
   const html = read('index.html');
   const list = read('app.js').match(/const PAGES = \[([\s\S]*?)\n\];/)[1];
   const pages = [...list.matchAll(/\['(\w+)', '\w+', '(\w+)'\]/g)];
-  assert.deepEqual(pages.map((m) => m[1]), ['share', 'devices', 'access', 'alerts', 'settings', 'info']);
+  assert.deepEqual(pages.map((m) => m[1]), ['share', 'devices', 'access', 'alerts', 'updates', 'settings']);
   for (const [, page, label] of pages) {
     assert.ok(html.includes(`id="${page}NavBtn"`) && html.includes(`id="${page}Page"`), page);
     assert.ok(Object.hasOwn(PACKS.en, label), label);

@@ -1062,6 +1062,7 @@ svg.ic .iconFill {
 }
 
 .popup-item {
+  flex: none;
   height: 36px;
   padding: 0 10px;
   border-radius: var(--inner);
@@ -1074,9 +1075,15 @@ svg.ic .iconFill {
   transition: background 120ms var(--ease);
 }
 
-/* A gap keeps Sleep and Shut down away from the harmless actions. */
-.popup-item.is-separated {
-  margin-top: 10px;
+.popup-divider {
+  flex: none;
+  height: 1px;
+  margin: 4px 10px;
+  background: var(--t4);
+}
+
+#powerModal {
+  overflow-wrap: anywhere;
 }
 
 .popup-item:hover {
@@ -1331,8 +1338,7 @@ svg.ic .iconFill {
 
   .sidebar .brand-name,
   .nav-label,
-  .status-text,
-  .status-version {
+  .status-text {
     display: none;
   }
 

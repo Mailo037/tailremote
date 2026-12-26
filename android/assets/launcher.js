@@ -1,5 +1,5 @@
 import { createPromptsScreen } from './prompts.js';
-import { followRun, readLan, startRun, wakeRelays } from './power.js';
+import { followRun, hasWakeRoute, readLan, startRun, wakeRelays } from './power.js';
 import { isNewerVersion, lanKey, updateRow, updateTarget } from './updates.js';
 
 export const DICT = {
@@ -66,7 +66,7 @@ export const DICT = {
     'prompts.battery': 'Run in the background',
     'prompts.batterySub': 'Otherwise Android may delay prompts',
     'prompts.permit': 'Allow',
-    'updates.app': 'This app',
+    'setting.about': 'About',
     'updates.pcs': 'My PCs',
     'updates.all': 'Update all',
     'updates.current': 'v{ver} · Up to date',
@@ -81,6 +81,9 @@ export const DICT = {
     'power.wake': 'Wake up',
     'power.sleep': 'Sleep',
     'power.shutdown': 'Shut down',
+    'power.warning': 'No device was found that can wake this PC remotely. You may need to turn it back on in person.',
+    'power.question.sleep': 'Put {name} to sleep anyway?',
+    'power.question.shutdown': 'Shut down {name} anyway?',
     'power.confirmShutdown': 'Tap again to shut down',
     'power.running.wake': 'Waking up…',
     'power.running.sleep': 'Going to sleep…',
@@ -208,7 +211,7 @@ export const DICT = {
     'prompts.battery': 'Im Hintergrund laufen',
     'prompts.batterySub': 'Sonst kommen Abfragen eventuell verspätet',
     'prompts.permit': 'Erlauben',
-    'updates.app': 'Diese App',
+    'setting.about': 'Über TailRemote',
     'updates.pcs': 'Meine PCs',
     'updates.all': 'Alle updaten',
     'updates.current': 'v{ver} · Aktuell',
@@ -223,6 +226,9 @@ export const DICT = {
     'power.wake': 'Aufwecken',
     'power.sleep': 'Energie sparen',
     'power.shutdown': 'Herunterfahren',
+    'power.warning': 'Kein Gerät zum Aufwecken im Netzwerk gefunden. Du musst den PC eventuell vor Ort wieder einschalten.',
+    'power.question.sleep': '{name} trotzdem in den Energiesparmodus versetzen?',
+    'power.question.shutdown': '{name} trotzdem herunterfahren?',
     'power.confirmShutdown': 'Nochmal tippen zum Herunterfahren',
     'power.running.wake': 'Wacht auf…',
     'power.running.sleep': 'Geht schlafen…',
@@ -931,9 +937,11 @@ function outdatedHosts() {
 function renderUpdates() {
   const outdated = outdatedHosts();
   $('hostUpdates').hidden = hosts.length === 0;
+  $('updatesEmpty').hidden = hosts.length > 0;
   $('hostUpdateList').replaceChildren(...hosts.map(createUpdateRow));
   $('updateAllBtn').hidden = outdated.length < 2;
-  $('updatesBadge').hidden = !outdated.length && !(appUpdateState.updateAvailable && appUpdateState.apkUrl);
+  $('updatesBadge').hidden = !outdated.length;
+  $('settingsBadge').hidden = !(appUpdateState.updateAvailable && appUpdateState.apkUrl);
 }
 
 function renderHosts() {
@@ -1061,6 +1069,8 @@ function attachLongPress(el, onTrigger) {
 function openMenu(build) {
   const backdrop = $('menuBackdrop');
   const menu = $('contextMenu');
+  $('powerWarning').hidden = true;
+  menu.hidden = false;
   menu.replaceChildren();
 
   const addItem = (label, { icon = null, accent = false, active = false, danger = false, onClick }) => {
@@ -1107,12 +1117,63 @@ function openHostMenu(host) {
   openMenu((addItem, menu) => fillHostMenu(host, addItem, menu));
 }
 
+// A unique ping ID keeps an old or timed-out reply out of a new wake check.
+const relayChecks = new Map();
+let nextRelayCheck = 0;
+
+function probeRelay(host) {
+  if (!nativeBridge?.pingHost || powerRuns.has(host.id) || updatesRunning.has(host.id)) return [];
+  return new Promise((resolve) => {
+    const id = 'relay-' + ++nextRelayCheck;
+    const finish = (res) => {
+      clearTimeout(timer);
+      relayChecks.delete(id);
+      if (res?.online) window.__onHostPingResult(host.id, JSON.stringify(res));
+      resolve(res?.online ? res.lan : []);
+    };
+    const timer = setTimeout(finish, 3500);
+    relayChecks.set(id, finish);
+    nativeBridge.pingHost(id, host.url);
+  });
+}
+
+async function checkPowerAction(host, action, btn, label) {
+  const menu = $('contextMenu');
+  const buttons = menu.querySelectorAll('button');
+  buttons.forEach((item) => { item.disabled = true; });
+  label.textContent = t('status.checking');
+  const local = (cards) => nativeBridge?.canWakeLocally?.(JSON.stringify(cards));
+  const live = statusById.get(host.id);
+  const target = { ...host, platform: live?.platform || host.platform, lan: live?.lan || host.lan };
+  const ready = await hasWakeRoute(target, action, hosts, local, probeRelay).catch(() => false);
+  buttons.forEach((item) => { item.disabled = false; });
+  if (!menu.contains(btn) || !$('menuBackdrop').classList.contains('open')) return;
+
+  const proceed = () => {
+    closeHostMenu();
+    powerHost(host, action);
+  };
+  if (!ready) {
+    menu.hidden = true;
+    $('powerQuestion').textContent = t('power.question.' + action, { name: hostLabel(host) });
+    $('powerConfirm').textContent = t('power.' + action);
+    $('powerConfirm').onclick = proceed;
+    $('powerWarning').hidden = false;
+    $('powerCancel').focus();
+  } else if (action === 'shutdown') {
+    label.textContent = t('power.confirmShutdown');
+    btn.onclick = proceed;
+  } else {
+    proceed();
+  }
+}
+
 function fillHostMenu(host, addItem, menu) {
   let confirmDelete = false;
-  let confirmShutdown = false;
   const addGap = () => {
     const gap = document.createElement('div');
-    gap.className = 'menuGap';
+    gap.className = 'menuDivider';
+    gap.setAttribute('role', 'separator');
     menu.append(gap);
   };
 
@@ -1175,29 +1236,13 @@ function fillHostMenu(host, addItem, menu) {
   });
 
   const power = hostSt?.state === 'online' && !powerRuns.has(host.id) ? hostSt.power || [] : [];
-  if (power.length) addGap();
-  if (power.includes('sleep')) {
-    addItem(t('power.sleep'), {
-      icon: createIcon('sleep'),
-      onClick: (_, __, done) => {
-        done();
-        powerHost(host, 'sleep');
-      },
-    });
-  }
-  if (power.includes('shutdown')) {
-    addItem(t('power.shutdown'), {
-      icon: createIcon('power'),
-      danger: true,
-      onClick: (_, span, done) => {
-        if (!confirmShutdown) {
-          confirmShutdown = true;
-          span.textContent = t('power.confirmShutdown');
-          return;
-        }
-        done();
-        powerHost(host, 'shutdown');
-      },
+  const actions = ['sleep', 'shutdown'].filter((action) => power.includes(action));
+  if (actions.length) addGap();
+  for (const action of actions) {
+    addItem(t('power.' + action), {
+      icon: createIcon(action === 'sleep' ? 'sleep' : 'power'),
+      danger: action === 'shutdown',
+      onClick: (btn, span) => checkPowerAction(host, action, btn, span),
     });
   }
 
@@ -1262,10 +1307,13 @@ function renderAppUpdateCard() {
   $('appUpdateProgressBar').style.width = `${pct}%`;
   $('appUpdateActions').hidden = !avail;
   $('appUpdateInstallBtn').disabled = busy;
+  $('appUpdateCheckBtn').disabled = busy;
+  $('appUpdateCheckBtn').classList.toggle('spinning', phase === 'checking');
   renderUpdates();
 }
 
 function checkAppUpdate(manual = false) {
+  if (['checking', 'downloading', 'verifying', 'installing'].includes(appUpdateState.phase)) return;
   if (!nativeBridge?.checkAppUpdate) {
     if (manual) showToast(t('appUpdate.failed'));
     return;
@@ -1537,6 +1585,7 @@ function closeHostMenu() {
   if (backdrop.hidden) return;
   backdrop.classList.remove('open');
   setTimeout(() => {
+    if (backdrop.classList.contains('open')) return;
     backdrop.hidden = true;
     syncNativeOverlayFlag();
   }, 190);
@@ -1723,9 +1772,12 @@ window.__onPowerResult = (rawJson) => {
 window.__onHostPingResult = (id, rawJson) => {
   try {
     const res = JSON.parse(rawJson);
+    const relay = relayChecks.get(id);
+    if (relay) return relay(res);
     const host = hosts.find((h) => h.id === id);
     if (!host) return;
     if (res?.online) {
+      const lan = readLan(res.lan);
       statusById.set(id, {
         state: 'online',
         platform: res.platform || '',
@@ -1736,9 +1788,9 @@ window.__onHostPingResult = (id, rawJson) => {
         updateNotes: res.updateNotes || '',
         updateError: res.updateError || '',
         power: Array.isArray(res.power) ? res.power : [],
+        lan,
       });
       let changed = false;
-      const lan = readLan(res.lan);
       if (lan.length && JSON.stringify(lan) !== JSON.stringify(host.lan)) {
         host.lan = lan;
         changed = true;
@@ -1811,7 +1863,7 @@ function refreshTailscaleStatus() {
 
 function pingAllHosts() {
   refreshTailscaleStatus();
-  for (const id of ['refreshBtn', 'updatesRefreshBtn']) {
+  for (const id of ['refreshBtn', 'wideRefreshBtn', 'updatesRefreshBtn']) {
     const btn = $(id);
     btn.classList.add('spinning');
     setTimeout(() => btn.classList.remove('spinning'), 700);
@@ -1867,15 +1919,16 @@ function init() {
     const file = e.target.files?.[0];
     if (file) scanQrFromPhotoFile(file);
   });
+  $('appUpdateCheckBtn').onclick = () => checkAppUpdate(true);
   $('updatesRefreshBtn').onclick = () => {
     pingAllHosts();
-    checkAppUpdate(true);
+    checkAppUpdate(false);
   };
   $('updateAllBtn').onclick = () => {
     for (const host of outdatedHosts()) triggerHostUpdate(host, 'install');
   };
   $('appUpdateInstallBtn').onclick = () => installAppUpdate();
-  $('refreshBtn').onclick = () => {
+  $('wideRefreshBtn').onclick = $('refreshBtn').onclick = () => {
     pingAllHosts();
     checkAppUpdate(false);
   };
@@ -1886,6 +1939,7 @@ function init() {
   $('sheetBackdrop').addEventListener('pointerdown', (e) => {
     if (e.target === $('sheetBackdrop')) closeHostSheet();
   });
+  $('powerCancel').onclick = closeHostMenu;
   $('menuBackdrop').addEventListener('pointerdown', (e) => {
     if (e.target === $('menuBackdrop')) closeHostMenu();
   });
@@ -1963,7 +2017,7 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.9.0';
+    appUpdateState.currentVersion = '2.10.0';
   }
 
   loadData();

@@ -1207,6 +1207,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean canWakeLocally(String cards) {
+            if (!onLauncher) return false;
+            try {
+                return WakePacket.canSend(new JSONArray(cards));
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void pingHost(String id, String rawUrl) {
             if (!onLauncher || id == null || rawUrl == null) return;
             pingPool.execute(() -> {

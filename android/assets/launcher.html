@@ -13,11 +13,13 @@
     <div class="app">
       <main id="screenDevices" class="screen">
         <header class="topBar">
-          <div class="brand">
+          <div class="brand phoneBrand">
             <span class="iconSlot" data-icon="brand"></span>
             <h1 class="screenTitle">TailRemote</h1>
           </div>
+          <h1 class="screenTitle wideTitle" data-i18n="devices.title"></h1>
           <div class="topActions">
+            <button id="wideRefreshBtn" class="iconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
             <button id="scanBtn" class="iconBtn" type="button" data-i18n-label="action.scanQr"><span class="iconSlot" data-icon="scan"></span></button>
             <button id="addBtn" class="iconBtn" type="button" data-i18n-label="action.addHost"><span class="iconSlot" data-icon="plus"></span></button>
           </div>
@@ -110,28 +112,6 @@
           </div>
         </header>
 
-        <section class="group">
-          <h2 class="groupLabel" data-i18n="updates.app"></h2>
-          <div class="card shareCard">
-            <div class="shareHead">
-              <div id="appUpdateIcon" class="iconTile"><span class="iconSlot" data-icon="phone"></span></div>
-              <div class="rowInfo">
-                <div class="titleRow">
-                  <span id="appUpdateVersion" class="rowTitle"></span>
-                  <span id="appUpdateChip" class="stateChip" hidden></span>
-                </div>
-                <span id="appUpdateSub" class="rowSub"></span>
-              </div>
-            </div>
-            <div id="appUpdateProgressTrack" class="progressTrack" hidden>
-              <div id="appUpdateProgressBar" class="progressFill"></div>
-            </div>
-            <div id="appUpdateActions" class="cardActions" hidden>
-              <button id="appUpdateInstallBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="download"></span><span data-i18n="appUpdate.updateBtn"></span></button>
-            </div>
-          </div>
-        </section>
-
         <section id="hostUpdates" class="group">
           <div class="groupHead">
             <h2 class="groupLabel" data-i18n="updates.pcs"></h2>
@@ -139,6 +119,7 @@
           </div>
           <div id="hostUpdateList" class="card listCard"></div>
         </section>
+        <p id="updatesEmpty" class="card emptyState" data-i18n="empty.title" hidden></p>
       </main>
 
       <main id="screenSettings" class="screen" hidden>
@@ -180,13 +161,39 @@
             </button>
           </div>
         </section>
+
+        <section class="group">
+          <div class="groupHead">
+            <h2 class="groupLabel" data-i18n="setting.about"></h2>
+            <button id="appUpdateCheckBtn" class="ghostIconBtn" type="button" data-i18n-label="update.check"><span class="iconSlot" data-icon="refresh"></span></button>
+          </div>
+          <div class="card shareCard">
+            <div class="shareHead">
+              <div id="appUpdateIcon" class="iconTile"><span class="iconSlot" data-icon="phone"></span></div>
+              <div class="rowInfo">
+                <div class="titleRow">
+                  <span id="appUpdateVersion" class="rowTitle"></span>
+                  <span id="appUpdateChip" class="stateChip" hidden></span>
+                </div>
+                <span id="appUpdateSub" class="rowSub"></span>
+              </div>
+            </div>
+            <div id="appUpdateProgressTrack" class="progressTrack" hidden>
+              <div id="appUpdateProgressBar" class="progressFill"></div>
+            </div>
+            <div id="appUpdateActions" class="cardActions" hidden>
+              <button id="appUpdateInstallBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="download"></span><span data-i18n="appUpdate.updateBtn"></span></button>
+            </div>
+          </div>
+        </section>
       </main>
 
       <nav class="tabBar" data-i18n-label="nav.label">
+        <div class="sidebarBrand brand"><span class="iconSlot" data-icon="brand"></span>TailRemote</div>
         <button id="tabDevices" class="tabBtn" type="button" aria-current="page"><span class="iconSlot" data-icon="brand"></span><span data-i18n="nav.devices"></span></button>
         <button id="tabRequests" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="shield"></span><span data-i18n="nav.requests"></span><span id="requestsBadge" class="tabBadge" hidden></span></button>
         <button id="tabUpdates" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="download"></span><span data-i18n="nav.updates"></span><span id="updatesBadge" class="tabBadge" hidden></span></button>
-        <button id="tabSettings" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="settings"></span><span data-i18n="nav.settings"></span></button>
+        <button id="tabSettings" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="settings"></span><span data-i18n="nav.settings"></span><span id="settingsBadge" class="tabBadge" hidden></span></button>
       </nav>
     </div>
 
@@ -235,6 +242,14 @@
 
     <div id="menuBackdrop" class="menuBackdrop" hidden>
       <div id="contextMenu" class="contextMenu" role="menu"></div>
+      <section id="powerWarning" class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="powerQuestion" aria-describedby="powerMessage" hidden>
+        <h2 id="powerQuestion" class="sheetTitle"></h2>
+        <p id="powerMessage" class="rowSub" data-i18n="power.warning"></p>
+        <div class="sheetActions">
+          <button id="powerCancel" class="btn btnNeutral" type="button" data-i18n="action.cancel"></button>
+          <button id="powerConfirm" class="btn btnDanger" type="button"></button>
+        </div>
+      </section>
     </div>
 
     <div id="qrScannerBackdrop" class="qrBackdrop" hidden>

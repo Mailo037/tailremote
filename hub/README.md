@@ -4,9 +4,9 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 
 ## Architecture
 
-- **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, and viewer access. A sidebar switches between Share, Devices, Access, Notifications, Settings, and Info.
+- **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, and viewer access. A sidebar switches between Share, Devices, Access, Notifications, Updates, and Settings. Versions and app updates are in Settings → About.
   - `ui/alert.html` and `ui/alert.js`: the small window for approval prompts of other PCs.
-  - `ui/versions.js` holds the version rules of the Info page: which device has an update, and what its update is doing.
+  - `ui/versions.js` holds the version rules of the Updates page: which device has an update, and what its update is doing.
   - `ui/i18n/` holds one pack per language. Every pack needs the same keys; `tests/hub-ui.test.mjs` checks this. Write "PC" for the computer the Hub runs on: on macOS it is shown as "Mac".
 - **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to the local host, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and shows a tray icon when no host is installed next to it.
   - `src/alerts.rs`: waits for approval prompts of other PCs and opens the window for them.
@@ -48,11 +48,11 @@ There the Android app uses `POST /api/link/hello` and `POST /api/link`, which en
 
 ## Updating other devices
 
-The Info page reads `/api/status` of every device that is online. To update one, the Hub asks for access like a viewer does, so the device needs to give this PC full control. If the device is set to **Ask first**, someone has to allow it there once.
+The Updates page reads `/api/status` of every device that is online. To update one, the Hub asks for access like a viewer does, so the device needs to give this PC full control. If the device is set to **Ask first**, someone has to allow it there once.
 
 ## Turning other devices off and on
 
-The device menu offers Sleep and Shut down when the device lists them in the `power` array of its `/api/status`. The Hub then asks for access as above and sends `POST /api/power` with `{"action": "sleep" | "shutdown", "force": false}`. Windows answers `409` with the code `force-needed` when someone else is signed in; the next Shut down sends `force`. Code: `windows/host/Power.cpp`, `linux/src/host/tr_host_power.c`, `macos/Sources/TailRemote/HostControllerPower.swift`.
+The device menu offers Sleep and Shut down when the device lists them in the `power` array of its `/api/status`. Before sending a power action, the Hub checks whether this PC or a live TailRemote PC in the target LAN can wake it. If none is found, it shows a warning. It then asks for access as above and sends `POST /api/power` with `{"action": "sleep" | "shutdown", "force": false}`. Windows answers `409` with the code `force-needed` when someone else is signed in; the next Shut down sends `force`. Code: `windows/host/Power.cpp`, `linux/src/host/tr_host_power.c`, `macos/Sources/TailRemote/HostControllerPower.swift`.
 
 Waking goes through the local host, which knows the network cards of every device it has seen online. If this computer is in another network, it asks an online device there to send the packet, and that device must give this computer full control.
 

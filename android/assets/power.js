@@ -22,9 +22,24 @@ function subnetKey(subnet) {
 
 /** Saved PCs that are online in the same network as `host`, so they can wake it when the phone cannot. */
 export function wakeRelays(host, hosts, isOnline) {
-  const wanted = new Set((host.lan || []).map((card) => subnetKey(card.subnet)));
-  return hosts.filter((other) => other !== host && /^https:/i.test(other.url) && isOnline(other)
-    && (other.lan || []).some((card) => wanted.has(subnetKey(card.subnet))));
+  const wanted = new Set(readLan(host.lan).map((card) => subnetKey(card.subnet)));
+  return hosts.filter((other) => other !== host && other.url !== host.url && /^https:/i.test(other.url)
+    && isOnline(other) && readLan(other.lan).some((card) => wanted.has(subnetKey(card.subnet))));
+}
+
+/** Recheck possible relays. A PC saved under two addresses cannot wake itself. */
+export async function hasWakeRoute(host, action, hosts, local, probe) {
+  const cards = readLan(host.lan);
+  if (!cards.length || (action === 'shutdown' && /^(macos|darwin)$/i.test(host.platform))) return false;
+  if (local(cards)) return true;
+  const macs = new Set(cards.map((card) => card.mac.toLowerCase()));
+  const candidates = wakeRelays(host, hosts, () => true);
+  const results = await Promise.all(candidates.map(async (other) => {
+    const lan = readLan(await probe(other));
+    if (lan.some((card) => macs.has(card.mac.toLowerCase()))) return false;
+    return wakeRelays(host, [{ ...other, lan }], () => true).length > 0;
+  }));
+  return results.some(Boolean);
 }
 
 const TIMEOUT_MS = { sleep: 45 * 1000, shutdown: 2 * 60 * 1000, wake: 2 * 60 * 1000 };

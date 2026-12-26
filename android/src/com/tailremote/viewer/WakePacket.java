@@ -27,8 +27,16 @@ final class WakePacket {
 
     private WakePacket() {}
 
-    /** False when this phone is not in the network of the PC. */
+    static boolean canSend(JSONArray cards) throws IOException, InterruptedException {
+        return route(null, cards);
+    }
+
     static boolean send(Context context, JSONArray cards) throws IOException, InterruptedException {
+        return route(context, cards);
+    }
+
+    /** A null context only checks the route. No socket is opened. */
+    private static boolean route(Context context, JSONArray cards) throws IOException, InterruptedException {
         boolean sent = false;
         IOException problem = null;
         for (NetworkInterface face : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -40,6 +48,7 @@ final class WakePacket {
                     if (card == null || !inSubnet(own.getAddress(), card.optString("subnet"))) continue;
                     byte[] packet = packet(card.optString("mac"));
                     if (packet == null) continue;
+                    if (context == null) return true;
                     try {
                         send(context, own, packet);
                         sent = true;
