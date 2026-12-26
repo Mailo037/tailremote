@@ -26,9 +26,10 @@ Installiere TailRemote auf dem Computer, den du steuern willst. Öffne dann sein
 
 Dieser Fork basiert auf TailRemote 2.4.0.
 
-- **Ein Desktop-Fenster:** Der Hub hat unter Windows, macOS und Linux das gleiche Design und den gleichen Code. Die Windows-Versionen enthalten ihn schon. macOS und Linux bekommen ihn mit der nächsten Version.
+- **Ein Desktop-Fenster:** Der Hub hat unter Windows, macOS und Linux das gleiche Design und den gleichen Code.
 - **Zugriff für Zuschauer:** Wähle zwischen Vollzugriff, Nur zuschauen und Erst fragen. Du kannst einen Zuschauer jederzeit ändern oder trennen.
 - **Android-App:** Computer speichern, QR-Codes scannen, sehen, wer online ist, Admin-Abfragen von Windows beantworten, Computer ausschalten und aufwecken und Computer sowie App aktualisieren.
+- **Handy ansehen (Beta):** Gib den Bildschirm eines Android-Handys frei und sieh ihn im Browser eines anderen Geräts im selben WLAN oder über Tailscale. Vorerst nur zum Ansehen und ohne Ton.
 - **Neues Viewer-Design:** ruhiges Grau und Schwarz, mit einer Werkzeugleiste, die du verschieben oder an jeden Rand andocken kannst.
 - **Eigene Gerätenamen und Symbole:** Gib jedem Computer einen Namen, ein Symbol oder dein eigenes Bild.
 
@@ -42,10 +43,10 @@ Die Dateien findest du in der [neuesten Version](https://github.com/Mailo037/tai
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 oder 11 (x64) | `windows-x64-setup.exe` oder die portable `.zip` | 2,5 MB |
 | **macOS** | macOS 13 oder neuer, Apple Silicon | `macos-arm64.dmg` | 4,1 MB |
-| **Linux** | Ubuntu 24.04+ oder Debian mit Wayland (amd64, arm64) | `.deb` | 2,4 MB |
-| **Android** (nur Viewer) | Android 8 oder neuer | `android.apk` | 0,1 MB |
+| **Linux** | Ubuntu 24.04+ oder Debian mit Wayland (amd64, arm64) | `.deb` | 2,5 MB |
+| **Android** (Viewer, Bildschirmfreigabe in Beta) | Android 8 oder neuer | `android.apk` | 0,6 MB |
 
-Die Größen stammen von Version 2.8.0.
+Die Größen stammen von Version 2.11.0.
 
 ## Erste Schritte
 

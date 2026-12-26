@@ -26,9 +26,10 @@ Instale o TailRemote no computador que você quer controlar. Depois abra o link 
 
 Este fork começou a partir do TailRemote 2.4.0.
 
-- **Uma única janela de desktop:** o Hub tem o mesmo design e o mesmo código no Windows, macOS e Linux. As versões para Windows já o incluem. macOS e Linux vão recebê-lo na próxima versão.
+- **Uma única janela de desktop:** o Hub tem o mesmo design e o mesmo código no Windows, macOS e Linux.
 - **Acesso dos espectadores:** escolha entre Controle total, Somente ver e Perguntar antes. Você pode alterar ou desconectar um espectador a qualquer momento.
 - **App para Android:** salve seus computadores, escaneie códigos QR, veja quem está online, responda às confirmações do Windows, desligue e acorde seus computadores e atualize seus computadores e o app.
+- **Ver seu celular (beta):** compartilhe a tela de um celular Android e veja-a no navegador de outro dispositivo na mesma rede Wi-Fi ou pelo Tailscale. Por enquanto, só para ver e sem som.
 - **Novo design do visualizador:** cinza e preto tranquilos, com uma barra de ferramentas que você pode mover ou encaixar em qualquer borda.
 - **Seus nomes e ícones de dispositivos:** escolha um nome, um ícone ou sua própria imagem para cada computador.
 
@@ -42,10 +43,10 @@ Pegue os arquivos na [versão mais recente](https://github.com/Mailo037/tailremo
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 ou 11 (x64) | `windows-x64-setup.exe`, ou o `.zip` portátil | 2,5 MB |
 | **macOS** | macOS 13 ou mais recente, Apple Silicon | `macos-arm64.dmg` | 4,1 MB |
-| **Linux** | Ubuntu 24.04+ ou Debian com Wayland (amd64, arm64) | `.deb` | 2,4 MB |
-| **Android** (só visualizador) | Android 8 ou mais recente | `android.apk` | 0,1 MB |
+| **Linux** | Ubuntu 24.04+ ou Debian com Wayland (amd64, arm64) | `.deb` | 2,5 MB |
+| **Android** (visualizador, compartilhamento de tela em beta) | Android 8 ou mais recente | `android.apk` | 0,6 MB |
 
-Os tamanhos são da versão 2.8.0.
+Os tamanhos são da versão 2.11.0.
 
 ## Primeiros passos
 

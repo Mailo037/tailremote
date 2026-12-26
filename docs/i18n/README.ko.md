@@ -26,9 +26,10 @@
 
 이 포크는 TailRemote 2.4.0에서 시작했습니다.
 
-- **하나의 데스크톱 창:** Hub는 Windows, macOS, Linux에서 디자인과 코드가 같습니다. Windows 릴리스에는 이미 들어 있습니다. macOS와 Linux에는 다음 릴리스부터 들어갑니다.
+- **하나의 데스크톱 창:** Hub는 Windows, macOS, Linux에서 디자인과 코드가 같습니다.
 - **뷰어 접근 권한:** 전체 제어, 보기 전용, 승인 필요 중에서 고르세요. 언제든지 뷰어의 권한을 바꾸거나 연결을 끊을 수 있습니다.
 - **Android 앱:** 컴퓨터를 저장하고, QR 코드를 스캔하고, 누가 온라인인지 확인하고, Windows 승인 요청에 응답하고, 컴퓨터를 끄고 깨우고, 컴퓨터와 앱을 업데이트할 수 있습니다.
+- **휴대폰 화면 보기(베타):** Android 휴대폰의 화면을 공유하고, 같은 Wi-Fi나 Tailscale을 통해 다른 기기의 브라우저에서 볼 수 있습니다. 지금은 보기만 가능하며 소리는 없습니다.
 - **새 뷰어 디자인:** 차분한 회색과 검정이며, 도구 모음을 옮기거나 원하는 가장자리에 붙일 수 있습니다.
 - **나만의 기기 이름과 아이콘:** 컴퓨터마다 이름, 아이콘 또는 직접 고른 이미지를 지정하세요.
 
@@ -42,10 +43,10 @@
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 또는 11 (x64) | `windows-x64-setup.exe` 또는 포터블 `.zip` | 2.5 MB |
 | **macOS** | macOS 13 이상, Apple Silicon | `macos-arm64.dmg` | 4.1 MB |
-| **Linux** | Ubuntu 24.04+ 또는 Wayland를 쓰는 Debian (amd64, arm64) | `.deb` | 2.4 MB |
-| **Android** (뷰어 전용) | Android 8 이상 | `android.apk` | 0.1 MB |
+| **Linux** | Ubuntu 24.04+ 또는 Wayland를 쓰는 Debian (amd64, arm64) | `.deb` | 2.5 MB |
+| **Android** (뷰어, 화면 공유는 베타) | Android 8 이상 | `android.apk` | 0.6 MB |
 
-크기는 버전 2.8.0 기준입니다.
+크기는 버전 2.11.0 기준입니다.
 
 ## 시작하기
 

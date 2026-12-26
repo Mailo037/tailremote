@@ -26,9 +26,10 @@
 
 本分支從 TailRemote 2.4.0 開始。
 
-- **統一的桌面視窗**：Hub 在 Windows、macOS 和 Linux 上使用相同的設計和程式碼。Windows 版本已經包含它。macOS 和 Linux 將在下一個版本中取得。
+- **統一的桌面視窗**：Hub 在 Windows、macOS 和 Linux 上使用相同的設計和程式碼。
 - **觀看者權限**：可選擇完全控制、僅檢視或先詢問。你隨時可以變更某位觀看者的權限或中斷其連線。
 - **Android 應用程式**：儲存你的電腦、掃描 QR Code、查看誰在線上、回覆 Windows 的確認要求、關閉和喚醒電腦，並更新你的電腦和應用程式。
+- **觀看手機螢幕（測試版）**：分享 Android 手機的螢幕，並在同一個 Wi-Fi 中或透過 Tailscale 在其他裝置的瀏覽器裡觀看。目前只能觀看，沒有聲音。
 - **全新的觀看端設計**：沉穩的灰色和黑色，工具列可以移動或停靠到任一邊緣。
 - **自訂裝置名稱和圖示**：為每台電腦挑選名稱、圖示或你自己的圖片。
 
@@ -42,10 +43,10 @@
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 或 11 (x64) | `windows-x64-setup.exe`，或免安裝版 `.zip` | 2.5 MB |
 | **macOS** | macOS 13 或更新版本，Apple Silicon | `macos-arm64.dmg` | 4.1 MB |
-| **Linux** | Ubuntu 24.04+ 或使用 Wayland 的 Debian (amd64, arm64) | `.deb` | 2.4 MB |
-| **Android**（僅觀看端） | Android 8 或更新版本 | `android.apk` | 0.1 MB |
+| **Linux** | Ubuntu 24.04+ 或使用 Wayland 的 Debian (amd64, arm64) | `.deb` | 2.5 MB |
+| **Android**（觀看端，螢幕分享為測試版） | Android 8 或更新版本 | `android.apk` | 0.6 MB |
 
-以上大小來自 2.8.0 版本。
+以上大小來自 2.11.0 版本。
 
 ## 開始使用
 

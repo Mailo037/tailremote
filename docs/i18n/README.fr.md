@@ -26,9 +26,10 @@ Installez TailRemote sur l’ordinateur que vous voulez contrôler. Ouvrez ensui
 
 Ce fork est parti de TailRemote 2.4.0.
 
-- **Une seule fenêtre de bureau :** le Hub a le même design et le même code sur Windows, macOS et Linux. Les versions Windows l’incluent déjà. macOS et Linux l’auront avec la prochaine version.
+- **Une seule fenêtre de bureau :** le Hub a le même design et le même code sur Windows, macOS et Linux.
 - **Accès des spectateurs :** choisissez entre Contrôle total, Lecture seule et Demander d’abord. Vous pouvez modifier ou déconnecter un spectateur à tout moment.
 - **Application Android :** enregistrez vos ordinateurs, scannez des codes QR, voyez qui est en ligne, répondez aux demandes de confirmation de Windows, éteignez et réveillez vos ordinateurs, et mettez à jour vos ordinateurs et l’application.
+- **Voir votre téléphone (bêta) :** partagez l’écran d’un téléphone Android et regardez-le dans le navigateur d’un autre appareil, sur le même Wi-Fi ou via Tailscale. Pour l’instant, en lecture seule et sans son.
 - **Nouveau design du visualiseur :** gris et noir apaisants, avec une barre d’outils que vous pouvez déplacer ou ancrer à n’importe quel bord.
 - **Vos noms et icônes d’appareils :** choisissez un nom, une icône ou votre propre image pour chaque ordinateur.
 
@@ -42,10 +43,10 @@ Récupérez les fichiers dans la [dernière version](https://github.com/Mailo037
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 ou 11 (x64) | `windows-x64-setup.exe`, ou le `.zip` portable | 2,5 MB |
 | **macOS** | macOS 13 ou plus récent, Apple Silicon | `macos-arm64.dmg` | 4,1 MB |
-| **Linux** | Ubuntu 24.04+ ou Debian avec Wayland (amd64, arm64) | `.deb` | 2,4 MB |
-| **Android** (visualiseur seul) | Android 8 ou plus récent | `android.apk` | 0,1 MB |
+| **Linux** | Ubuntu 24.04+ ou Debian avec Wayland (amd64, arm64) | `.deb` | 2,5 MB |
+| **Android** (visualiseur, partage d’écran en bêta) | Android 8 ou plus récent | `android.apk` | 0,6 MB |
 
-Les tailles viennent de la version 2.8.0.
+Les tailles viennent de la version 2.11.0.
 
 ## Premiers pas
 

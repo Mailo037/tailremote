@@ -43,10 +43,10 @@ Get the files from the [latest release](https://github.com/Mailo037/tailremote/r
 | :--- | :--- | :--- | ---: |
 | **Windows** | Windows 10 or 11 (x64) | `windows-x64-setup.exe`, or the portable `.zip` | 2.5 MB |
 | **macOS** | macOS 13 or newer, Apple Silicon | `macos-arm64.dmg` | 4.1 MB |
-| **Linux** | Ubuntu 24.04+ or Debian with Wayland (amd64, arm64) | `.deb` | 2.4 MB |
+| **Linux** | Ubuntu 24.04+ or Debian with Wayland (amd64, arm64) | `.deb` | 2.5 MB |
 | **Android** (viewer, screen sharing in beta) | Android 8 or newer | `android.apk` | 0.6 MB |
 
-Sizes are approximate.
+Sizes are from version 2.11.0.
 
 ## Get started
 
