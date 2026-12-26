@@ -64,7 +64,7 @@ final class ScreenEncoder {
                     display.setSurface(surface);
                     return;
                 } catch (IOException | RuntimeException e) {
-                    Log.w(TAG, "encoder refused " + next.width + "x" + next.height + " high=" + high, e);
+                    Log.w(TAG, "encoder refused " + next.width + "x" + next.height + " high=" + high + ": " + e);
                     last = new IOException("no encoder for this screen", e);
                     stop();
                 }
@@ -80,6 +80,10 @@ final class ScreenEncoder {
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
         format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+        // The same colours as all other hosts, whatever the encoder would choose for this size.
+        format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709);
+        format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
+        format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
         // The viewer asks when it needs a full picture.
         format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 3600);
         format.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_STILL_PICTURE_US);

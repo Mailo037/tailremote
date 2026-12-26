@@ -18,6 +18,7 @@ import json
 import os
 import re
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -441,6 +442,18 @@ def share_screen(save, shot) -> None:
     # Android explains the full screen once, on top of everything.
     hint = next((n for n in nodes() if n[0].lower() == "got it"), None)
     if hint:
+        # Its blue is a good place to compare the colours of the picture with those of the screen.
+        raw = subprocess.run(["adb", "exec-out", "screencap"], check=True, capture_output=True).stdout
+        width, height = struct.unpack("<II", raw[:8])
+        x, y = hint[2] - 300, hint[3]
+        real = list(raw[len(raw) - (width * height - y * width - x) * 4:][:3])
+        seen = page.evaluate(f"""(() => {{ const v = document.querySelector('video'), c = document.createElement('canvas');
+            c.width = c.height = 1; const g = c.getContext('2d');
+            g.drawImage(v, {x / width} * v.videoWidth, {y / height} * v.videoHeight, 1, 1, 0, 0, 1, 1);
+            return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); }})()""", "")
+        print(f"The screen is {real} there, the picture {seen}")
+        # The decoder of the emulator reads BT.709 as BT.601, which makes this blue up to 9 steps greener.
+        assert max(abs(a - b) for a, b in zip(real, seen)) <= 12, "The colours of the picture are wrong"
         shell(f"input tap {hint[2]} {hint[3]}")
     shell("settings put system accelerometer_rotation 0 && settings put system user_rotation 1")
     until("the picture turns with the phone", lambda: (lambda v: v[0] > v[1])(video()), 20)
@@ -460,7 +473,10 @@ def share_screen(save, shot) -> None:
     shell("input keyevent KEYCODE_HOME")
     shell("cmd statusbar expand-notifications")
     shot("19-share-notification")
-    tap("Stop")
+    # Android writes the buttons of notifications in capitals, depending on the version.
+    stop = until("the notification can stop the sharing", lambda: next(
+        (n for n in nodes() if n[0].lower() == "stop" and "Button" in n[1]), None))
+    shell(f"input tap {stop[2]} {stop[3]}")
     until("Stop ends the sharing", lambda: not sharing(), 15)
     shell("cmd statusbar collapse")
 
@@ -468,6 +484,8 @@ def share_screen(save, shot) -> None:
 def swipe(x1: float, y1: float, x2: float, y2: float) -> None:
     """A quick swipe between two points, given as parts of the screen."""
     width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    # Reading the screen keeps the page busy for a moment, and Android takes a touch away from a busy page.
+    time.sleep(1)
     shell(f"input swipe {int(x1 * width)} {int(y1 * height)} {int(x2 * width)} {int(y2 * height)} 200")
 
 
