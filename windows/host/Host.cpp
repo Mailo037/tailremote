@@ -478,6 +478,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         if (!test) updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
     });
     registerUacRoutes(server, state);
+    registerPhoneRoutes(server, state);
     server.Post("/api/settings", [&](const Req& r,Res& res){
         if (!state.local(r) || test) return replyError(res, "Local settings required", 403);
         auto bodyDoc = parseBody(r.body);

@@ -113,8 +113,8 @@ button:disabled {
 }
 
 .icon {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   display: block;
   flex: none;
   fill: none;
@@ -136,6 +136,7 @@ button:disabled {
 
 /* Screens */
 .app {
+  position: relative;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -196,7 +197,11 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: calc(max(12px, var(--safe-top)) + 4px) 16px 16px;
+  --screen-top: calc(max(12px, var(--safe-top)) + 4px);
+  --screen-bottom: calc(68px + 12px + 16px + var(--safe-bottom)); /* the tab bar and its distances */
+  padding: var(--screen-top) 16px var(--screen-bottom);
+  scroll-padding-bottom: var(--screen-bottom);
+  scroll-padding-top: calc(var(--screen-top) + 44px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -216,8 +221,15 @@ button:disabled {
   }
 }
 
+/* Stays in place while the content scrolls below it, and also covers the status bar. */
 .topBar {
-  min-height: 44px;
+  position: sticky;
+  top: calc(-1 * var(--screen-top)); /* the padding of the screen counts as its edge */
+  z-index: 5;
+  min-height: calc(44px + var(--screen-top));
+  margin-top: calc(-1 * var(--screen-top));
+  padding-top: var(--screen-top);
+  background: var(--bg);
   margin-bottom: -4px;
   display: flex;
   align-items: center;
@@ -261,48 +273,96 @@ button:disabled {
   color: var(--t1);
 }
 
+/* Adding a device is the main action here. Its fill lines up with the cards below. */
+#addBtn {
+  margin-left: 4px;
+  margin-right: 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 /* Tab bar, built like the segmented controls in the desktop Hub */
+/* Floats above the content, which scrolls on behind it and shows around it. */
 .tabBar {
-  flex: none;
+  position: absolute;
+  z-index: 6;
+  inset: auto 0 calc(12px + var(--safe-bottom));
   width: calc(100% - 32px);
   max-width: 488px;
-  margin: 8px auto calc(12px + var(--safe-bottom));
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 auto;
+  display: flex;
   gap: 4px;
-  padding: 6px;
-  border-radius: var(--radius);
-  background: var(--s1);
+  padding: 7px;
+  border-radius: 999px;
+  background: var(--s2);
 }
 
 .tabBtn {
   position: relative;
-  min-width: 0;
-  height: 50px;
+  min-width: 48px;
+  flex: 1 1 0;
+  height: 54px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  border-radius: var(--inner);
+  gap: 0;
+  overflow: hidden;
+  border-radius: 999px;
   color: var(--t3);
-  font-size: clamp(10px, 3vw, 11.5px);
+  font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
+  transition:
+    flex-grow 0.2s var(--ease),
+    background-color 0.16s var(--ease),
+    color 0.16s var(--ease);
+}
+
+.tabBtn .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.tabLabel {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    max-width 0.2s var(--ease),
+    margin-left 0.2s var(--ease),
+    opacity 0.14s var(--ease),
+    transform 0.2s var(--ease);
 }
 
 .tabBtn[aria-current='page'] {
+  flex-grow: 1.8;
   background: var(--s3);
   color: var(--t1);
   font-weight: 600;
 }
 
+.tabBtn[aria-current='page'] .tabLabel {
+  max-width: 100px;
+  margin-left: 8px;
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* The dot sits on the corner of the icon, with or without the label beside it. */
+.tabIcon {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
 .tabBadge {
   position: absolute;
-  top: 8px;
-  left: calc(50% + 12px);
-  width: 6px;
-  height: 6px;
+  top: -2px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -384,6 +444,36 @@ button:disabled {
   gap: 8px;
 }
 
+.shareManual {
+  align-self: flex-start;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--t2);
+  font-size: 13.5px;
+}
+
+.shareManual .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--t3);
+  transition: transform 0.2s var(--ease);
+}
+
+.shareManual[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+/* Flags are as wide as the icon beside "System". */
+.menuFlag {
+  width: 20px;
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
+}
+
 /* What to type on the other device: label on the left, value on the right. */
 .shareFacts {
   display: grid;
@@ -422,10 +512,80 @@ button:disabled {
   padding: 6px;
 }
 
+.deviceSwipe {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--inner);
+  touch-action: pan-y;
+}
+
+.deviceActions {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  pointer-events: none;
+}
+
+.deviceActionsStart {
+  justify-content: flex-start;
+}
+
+.deviceActionsEnd {
+  justify-content: flex-end;
+}
+
+.deviceSwipe.isOpen .deviceActions {
+  pointer-events: auto;
+}
+
+.deviceSwipe.showStart .deviceActionsEnd,
+.deviceSwipe.showEnd .deviceActionsStart {
+  visibility: hidden;
+}
+
+.deviceAction {
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--inner);
+  background: var(--s2);
+  color: var(--t1);
+}
+
+.deviceAction .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.deviceActionLabel {
+  display: none;
+}
+
+.deviceAction.accent {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.deviceAction.danger {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+
 /* Icons stand on their own, without a filled tile. */
 .iconTile {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex: none;
   display: grid;
   place-items: center;
@@ -433,16 +593,40 @@ button:disabled {
 }
 
 .iconTile .icon {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
 .iconTile img {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: block;
   border-radius: var(--radius-sm);
   object-fit: cover;
+}
+
+/* A newer version is waiting. The ring in the colour of the card sets it apart from the icon. */
+.iconTile {
+  position: relative;
+}
+
+.updateBadge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--s1);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.updateBadge .icon {
+  width: 10px;
+  height: 10px;
 }
 
 .iconTile.isOffline {
@@ -551,6 +735,161 @@ button:disabled {
   }
 }
 
+.networkMap {
+  padding: 0 12px 12px;
+  border-radius: var(--radius);
+  background: var(--s1);
+}
+
+.networkMap.isClosed {
+  padding-bottom: 0;
+}
+
+.networkMapHead {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.networkMapHead .groupLabel {
+  flex: 1;
+  margin: 0;
+}
+
+.networkMapHead .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--t3);
+  transform: rotate(180deg);
+  transition: transform 0.2s var(--ease);
+}
+
+.networkMap.isClosed .networkMapHead .icon {
+  transform: none;
+}
+
+.networkMapBody {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.2s var(--ease),
+    opacity 0.2s var(--ease),
+    visibility 0.2s;
+}
+
+.networkMap.isClosed .networkMapBody {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Lets the row shrink, although the map has a fixed height. */
+.networkMapClip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.networkMap.isClosed .networkMapLegend {
+  opacity: 0;
+}
+
+.networkMapLegend {
+  transition: opacity 0.2s var(--ease);
+  color: var(--t3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.networkMapCanvas {
+  position: relative;
+  height: 176px;
+  overflow: hidden;
+  border-radius: var(--inner);
+  background: var(--bg);
+}
+
+.networkMapCanvas.isTall {
+  height: 264px;
+}
+
+.networkMapCanvas > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.networkMapEdge {
+  stroke: var(--t4);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.networkMapEdge.isSame {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.networkMapEdge.isOffline {
+  stroke-dasharray: 3 3;
+}
+
+.networkMapNode {
+  position: absolute;
+  width: 84px;
+  min-height: 57px;
+  padding: 7px 5px 6px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--inner);
+  background: var(--s2);
+  color: var(--t1);
+  text-align: center;
+}
+
+button.networkMapNode:active:not(:disabled) {
+  transform: translate(-50%, -50%);
+}
+
+.networkMapNode.isOffline {
+  color: var(--t3);
+}
+
+.networkMapNode.isLocal {
+  background: var(--s3);
+}
+
+.networkMapNode .nodeIcon {
+  display: flex;
+  justify-content: center;
+}
+
+.networkMapNode.isOffline .nodeIcon {
+  color: var(--t3);
+}
+
+.networkMapNode .nodeName,
+.networkMapNode .nodeState {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.networkMapNode .nodeName {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.networkMapNode .nodeState {
+  color: var(--t3);
+  font-size: 10px;
+}
+
 .deviceRow,
 .settingRow {
   width: 100%;
@@ -571,9 +910,22 @@ button:disabled {
 }
 
 .deviceRow {
+  position: relative;
+  z-index: 1;
   gap: 4px;
   padding-right: 4px;
+  background: var(--s1);
   -webkit-touch-callout: none;
+  touch-action: pan-y;
+  transition: transform 0.24s var(--ease);
+}
+
+.deviceRow.sharedPhone {
+  padding-right: 52px; /* it has no menu, but its button lines up with the others */
+}
+
+.deviceRow.isDragging {
+  transition: none;
 }
 
 .deviceMain {
@@ -721,7 +1073,7 @@ button:disabled {
 
 /* Buttons and switch */
 .btn {
-  height: 40px;
+  height: 44px;
   flex: none;
   padding: 0 14px;
   display: inline-flex;
@@ -735,8 +1087,8 @@ button:disabled {
 }
 
 .btn .icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .btnNeutral {
@@ -759,6 +1111,10 @@ button:disabled {
   height: 44px;
   padding: 0;
   color: var(--t3);
+}
+
+.btnIcon.btnAccent {
+  color: var(--accent-ink);
 }
 
 .groupHead .btn {
@@ -814,16 +1170,99 @@ button:disabled {
 }
 
 .promptCard {
-  padding: 16px;
+  padding: 6px;
+}
+
+.promptTop {
+  display: flex;
+  align-items: center;
+}
+
+.promptHead {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--inner);
+  text-align: left;
+}
+
+.promptHead:active {
+  background: var(--s2);
+}
+
+.promptQuick {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  transition: opacity 0.2s var(--ease);
+}
+
+.promptQuick .btnNeutral {
+  color: var(--t1);
+}
+
+/* The open card has the same buttons with their names. */
+.promptCard.isOpen .promptQuick {
+  opacity: 0;
+}
+
+.promptArrow {
+  width: 40px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--t3);
+}
+
+.promptArrow .icon {
+  transition: transform 0.2s var(--ease);
+}
+
+.promptCard.isOpen .promptArrow .icon {
+  transform: rotate(180deg);
+}
+
+.promptBody {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.2s var(--ease),
+    opacity 0.2s var(--ease),
+    visibility 0.2s;
+}
+
+.promptCard.isOpen .promptBody {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  /* Visible at once, because a hidden field cannot take the focus. */
+  transition:
+    grid-template-rows 0.2s var(--ease),
+    opacity 0.2s var(--ease);
+}
+
+.promptContent {
+  min-height: 0;
+  padding: 0 10px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow: hidden;
 }
 
-.promptTitle {
-  font-size: 15.5px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.promptContent > :first-child {
+  margin-top: 6px;
+}
+
+.promptContent > :last-child {
+  margin-bottom: 10px;
 }
 
 .promptImage {
@@ -1329,7 +1768,10 @@ button:disabled {
   }
 
   .tabBar {
+    position: static;
+    flex: none;
     order: -1;
+    background: var(--s1);
     width: calc(clamp(168px, 23vw, 200px) + var(--safe-left));
     margin: 0;
     padding: max(8px, var(--safe-top)) 8px max(8px, var(--safe-bottom)) calc(8px + var(--safe-left));
@@ -1364,14 +1806,29 @@ button:disabled {
     background: var(--s2);
   }
 
-  .tabBadge {
-    position: static;
-    margin-left: auto;
+  .tabBtn {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    border-radius: var(--inner);
+  }
+
+  .tabBtn[aria-current='page'] {
+    flex-grow: 1;
+  }
+
+  .tabLabel,
+  .tabBtn[aria-current='page'] .tabLabel {
+    max-width: none;
+    margin-left: 0;
+    opacity: 1;
+    transform: none;
   }
 
   .screen {
     max-width: 760px;
-    padding: max(8px, var(--safe-top)) calc(20px + var(--safe-right)) max(16px, var(--safe-bottom)) 20px;
+    --screen-top: max(8px, var(--safe-top));
+    padding: var(--screen-top) calc(20px + var(--safe-right)) var(--screen-bottom) 20px;
+    --screen-bottom: max(16px, var(--safe-bottom));
     gap: 16px;
   }
 
@@ -1400,8 +1857,12 @@ button:disabled {
     min-height: 52px;
   }
 
-  .deviceRow + .deviceRow {
+  .deviceSwipe + .deviceSwipe {
     border-top: 1px solid var(--s2);
+    border-radius: 0;
+  }
+
+  .deviceSwipe + .deviceSwipe .deviceRow {
     border-radius: 0;
   }
 

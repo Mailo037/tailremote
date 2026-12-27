@@ -47,6 +47,17 @@
             <span id="errorBannerText"></span>
             <button id="errorRetryBtn" class="btn btnNeutral" type="button"></button>
           </div>
+          <section id="devicesNetworkMap" class="networkMap" hidden aria-live="polite">
+            <button id="networkMapToggle" class="networkMapHead" type="button" aria-expanded="true" aria-controls="networkMapBody">
+              <span id="networkMapTitle" class="groupLabel" data-i18n="network.mapTitle"></span>
+              <span id="networkMapLegend" class="networkMapLegend"></span>
+              <span class="iconSlot" data-icon="chevronDown"></span>
+            </button>
+            <div id="networkMapBody" class="networkMapBody">
+              <div class="networkMapClip"><div id="networkMapCanvas" class="networkMapCanvas"></div></div>
+            </div>
+          </section>
+
 
           <section id="deviceSection" class="group">
             <div class="groupHead">
@@ -57,13 +68,14 @@
           </section>
 
           <section id="emptyState" class="card emptyState" hidden>
+            <span class="iconTile"><span class="iconSlot" data-icon="brand"></span></span>
             <div>
               <h2 class="emptyTitle" data-i18n="empty.title"></h2>
               <p class="emptySub" data-i18n="empty.sub"></p>
             </div>
             <div class="cardActions">
               <button id="emptyScanBtn" class="btn btnAccent" type="button"><span class="iconSlot" data-icon="scan"></span><span data-i18n="action.scanQr"></span></button>
-              <button id="emptyAddBtn" class="btn btnNeutral" type="button" data-i18n="action.addHost"></button>
+              <button id="emptyAddBtn" class="btn btnNeutral" type="button"><span class="iconSlot" data-icon="plus"></span><span data-i18n="action.addHost"></span></button>
             </div>
           </section>
         </main>
@@ -75,6 +87,7 @@
 
           <div id="promptList" class="promptList"></div>
           <section id="promptsEmpty" class="card emptyState">
+            <span class="iconTile"><span class="iconSlot" data-icon="shield"></span></span>
             <div>
               <h2 class="emptyTitle" data-i18n="prompts.empty"></h2>
               <p class="emptySub" data-i18n="prompts.emptySub"></p>
@@ -104,24 +117,6 @@
             </div>
             <p class="groupNote" data-i18n="prompts.notifySub"></p>
           </section>
-        </main>
-
-        <main id="screenUpdates" class="screen" hidden>
-          <header class="topBar">
-            <h1 class="screenTitle" data-i18n="nav.updates"></h1>
-            <div class="topActions">
-              <button id="updatesRefreshBtn" class="iconBtn" type="button" data-i18n-label="update.check"><span class="iconSlot" data-icon="refresh"></span></button>
-            </div>
-          </header>
-
-          <section id="hostUpdates" class="group">
-            <div class="groupHead">
-              <h2 class="groupLabel" data-i18n="updates.pcs"></h2>
-              <button id="updateAllBtn" class="btn btnNeutral" type="button" data-i18n="updates.all" hidden></button>
-            </div>
-            <div id="hostUpdateList" class="card listCard"></div>
-          </section>
-          <p id="updatesEmpty" class="card emptyState" data-i18n="empty.title" hidden></p>
         </main>
 
         <main id="screenSettings" class="screen" hidden>
@@ -161,6 +156,16 @@
                 </span>
                 <span class="iconSlot" data-icon="chevronDown"></span>
               </button>
+              <div id="phonePresenceRow" class="settingRow">
+                <div class="iconTile"><span class="iconSlot" data-icon="phone"></span></div>
+                <div class="rowInfo">
+                  <span id="phonePresenceLabel" class="rowTitle" data-i18n="setting.phonePresence"></span>
+                  <span class="rowSub" data-i18n="setting.phonePresenceSub"></span>
+                </div>
+                <button id="phonePresenceToggle" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="phonePresenceLabel">
+                  <span class="switchKnob"></span>
+                </button>
+              </div>
             </div>
           </section>
 
@@ -177,6 +182,7 @@
                   <span id="shareSub" class="rowSub"></span>
                 </div>
               </div>
+              <button id="shareManual" class="shareManual" type="button" aria-controls="shareFacts" aria-expanded="false" hidden><span data-i18n="share.manual"></span><span class="iconSlot" data-icon="chevronDown"></span></button>
               <dl id="shareFacts" class="shareFacts" hidden></dl>
               <div class="cardActions">
                 <button id="shareStart" class="btn btnNeutral" type="button" data-i18n="share.start"></button>
@@ -283,10 +289,9 @@
 
       <nav class="tabBar" data-i18n-label="nav.label">
         <div class="sidebarBrand brand"><span class="iconSlot" data-icon="brand"></span>TailRemote</div>
-        <button id="tabDevices" class="tabBtn" type="button" aria-current="page"><span class="iconSlot" data-icon="brand"></span><span data-i18n="nav.devices"></span></button>
-        <button id="tabRequests" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="shield"></span><span data-i18n="nav.requests"></span><span id="requestsBadge" class="tabBadge" hidden></span></button>
-        <button id="tabUpdates" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="download"></span><span data-i18n="nav.updates"></span><span id="updatesBadge" class="tabBadge" hidden></span></button>
-        <button id="tabSettings" class="tabBtn" type="button" aria-current="false"><span class="iconSlot" data-icon="settings"></span><span data-i18n="nav.settings"></span><span id="settingsBadge" class="tabBadge" hidden></span></button>
+        <button id="tabDevices" class="tabBtn" type="button" aria-current="page" data-i18n-label="nav.devices"><span class="iconSlot" data-icon="brand"></span><span class="tabLabel" data-i18n="nav.devices"></span></button>
+        <button id="tabRequests" class="tabBtn" type="button" aria-current="false" data-i18n-label="nav.requests"><span class="tabIcon"><span class="iconSlot" data-icon="shield"></span><span id="requestsBadge" class="tabBadge" hidden></span></span><span class="tabLabel" data-i18n="nav.requests"></span></button>
+        <button id="tabSettings" class="tabBtn" type="button" aria-current="false" data-i18n-label="nav.settings"><span class="tabIcon"><span class="iconSlot" data-icon="settings"></span><span id="settingsBadge" class="tabBadge" hidden></span></span><span class="tabLabel" data-i18n="nav.settings"></span></button>
       </nav>
     </div>
 
@@ -328,7 +333,7 @@
         <p id="sheetError" class="sheetError" hidden></p>
         <div class="sheetActions">
           <button id="sheetCancelBtn" class="btn btnNeutral" type="button" data-i18n="action.cancel"></button>
-          <button id="sheetSaveBtn" class="btn btnAccent" type="submit" data-i18n="action.save"></button>
+          <button id="sheetSaveBtn" class="btn btnAccent" type="submit"><span class="iconSlot" data-icon="check"></span><span data-i18n="action.save"></span></button>
         </div>
       </form>
     </div>
@@ -366,7 +371,7 @@
         </div>
         <div class="qrFooter">
           <p id="qrStatusText" class="qrStatus"></p>
-          <button id="qrPhotoBtn" class="btn btnNeutral qrPhotoBtn" type="button" data-i18n="qr.fromPhoto"></button>
+          <button id="qrPhotoBtn" class="btn btnNeutral qrPhotoBtn" type="button"><span class="iconSlot" data-icon="image"></span><span data-i18n="qr.fromPhoto"></span></button>
           <input id="qrPhotoInput" type="file" accept="image/*" hidden />
         </div>
       </div>

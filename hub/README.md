@@ -4,11 +4,11 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 
 ## Architecture
 
-- **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, and viewer access. A sidebar switches between Share, Devices, Access, Notifications, Updates, and Settings. Versions and app updates are in Settings → About.
+- **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, and viewer access. A sidebar switches between Share, Devices, Access, Notifications, and Settings. Device versions and update actions are shown in Devices. The local app update is in Settings → About.
   - `ui/alert.html` and `ui/alert.js`: the small window for approval prompts of other PCs.
   - `ui/device-map.js` draws the map on the Devices page. `ui/map-layout.js` places everything so that nothing covers anything else. `ui/paths.js` holds the rules: which addresses of a device are in the same network, and which path a connection takes.
   - `ui/window-icon.js` adds the chosen name and icon of a device to the address of its viewer window, for the title and the taskbar.
-  - `ui/versions.js` holds the version rules of the Updates page: which device has an update, and what its update is doing.
+  - `ui/versions.js` holds the version rules used by the Devices list: which device has an update, and what its update is doing.
   - `ui/i18n/` holds one pack per language. Every pack needs the same keys; `tests/hub-ui.test.mjs` checks this. Write "PC" for the computer the Hub runs on: on macOS it is shown as "Mac".
 - **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to the local host, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and shows a tray icon when no host is installed next to it.
   - `src/alerts.rs`: waits for approval prompts of other PCs and opens the window for them.
@@ -53,9 +53,13 @@ A prompt that is still open after a reply gets a new revision with the same id. 
 
 There the Android app uses `POST /api/link/hello` and `POST /api/link`, which encrypt every request and answer (`windows/host/HostLink.h` describes how, `android/src/com/tailremote/viewer/HostLink.java` is the other side). The app gets the fingerprint of the PC's key from the QR code: `HTTP://<ip>:<port>/T/<passcode>.<fingerprint>`. The PC knows a phone by the fingerprint of the phone's key, which is its id in `uacPeers`. Every request also needs the current passcode. Only Windows hosts have these routes.
 
+## Phones that share their screen
+
+While an Android phone shares its screen, it tells every saved Windows PC so every 25 seconds: with the action `share` through `POST /api/link`, or with `POST /api/phone/share` through Tailscale. Both carry `{"port", "code"}`, and port `0` ends it. The PC takes the address from the connection, keeps the phone only in memory, and forgets it after 75 seconds of silence. `/api/status` then has `sharedPhones` as `{"id", "name", "lan", "url"}`, only for the Hub, which lists the phone with **Connect**. Other phones that use the encrypted link get the same list as `phones` in their `status` answer.
+
 ## Updating other devices
 
-The Updates page reads `/api/status` of every device that is online. To update one, the Hub asks for access like a viewer does, so the device needs to give this PC full control. If the device is set to **Ask first**, someone has to allow it there once.
+The Devices list reads `/api/status` of every device that is online and shows its version and update action in the same row. To update one, the Hub asks for access like a viewer does, so the device needs to give this PC full control. If the device is set to **Ask first**, someone has to allow it there once.
 
 ## Turning other devices off and on
 

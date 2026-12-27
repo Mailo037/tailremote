@@ -468,6 +468,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 rows.pushObj().set("id", phone.id).set("name", phone.name).set("dns", phone.dns);
             for (const auto& phone : lanPhones)
                 rows.pushObj().set("id", phone.id).set("name", phone.name).set("lan", true);
+            // With the code, so only for the user of this PC.
+            writeSharedPhones(state, payload.addArr("sharedPhones"));
             state.hubSeenAtMs.store(GetTickCount64(), std::memory_order_relaxed);
         }
         return doc;

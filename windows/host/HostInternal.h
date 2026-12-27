@@ -42,6 +42,15 @@ struct LanPhone {
     std::string id;
     std::string name;
 };
+// A phone that shares its screen right now. Only in memory, and gone soon after the phone falls silent.
+struct SharedPhone {
+    std::string id;
+    std::string name;
+    std::string address;
+    std::string code;
+    int port = 0;
+    uint64_t seenAtMs = 0;
+};
 struct HostState {
     bool test = false;
     bool physicalModes = false;
@@ -71,6 +80,7 @@ struct HostState {
     std::vector<std::string> uacPeers;
     // Phones that used the passcode of this PC, so the Hub can offer them.
     std::vector<LanPhone> lanPhones;
+    std::vector<SharedPhone> sharedPhones;
     HostLink link;
     // Last time the Hub asked for the status, so an automatic update can open it again.
     std::atomic<uint64_t> hubSeenAtMs{0};
@@ -150,6 +160,9 @@ Outcome updateTailscale(HostState& state);
 // Requests of the Android app in the local network.
 void loadLink(HostState& state);
 void registerLinkRoutes(http::Server& srv, HostState& state);
+void registerPhoneRoutes(http::Server& srv, HostState& state);
+// Without the phone that asks.
+void writeSharedPhones(HostState& state, MutJsonVal arr, const std::string& except = {});
 // 200, 401 or 429. Wrong passcodes count for the limit of this device.
 int checkDirectToken(HostState& state, const Req& req, const std::string& token);
 void writeAccessStatusLocked(HostState& state, MutJsonVal payload);

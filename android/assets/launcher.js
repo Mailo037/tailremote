@@ -2,7 +2,7 @@ import { installGestures } from './gestures.js';
 import { createInfoScreen, hostStatus } from './info.js';
 import { createPromptsScreen } from './prompts.js';
 import { followRun, hasWakeRoute, readLan, startRun, wakeRelays } from './power.js';
-import { createShareCard } from './share.js';
+import { createShareCard, readSharedPhones } from './share.js';
 import { isNewerVersion, lanKey, updateRow, updateTarget } from './updates.js';
 
 export const DICT = {
@@ -39,15 +39,23 @@ export const DICT = {
     'setting.autoConnect': 'Connect automatically',
     'setting.autoConnectSub': 'As soon as the app opens',
     'setting.device': 'Start device',
+    'setting.phonePresence': 'Show this phone (beta)',
+    'setting.phonePresenceSub': 'Let TailRemote PCs on your list see this phone',
     'setting.connection': 'Connection',
     'devices.title': 'My devices',
+    'network.mapTitle': 'Network',
+    'network.legend': 'Blue means same network',
+    'network.thisPhone': 'This phone',
+    'network.same': 'Same network',
+    'network.other': 'Other network',
     'nav.label': 'Main navigation',
     'nav.devices': 'Devices',
     'nav.settings': 'Settings',
     'nav.requests': 'Requests',
-    'nav.updates': 'Updates',
     'prompts.empty': 'No open prompts',
     'prompts.emptySub': 'When Windows asks for a password, a PIN, or your approval on one of your PCs, answer it here.',
+    'prompts.asks': 'Asks for approval',
+    'prompts.asksCode': 'Asks for a password',
     'prompts.title': '{name} asks for approval',
     'prompts.code': 'Enter password or PIN',
     'prompts.codeNote': 'Typed into the prompt on {name}, never saved.',
@@ -72,7 +80,10 @@ export const DICT = {
     'share.group': 'This phone',
     'share.title': 'Share this screen',
     'share.beta': 'Beta',
-    'share.idle': 'Watch this phone on another device. View only, without sound for now.',
+    'share.idle': 'Your PCs then list this phone, ready to connect. View only, without sound for now.',
+    'share.told': 'Now in the list on {names}. Press Connect there.',
+    'share.manual': 'Address and code for other devices',
+    'share.phone': 'Shares its screen',
     'share.waiting': 'Open the address on the other device and enter the code.',
     'share.watched': '{name} is watching',
     'share.offline': 'Connect this phone to Wi-Fi or Tailscale so that others can reach it.',
@@ -115,6 +126,7 @@ export const DICT = {
     'action.refresh': 'Refresh',
     'action.close': 'Close',
     'action.more': 'Options for {name}',
+    'action.options': 'Options',
     'qr.torch': 'Flashlight',
     'status.online': 'Online',
     'status.offline': 'Offline',
@@ -239,15 +251,23 @@ export const DICT = {
     'setting.autoConnect': 'Automatisch verbinden',
     'setting.autoConnectSub': 'Sobald die App geöffnet wird',
     'setting.device': 'Startgerät',
+    'setting.phonePresence': 'Dieses Handy anzeigen (Beta)',
+    'setting.phonePresenceSub': 'TailRemote-PCs in deiner Liste dürfen dieses Handy sehen',
     'setting.connection': 'Verbindung',
     'devices.title': 'Meine Geräte',
+    'network.mapTitle': 'Netzwerk',
+    'network.legend': 'Blau bedeutet gleiches Netzwerk',
+    'network.thisPhone': 'Dieses Handy',
+    'network.same': 'Gleiches Netzwerk',
+    'network.other': 'Anderes Netzwerk',
     'nav.label': 'Hauptnavigation',
     'nav.devices': 'Geräte',
     'nav.settings': 'Einstellungen',
     'nav.requests': 'Anfragen',
-    'nav.updates': 'Updates',
     'prompts.empty': 'Keine offenen Abfragen',
     'prompts.emptySub': 'Fragt Windows auf einem deiner PCs nach Passwort, PIN oder Bestätigung, antwortest du hier.',
+    'prompts.asks': 'Fragt nach Bestätigung',
+    'prompts.asksCode': 'Fragt nach Passwort',
     'prompts.title': '{name} fragt nach Bestätigung',
     'prompts.code': 'Passwort oder PIN eingeben',
     'prompts.codeNote': 'Wird auf {name} in die Abfrage getippt und nie gespeichert.',
@@ -272,7 +292,10 @@ export const DICT = {
     'share.group': 'Dieses Handy',
     'share.title': 'Bildschirm freigeben',
     'share.beta': 'Beta',
-    'share.idle': 'Sieh dieses Handy auf einem anderen Gerät. Vorerst nur zum Ansehen und ohne Ton.',
+    'share.idle': 'Deine PCs zeigen dieses Handy dann in der Liste, bereit zum Verbinden. Vorerst nur zum Ansehen und ohne Ton.',
+    'share.told': 'Steht jetzt in der Liste auf {names}. Klicke dort auf Verbinden.',
+    'share.manual': 'Adresse und Code für andere Geräte',
+    'share.phone': 'Teilt den Bildschirm',
     'share.waiting': 'Öffne die Adresse auf dem anderen Gerät und gib den Code ein.',
     'share.watched': '{name} schaut zu',
     'share.offline': 'Verbinde dieses Handy mit WLAN oder Tailscale, damit andere es erreichen.',
@@ -315,6 +338,7 @@ export const DICT = {
     'action.refresh': 'Aktualisieren',
     'action.close': 'Schließen',
     'action.more': 'Optionen für {name}',
+    'action.options': 'Optionen',
     'qr.torch': 'Taschenlampe',
     'status.online': 'Online',
     'status.offline': 'Offline',
@@ -563,6 +587,7 @@ export function pickLanguage(chosen, system) {
 }
 
 const LANGUAGE_NAMES = { en: 'English', de: 'Deutsch' };
+const LANGUAGE_FLAGS = { en: '🇬🇧', de: '🇩🇪' };
 let lang = pickLanguage('', navigator.language);
 
 function t(key, vars) {
@@ -580,7 +605,7 @@ const STORAGE_HOSTS = 'tailremote.mobile.hosts';
 const STORAGE_SETTINGS = 'tailremote.mobile.settings';
 
 let hosts = [];
-let settings = { autoConnect: false, defaultHostId: '', language: '' };
+let settings = { autoConnect: false, defaultHostId: '', language: '', phonePresence: false, mapClosed: false };
 const statusById = new Map();
 const updateBusyIds = new Set();
 let tailscaleStatus = { state: 'unknown', installed: false, ip: '' };
@@ -597,7 +622,7 @@ let selectedIcon = '';
 let selectedCustomImage = '';
 let lastFailedUrl = '';
 let toastTimer = 0;
-const SCREENS = { devices: 'Devices', requests: 'Requests', updates: 'Updates', settings: 'Settings' };
+const SCREENS = { devices: 'Devices', requests: 'Requests', settings: 'Settings' };
 const SCREEN_ORDER = Object.keys(SCREENS);
 let activeScreen = 'devices'; // or `info`, which belongs to the Devices tab
 let gestures = null;
@@ -610,6 +635,7 @@ const REFRESH_MAX_MS = 6000;
 const changedAt = new Map();
 const CHANGE_MS = 1800;
 let openPrompts = 0;
+let openSwipeRow = null;
 
 let appUpdateState = {
   currentVersion: '',
@@ -726,9 +752,11 @@ function loadData() {
       autoConnect: Boolean(parsed?.autoConnect),
       defaultHostId: typeof parsed?.defaultHostId === 'string' ? parsed.defaultHostId : '',
       language: DICT[parsed?.language] ? parsed.language : '',
+      phonePresence: Boolean(parsed?.phonePresence),
+      mapClosed: Boolean(parsed?.mapClosed),
     };
   } catch {
-    settings = { autoConnect: false, defaultHostId: '', language: '' };
+    settings = { autoConnect: false, defaultHostId: '', language: '', phonePresence: false, mapClosed: false };
   }
 }
 
@@ -877,6 +905,7 @@ const promptsScreen = createPromptsScreen({
   hostLabel,
   hostVersion: (host) => statusById.get(host.id)?.version || host.version || '',
   createHostIcon,
+  createIcon,
   saveData,
   onCount(count) {
     $('requestsBadge').hidden = count === 0;
@@ -896,6 +925,12 @@ function renderAutoConnect() {
   if (!target) return;
   $('autoConnectTarget').textContent = hostLabel(target);
   $('autoConnectIcon').replaceChildren(createHostIcon(target));
+}
+
+function renderPhonePresence() {
+  const toggle = $('phonePresenceToggle');
+  if (!toggle) return;
+  toggle.setAttribute('aria-checked', String(Boolean(settings.phonePresence)));
 }
 
 function renderTailscale() {
@@ -1044,10 +1079,61 @@ function createHostAction(host, online = statusById.get(host.id)?.state === 'onl
   return btn;
 }
 
+/** The line below the name. A status can blink; everything else is plain text. */
+function hostSubLine(host, state, status, updateView, updateBusy) {
+  if (powerRuns.has(host.id) || (state.state !== 'online' && !updatesRunning.has(host.id))) return { status };
+  if (updateView.error || updateBusy) {
+    return {
+      text: t(updateView.key, { name: hostLabel(host), ...updateView.vars }),
+      tone: updateView.error ? 'isError' : 'isAccent',
+    };
+  }
+  if (updateView.canUpdate) return { text: `v${updateView.vars.ver} → v${updateView.vars.next}` };
+  return {
+    status: state.networkKnown ? { ...status, key: state.sameNetwork ? 'network.same' : 'network.other' } : status,
+    more: state.version ? `v${state.version}` : '',
+  };
+}
+
 function createHostRow(host) {
   const state = statusById.get(host.id) || { state: 'offline' };
   const online = state.state === 'online';
   const status = hostStatusOf(host);
+  const updateView = updateRow(host, state, appUpdateState.latestVersion, updatesRunning.has(host.id));
+  const updateBusy = updatesRunning.has(host.id)
+    || ['checking', 'downloading', 'verifying', 'installing'].includes(state.updateState);
+
+  const swipe = document.createElement('div');
+  swipe.className = 'deviceSwipe';
+  const startActions = document.createElement('div');
+  startActions.className = 'deviceActions deviceActionsStart';
+  const endActions = document.createElement('div');
+  endActions.className = 'deviceActions deviceActionsEnd';
+
+  const editAction = createDeviceAction(t('action.editHost'), 'edit', '', () => openHostSheet(host));
+  let confirmRemove = false;
+  const removeAction = createDeviceAction(t('action.remove'), 'remove', 'danger', () => {
+    if (!confirmRemove) {
+      confirmRemove = true;
+      showToast(t('action.confirmRemove'));
+      return false;
+    }
+    hosts = hosts.filter((item) => item.id !== host.id);
+    if (settings.defaultHostId === host.id) settings.defaultHostId = hosts[0]?.id || '';
+    if (hosts.length === 0) settings.autoConnect = false;
+    saveData();
+    renderHosts();
+  });
+  startActions.append(editAction, removeAction);
+
+  if (online) {
+    endActions.append(createDeviceAction(t('action.connect'), 'connect', 'accent', () => connectToHost(host)));
+  } else if (canWake(host)) {
+    endActions.append(createDeviceAction(t('power.wake'), 'power', 'accent', () => powerHost(host, 'wake')));
+  }
+  if (!endActions.children.length) {
+    endActions.append(createDeviceAction(t('action.options'), 'more', '', () => openHostMenu(host)));
+  }
 
   const row = document.createElement('div');
   row.className = 'deviceRow';
@@ -1058,26 +1144,36 @@ function createHostRow(host) {
   const tile = document.createElement('span');
   tile.className = 'iconTile' + (online ? '' : ' isOffline');
   tile.append(createHostIcon(host));
+  // The update itself is in the menu of the PC.
+  if (updateView.canUpdate && !updateBusy) {
+    const badge = element('span', 'updateBadge');
+    badge.append(createIcon('download'));
+    tile.append(badge);
+  }
   const info = document.createElement('span');
   info.className = 'rowInfo';
   const title = document.createElement('span');
   title.className = 'rowTitle';
   title.textContent = hostLabel(host);
+  const line = hostSubLine(host, state, status, updateView, updateBusy);
   const sub = document.createElement('span');
-  sub.className = 'rowSub statusLine';
-  const word = element('span', `stateText ${status.tone}`, t(status.key));
-  const changed = Date.now() - (changedAt.get(host.id) || 0);
-  if (changed < CHANGE_MS) {
-    // The list is built anew with every answer. The delay lets the blinking go on where it was.
-    word.classList.add('changed');
-    word.style.animationDelay = `-${changed}ms`;
+  sub.className = 'rowSub statusLine' + (line.tone ? ' ' + line.tone : '');
+  if (line.status) {
+    const word = element('span', `stateText ${line.status.tone}`, t(line.status.key));
+    const changed = Date.now() - (changedAt.get(host.id) || 0);
+    if (changed < CHANGE_MS) {
+      // The list is built anew with every answer. The delay lets the blinking go on where it was.
+      word.classList.add('changed');
+      word.style.animationDelay = `-${changed}ms`;
+    }
+    sub.append(word);
+    if (line.more) sub.append(element('span', 'statusMore', `· ${line.more}`));
+  } else {
+    sub.append(element('span', 'statusMore', line.text));
   }
-  sub.append(word);
-  const version = status.tone === 'on' && state.version ? `v${state.version}` : '';
-  if (version) sub.append(element('span', 'statusMore', `· ${version}`));
   info.append(title, sub);
   main.append(tile, info);
-  main.setAttribute('aria-label', `${hostLabel(host)}, ${[t(status.key), version].filter(Boolean).join(' · ')}`);
+  main.setAttribute('aria-label', `${hostLabel(host)}, ${line.status ? [t(line.status.key), line.more].filter(Boolean).join(' · ') : line.text}`);
   main.onclick = () => connectToHost(host);
   row.append(main);
 
@@ -1093,75 +1189,136 @@ function createHostRow(host) {
   row.append(more);
 
   attachLongPress(row, () => openHostMenu(host));
+  swipe.append(startActions, row, endActions);
+  attachSwipeActions(swipe, row, startActions, endActions);
+  return swipe;
+}
+
+/** Another phone that shares its screen, as one of the PCs reported it. */
+function createPhoneRow(phone) {
+  const connect = () => nativeBridge?.connectHost?.(phone.url);
+  const row = element('div', 'deviceRow sharedPhone');
+  const main = element('button', 'deviceMain');
+  main.type = 'button';
+  const tile = element('span', 'iconTile');
+  tile.append(createIcon('phone'));
+  const info = element('span', 'rowInfo');
+  info.append(element('span', 'rowTitle', phone.name), element('span', 'rowSub', t('share.phone')));
+  main.append(tile, info);
+  main.onclick = connect;
+  const btn = element('button', 'btn btnNeutral connectBtn');
+  btn.type = 'button';
+  setButton(btn, 'connect', t('action.connect'));
+  btn.onclick = connect;
+  row.append(main, btn);
   return row;
 }
 
-function createUpdateRow(host) {
-  const view = updateRow(host, statusById.get(host.id), appUpdateState.latestVersion, updatesRunning.has(host.id));
-  const row = document.createElement('div');
-  row.className = 'settingRow';
-  const icon = document.createElement('span');
-  icon.className = 'iconTile';
-  icon.append(createHostIcon(host));
-  const info = document.createElement('div');
-  info.className = 'rowInfo';
-  const title = document.createElement('span');
-  title.className = 'rowTitle';
-  title.textContent = hostLabel(host);
-  const sub = document.createElement('span');
-  sub.className = 'rowSub' + (view.accent ? ' isAccent' : '') + (view.error ? ' isError' : '');
-  sub.textContent = t(view.key, { name: hostLabel(host), ...view.vars });
-  info.append(title, sub);
-  if (typeof view.progress === 'number') {
-    const track = document.createElement('div');
-    track.className = 'progressTrack';
-    const fill = document.createElement('div');
-    fill.className = 'progressFill';
-    fill.style.width = `${view.progress}%`;
-    track.append(fill);
-    info.append(track);
-  }
-  row.append(icon, info);
-  if (view.canUpdate) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btnNeutral';
-    setButton(btn, 'download', t('update.installShort'));
-    btn.disabled = updateBusyIds.has(host.id);
-    btn.onclick = () => triggerHostUpdate(host, 'install');
-    row.append(btn);
-  }
-  return row;
-}
-
-function outdatedHosts() {
-  return hosts.filter((h) => !updatesRunning.has(h.id) && updateTarget(statusById.get(h.id), appUpdateState.latestVersion));
-}
-
-function renderUpdates() {
-  const outdated = outdatedHosts();
-  $('hostUpdates').hidden = hosts.length === 0;
-  $('updatesEmpty').hidden = hosts.length > 0;
-  $('hostUpdateList').replaceChildren(...hosts.map(createUpdateRow));
-  $('updateAllBtn').hidden = outdated.length < 2;
-  $('updatesBadge').hidden = !outdated.length;
-  $('settingsBadge').hidden = !(appUpdateState.updateAvailable && appUpdateState.apkUrl);
+function createDeviceAction(label, icon, variant, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'deviceAction' + (variant ? ' ' + variant : '');
+  button.setAttribute('aria-label', label);
+  button.append(createIcon(icon));
+  button.addEventListener('pointerdown', (event) => event.stopPropagation());
+  button.onclick = (event) => {
+    event.stopPropagation();
+    if (onClick(button) !== false) closeSwipeRow();
+  };
+  return button;
 }
 
 function renderHosts() {
   $('emptyState').hidden = hosts.length > 0;
   $('deviceSection').hidden = hosts.length === 0;
   renderAutoConnect();
+  renderPhonePresence();
   renderTailscale();
 
   const list = $('hostList');
   list.replaceChildren();
+  renderNetworkMap(hosts);
   for (const host of hosts) {
     list.append(createHostRow(host));
   }
-  renderUpdates();
+  const reported = hosts.map((host) => statusById.get(host.id)?.phones || []);
+  for (const phone of readSharedPhones(reported)) list.append(createPhoneRow(phone));
   promptsScreen.render();
   if (activeScreen === 'info') infoScreen.render();
+}
+
+/**
+ * Where everything stands, in percent: the phone in a row of its own, up to three devices in a row
+ * below it, and with more devices another row above it.
+ */
+export function networkMapLayout(count) {
+  const above = count > 3 ? Math.ceil(count / 2) : 0;
+  const rows = above ? 3 : 2;
+  const line = (n, row) => Array.from({ length: n }, (_, i) => [
+    n === 1 ? 50 : n === 2 ? 25 + i * 50 : 17 + i * 33,
+    ((row + 0.5) * 100) / rows,
+  ]);
+  return {
+    rows,
+    phone: line(1, above ? 1 : 0)[0],
+    devices: [...line(above, 0), ...line(count - above, rows - 1)],
+  };
+}
+
+function createMapNode(tag, className, [x, y], icon, name, state = '') {
+  const node = document.createElement(tag);
+  node.className = 'networkMapNode' + className;
+  node.style.left = `${x}%`;
+  node.style.top = `${y}%`;
+  for (const [part, content] of [['nodeIcon', icon], ['nodeName', name], ['nodeState', state]]) {
+    if (!content) continue;
+    const el = document.createElement('span');
+    el.className = part;
+    el.append(content);
+    node.append(el);
+  }
+  return node;
+}
+
+function renderNetworkMap(allHosts) {
+  const map = $('devicesNetworkMap');
+  const canvas = $('networkMapCanvas');
+  if (!map || !canvas) return;
+  const shown = (Array.isArray(allHosts) ? allHosts : []).slice(0, 6);
+  map.hidden = shown.length === 0;
+  map.classList.toggle('isClosed', settings.mapClosed);
+  $('networkMapToggle').setAttribute('aria-expanded', String(!settings.mapClosed));
+  canvas.replaceChildren();
+  if (!shown.length) return;
+  $('networkMapLegend').textContent = t('network.legend');
+  const { rows, phone, devices } = networkMapLayout(shown.length);
+  canvas.classList.toggle('isTall', rows === 3);
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none'); // so the lines meet the boxes, which stand in percent
+  const nodes = [createMapNode('div', ' isLocal', phone, createIcon('phone'), t('network.thisPhone'))];
+  for (const [index, host] of shown.entries()) {
+    const [x, y] = devices[index];
+    const live = statusById.get(host.id) || { state: 'offline' };
+    const online = live.state === 'online';
+    const same = online && live.networkKnown && live.sameNetwork;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', String(phone[0]));
+    line.setAttribute('y1', String(phone[1]));
+    line.setAttribute('x2', String(x));
+    line.setAttribute('y2', String(y));
+    line.setAttribute('class', `networkMapEdge${same ? ' isSame' : ''}${online ? '' : ' isOffline'}`);
+    svg.append(line);
+    const state = online
+      ? (live.latencyMs ? `${live.latencyMs} ms` : t('status.online'))
+      : t(live.state === 'checking' ? 'status.checking' : 'status.offline');
+    const node = createMapNode('button', online ? '' : ' isOffline', [x, y], createHostIcon(host), hostLabel(host), state);
+    node.type = 'button';
+    node.onclick = () => connectToHost(host);
+    nodes.push(node);
+  }
+  canvas.append(svg, ...nodes);
 }
 
 function renderIconPicker() {
@@ -1270,6 +1427,114 @@ function attachLongPress(el, onTrigger) {
   }, true);
 }
 
+function closeSwipeRow() {
+  if (!openSwipeRow) return;
+  const { row, swipe } = openSwipeRow;
+  row.classList.remove('isDragging');
+  row.classList.remove('isOpen');
+  row.style.transform = '';
+  swipe.classList.remove('isOpen');
+  swipe.classList.remove('showStart', 'showEnd');
+  openSwipeRow = null;
+}
+
+function attachSwipeActions(swipe, row, startActions, endActions) {
+  let start = null;
+  let dragging = false;
+  let suppressClick = false;
+  let offset = 0;
+
+  const widthFor = (actions) => {
+    const count = actions.children.length;
+    if (!count) return 0;
+    const buttonWidth = actions.children[0].getBoundingClientRect?.().width || 84;
+    return count * buttonWidth + (count - 1) * 4 + 8;
+  };
+  const clampOffset = (value) => {
+    const left = widthFor(startActions);
+    const right = widthFor(endActions);
+    return Math.max(-right, Math.min(left, value));
+  };
+  const setOffset = (value) => {
+    offset = clampOffset(value);
+    swipe.classList.toggle('showStart', offset > 0);
+    swipe.classList.toggle('showEnd', offset < 0);
+    row.style.transform = `translate3d(${offset}px, 0, 0)`;
+  };
+  const finish = () => {
+    if (!start) return;
+    const wasDragging = dragging;
+    const left = widthFor(startActions);
+    const right = widthFor(endActions);
+    start = null;
+    dragging = false;
+    row.classList.remove('isDragging');
+    if (!wasDragging) return;
+    const snap = offset > 0
+      ? (offset > left * 0.35 ? left : 0)
+      : (offset < -right * 0.35 ? -right : 0);
+    if (snap === 0) {
+      closeSwipeRow();
+    } else {
+      if (openSwipeRow && openSwipeRow.swipe !== swipe) closeSwipeRow();
+      openSwipeRow = { swipe, row };
+      swipe.classList.add('isOpen');
+      row.classList.add('isOpen');
+      setOffset(snap);
+    }
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 250);
+  };
+
+  swipe.addEventListener('pointerdown', (event) => {
+    if (openSwipeRow && openSwipeRow.swipe !== swipe) closeSwipeRow();
+    if (openSwipeRow?.swipe === swipe) {
+      closeSwipeRow();
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 250);
+      return;
+    }
+    start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    offset = 0;
+  });
+
+  swipe.addEventListener('pointermove', (event) => {
+    if (!start || event.pointerId !== start.id) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (!dragging) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        start = null;
+        return;
+      }
+      dragging = true;
+      row.classList.add('isDragging');
+      swipe.setPointerCapture?.(event.pointerId);
+    }
+    event.preventDefault();
+    setOffset(dx);
+  });
+
+  swipe.addEventListener('pointerup', (event) => {
+    if (start?.id === event.pointerId) finish();
+  });
+  swipe.addEventListener('pointercancel', (event) => {
+    if (start?.id === event.pointerId) {
+      start = null;
+      dragging = false;
+      row.classList.remove('isDragging');
+      closeSwipeRow();
+    }
+  });
+  swipe.addEventListener('click', (event) => {
+    if (!suppressClick) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressClick = false;
+  }, true);
+}
+
 // Fills the shared bottom menu through build(addItem, menu) and opens it.
 function openMenu(build) {
   const backdrop = $('menuBackdrop');
@@ -1322,7 +1587,10 @@ function openLanguageMenu() {
   const choices = [['', t('setting.languageSystem')], ...Object.entries(LANGUAGE_NAMES)];
   openMenu((addItem) => {
     for (const [value, label] of choices) {
+      const flag = value ? element('span', 'menuFlag', LANGUAGE_FLAGS[value]) : createIcon('phone');
+      flag.setAttribute('aria-hidden', 'true');
       addItem(label, {
+        icon: flag,
         active: settings.language === value,
         onClick: (_, __, done) => {
           settings.language = value;
@@ -1446,7 +1714,6 @@ function fillHostMenu(host, addItem, menu) {
         accent: true,
         onClick: (_, __, done) => {
           done();
-          showScreen('updates');
           triggerHostUpdate(host, 'install');
         },
       });
@@ -1555,7 +1822,8 @@ function renderAppUpdateCard() {
   $('appUpdateInstallBtn').disabled = busy;
   $('appUpdateCheckBtn').disabled = busy;
   $('appUpdateCheckBtn').classList.toggle('spinning', phase === 'checking');
-  renderUpdates();
+  $('settingsBadge').hidden = !(appUpdateState.updateAvailable && appUpdateState.apkUrl);
+  renderHosts();
 }
 
 function checkAppUpdate(manual = false) {
@@ -2046,7 +2314,11 @@ window.__onHostPingResult = (id, rawJson) => {
         updateNotes: res.updateNotes || '',
         updateError: res.updateError || '',
         power: Array.isArray(res.power) ? res.power : [],
+        phones: Array.isArray(res.phones) ? res.phones : [],
+        latencyMs: Number.isFinite(Number(res.latencyMs)) ? Number(res.latencyMs) : 0,
         lan,
+        sameNetwork: Boolean(res.sameNetwork),
+        networkKnown: Boolean(res.networkKnown),
       });
       let changed = false;
       if (Date.now() - (host.lastSeenAt || 0) > 60000) {
@@ -2139,7 +2411,7 @@ function refreshTailscaleStatus() {
   renderTailscale();
 }
 
-const REFRESH_BUTTONS = ['refreshBtn', 'wideRefreshBtn', 'updatesRefreshBtn', 'infoRefreshBtn'];
+const REFRESH_BUTTONS = ['refreshBtn', 'wideRefreshBtn', 'infoRefreshBtn'];
 
 function pingAllHosts() {
   refreshTailscaleStatus();
@@ -2212,9 +2484,6 @@ function init() {
     if (file) scanQrFromPhotoFile(file);
   });
   $('appUpdateCheckBtn').onclick = () => checkAppUpdate(true);
-  $('updateAllBtn').onclick = () => {
-    for (const host of outdatedHosts()) triggerHostUpdate(host, 'install');
-  };
   $('appUpdateInstallBtn').onclick = () => installAppUpdate();
   for (const id of REFRESH_BUTTONS) $(id).onclick = () => refreshAll();
   for (const id of ['tsActionBtn', 'tsNoticeBtn']) {
@@ -2240,6 +2509,16 @@ function init() {
     }
     saveData();
     renderAutoConnect();
+  };
+  $('networkMapToggle').onclick = () => {
+    settings.mapClosed = !settings.mapClosed;
+    saveData();
+    renderNetworkMap(hosts);
+  };
+  $('phonePresenceToggle').onclick = () => {
+    settings.phonePresence = !settings.phonePresence;
+    saveData();
+    renderPhonePresence();
   };
 
   $('customIconInput')?.addEventListener('change', async (e) => {
@@ -2302,7 +2581,7 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.11.0';
+    appUpdateState.currentVersion = '2.11.1';
   }
 
   loadData();

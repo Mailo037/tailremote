@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { FLAG_CODES } from '../hub/ui/flags.js';
 import { LANGUAGES, PACKS, matchLanguage, setPlatform, t } from '../hub/ui/i18n.js';
 import { hostTheme, isExpectedTailscaleError } from '../hub/ui/platform.js';
 import {
@@ -18,6 +19,10 @@ const placeholders = (text) => (text.match(/\{\w+\}/g) || []).sort();
 test('the Hub speaks every language of the web viewer', () => {
   assert.deepEqual(LANGUAGES.map(([code]) => code), SUPPORTED_LOCALES);
   assert.deepEqual(Object.keys(PACKS).sort(), [...SUPPORTED_LOCALES].sort());
+});
+
+test('every language has a flag', () => {
+  assert.deepEqual([...FLAG_CODES].sort(), LANGUAGES.map(([code]) => code).sort());
 });
 
 test('Hub language packs have the same keys and placeholders as English', () => {
@@ -92,7 +97,9 @@ test('the sidebar has a button and a page for each entry', () => {
   const html = read('index.html');
   const list = read('app.js').match(/const PAGES = \[([\s\S]*?)\n\];/)[1];
   const pages = [...list.matchAll(/\['(\w+)', '\w+', '(\w+)'\]/g)];
-  assert.deepEqual(pages.map((m) => m[1]), ['share', 'devices', 'access', 'alerts', 'updates', 'settings']);
+  assert.deepEqual(pages.map((m) => m[1]), ['share', 'devices', 'access', 'alerts', 'settings']);
+  assert.ok(!html.includes('updatesNavBtn'));
+  assert.ok(!html.includes('updatesPage'));
   for (const [, page, label] of pages) {
     assert.ok(html.includes(`id="${page}NavBtn"`) && html.includes(`id="${page}Page"`), page);
     assert.ok(Object.hasOwn(PACKS.en, label), label);

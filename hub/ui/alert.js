@@ -54,6 +54,8 @@ function createEntry() {
   const actions = element('div', 'alert-actions');
   const deny = button('btn-neutral', t('alertDeny'));
   const allow = button('btn-accent', t('alertAllow'));
+  deny.prepend(createIcon('close'));
+  allow.prepend(createIcon('check'));
   allow.type = 'submit';
   actions.append(deny, allow);
   form.append(head, image, code, note, actions);

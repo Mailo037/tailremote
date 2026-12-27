@@ -1,4 +1,5 @@
 import { DEVICE_ICONS, createIcon } from './icons.js';
+import { createFlag } from './flags.js';
 import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i18n.js';
 import { hasWakeRoute } from './power.js';
 import { createDeviceMap } from './device-map.js';
@@ -35,7 +36,6 @@ const PAGES = [
   ['devices', 'laptop', 'devicesTitle'],
   ['access', 'shield', 'accessTitle'],
   ['alerts', 'bell', 'alertsTitle'],
-  ['updates', 'download', 'updateTitle'],
   ['settings', 'settings', 'settingsTitle'],
 ];
 
@@ -143,7 +143,7 @@ function saveOnboarded(done) {
 function loadPage() {
   try {
     const saved = localStorage.getItem(STORAGE_PAGE);
-    if (saved === 'info') return 'settings';
+    if (saved === 'info' || saved === 'updates') return saved === 'info' ? 'settings' : 'devices';
     return PAGES.some(([page]) => page === saved) ? saved : 'share';
   } catch {
     return 'share';
@@ -405,6 +405,30 @@ function peerIconInfo(peer) {
   return { icon: 'laptop' };
 }
 
+/** Phones announce themselves to the local PC when the beta presence switch is on. */
+function devicePeers() {
+  const phones = Array.isArray(state.status?.uacPhones)
+    ? state.status.uacPhones
+      .filter((phone) => phone && phone.id)
+      .map((phone) => ({
+        ...phone,
+        phone: true,
+        deviceType: 'phone',
+        available: true,
+        online: true,
+        networkPath: phone.lan ? 'LAN' : 'Tailscale',
+      }))
+    : [];
+  // A phone that shares its screen has an address to connect to. It may be new to this PC.
+  for (const shared of state.status?.sharedPhones || []) {
+    const listed = phones.find((phone) => phone.id === shared.id);
+    if (listed) listed.url = shared.url;
+    else phones.push({ ...shared, phone: true, deviceType: 'phone', available: true, online: true, networkPath: shared.lan ? 'LAN' : 'Tailscale' });
+  }
+  const known = new Set(state.peers.map((peer) => peerKey(peer)));
+  return [...state.peers, ...phones.filter((phone) => !known.has(peerKey(phone)))];
+}
+
 function controllingPeerIds() {
   const set = new Set();
   for (const s of state.status?.sessions || []) {
@@ -459,7 +483,7 @@ function applyStaticIconsAndLabels() {
   $('setOnboardIcon').replaceChildren(createIcon('sparkle'));
   $('setOnboardTitle').textContent = t('settingsOnboarding');
   $('setOnboardSub').textContent = t('settingsOnboardingSub');
-  $('setOnboardBtn').textContent = t('settingsOnboardingBtn');
+  setButtonContent($('setOnboardBtn'), 'sparkle', t('settingsOnboardingBtn'));
   $('accessNewLabel').textContent = t('accessNew');
   for (const id of ['accessModeSeg', 'obAccessSeg']) {
     for (const btn of $(id).querySelectorAll('.seg-btn')) {
@@ -473,21 +497,21 @@ function applyStaticIconsAndLabels() {
   $('alertsIcon').replaceChildren(createIcon('bell'));
   $('alertsReceiveTitle').textContent = t('alertsReceive');
   $('alertsReceiveSub').textContent = t('alertsReceiveSub');
-  $('alertsTestBtn').textContent = t('alertsTest');
+  setButtonContent($('alertsTestBtn'), 'bell', t('alertsTest'));
   $('alertsSendTitle').textContent = t('alertsSend');
   $('alertsSendSub').textContent = t('alertsSendSub');
   $('alertsUnlockIcon').replaceChildren(createIcon('shield'));
   $('alertsUnlockTitle').textContent = t('remoteUnlock');
   $('alertsUnlockSub').textContent = t('alertsNeedsUnlock');
-  $('alertsUnlockBtn').textContent = t('turnOn');
+  setButtonContent($('alertsUnlockBtn'), 'power', t('turnOn'));
 
   $('aboutTitle').textContent = t('aboutTitle');
   $('updateIcon').replaceChildren(createIcon('download'));
   $('autoUpdateIcon').replaceChildren(createIcon('refresh'));
   $('autoUpdateTitle').textContent = t('autoUpdate');
   $('infoThisTitle').textContent = t('thisPc');
-  $('infoReleasesBtn').textContent = t('infoReleases');
-  $('infoSourceBtn').textContent = t('infoSource');
+  setButtonContent($('infoReleasesBtn'), 'connect', t('infoReleases'));
+  setButtonContent($('infoSourceBtn'), 'code', t('infoSource'));
 
   // Onboarding static icons & labels
   $('obTsIcon').replaceChildren(createIcon('desktop'));
@@ -503,18 +527,18 @@ function applyStaticIconsAndLabels() {
   $('obAccessLabel').textContent = t('accessNew');
   $('obLoginTitle').textContent = t('launchAtLogin');
   $('obLoginSub').textContent = t('onboardLoginSub');
-  $('onboardBackBtn').textContent = t('onboardBack');
+  setButtonContent($('onboardBackBtn'), 'back', t('onboardBack'));
 
   $('portModalTitle').textContent = t('directPortTitle');
   $('portModalSub').textContent = t('directPortHint');
   $('portCancelBtn').textContent = t('cancel');
-  $('portApplyBtn').textContent = t('apply');
+  setButtonContent($('portApplyBtn'), 'check', t('apply'));
   $('editDeviceTitle').textContent = t('editDevice');
-  $('editDeviceResetBtn').textContent = t('reset');
+  setButtonContent($('editDeviceResetBtn'), 'undo', t('reset'));
   $('editDeviceCancelBtn').textContent = t('cancel');
-  $('editDeviceSaveBtn').textContent = t('save');
+  setButtonContent($('editDeviceSaveBtn'), 'check', t('save'));
   $('qrModalTitle').textContent = t('qrTitle');
-  $('qrModalCopyBtn').textContent = t('copyLink');
+  setButtonContent($('qrModalCopyBtn'), 'copy', t('copyLink'));
   $('qrModalCloseBtn').textContent = t('close');
 }
 
@@ -752,13 +776,13 @@ function renderSidebar() {
   countBadge.textContent = String(pendingCount || viewers.length);
 
   $('settingsUpdateDot').hidden = localUpdate().phase === 'idle';
-  $('updatesDot').hidden = !state.peers.some((peer) => peer.available !== false && peerUpdateVersion(peer));
 }
 
 function renderDevices() {
   const listEl = $('devicesList');
   const emptyEl = $('devicesEmpty');
   $('refreshPeersBtn').classList.toggle('spinning', state.discovering);
+  const peers = devicePeers();
 
   const mapOpen = state.mapOpen && state.peers.length > 0;
   $('devicesPage').classList.toggle('is-map', mapOpen);
@@ -767,7 +791,7 @@ function renderDevices() {
   if (!mapOpen) $('mapDetails').hidden = true;
   deviceMap?.show(isMapVisible());
 
-  if (!state.peers.length) {
+  if (!peers.length) {
     emptyEl.hidden = false;
     emptyEl.textContent = state.discovering
       ? t('devicesLooking')
@@ -775,12 +799,14 @@ function renderDevices() {
         ? t('devicesFailed')
         : t('devicesEmpty');
     listEl.textContent = '';
+    renderNetworkMap([]);
     return;
   }
 
   emptyEl.hidden = true;
+  renderNetworkMap(mapOpen ? [] : peers);
   if (mapOpen) renderDeviceMap();
-  else listEl.replaceChildren(...state.peers.map((peer) => buildDeviceRow(peer)));
+  else listEl.replaceChildren(...peers.map((peer) => buildDeviceRow(peer)));
 }
 
 function buildDeviceRow(peer, { edit = false } = {}) {
@@ -790,14 +816,20 @@ function buildDeviceRow(peer, { edit = false } = {}) {
   const isControlling = Boolean(peer.id && controlling.has(peer.id));
   const isWaking = state.wakingPeers.has(key);
   const feedback = state.peerFeedback.get(key);
-  const version = versionLabel(state.peerInfo.get(key)?.version);
+  const peerInfo = state.peerInfo.get(key);
+  const version = versionLabel(peerInfo?.version);
+  const updateRunning = Boolean(peerInfo?.busy) || isUpdateRunning(peerInfo?.phase);
+  const updateTargetVersion = !peer.phone && isOnline && !updateRunning ? peerUpdateVersion(peer) : '';
+  const updateError = peerInfo?.message || peerInfo?.error || '';
 
   const row = document.createElement('div');
   row.className = 'row';
-  row.addEventListener('contextmenu', (ev) => {
-    ev.preventDefault();
-    openPeerContextMenu(peer, ev.clientX, ev.clientY);
-  });
+  if (!peer.phone) {
+    row.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      openPeerContextMenu(peer, ev.clientX, ev.clientY);
+    });
+  }
 
   const tile = document.createElement('div');
   tile.className = 'row-icon';
@@ -824,7 +856,11 @@ function buildDeviceRow(peer, { edit = false } = {}) {
 
   const subEl = document.createElement('div');
   subEl.className = 'row-sub';
-  if (feedback && feedback.expiresAt > Date.now()) {
+  if (peer.phone) {
+    subEl.classList.add('is-accent');
+    const way = peer.lan ? t('networkLan') : t('networkMapTailscale');
+    subEl.textContent = peer.url ? `${way} · ${t('phoneSharing')}` : peer.lan ? `${way} · ${t('networkSame')}` : way;
+  } else if (feedback && feedback.expiresAt > Date.now()) {
     subEl.textContent = feedback.text;
     subEl.classList.toggle('is-error', feedback.isError);
     subEl.classList.add('is-wrapped');
@@ -848,26 +884,54 @@ function buildDeviceRow(peer, { edit = false } = {}) {
     subEl.textContent = ago ? `${t('offline')} · ${ago}` : t('offline');
   }
   info.appendChild(subEl);
+  if (updateRunning || updateError || updateTargetVersion) {
+    const updateEl = document.createElement('div');
+    updateEl.className = 'row-sub';
+    if (updateTargetVersion) updateEl.classList.add('is-accent');
+    if (updateError && !updateRunning) updateEl.classList.add('is-error', 'is-wrapped');
+    updateEl.textContent = updateRunning
+      ? (isUpdateRunning(peerInfo?.phase)
+        ? updatePhaseText(peerInfo.phase, peerInfo.progress)
+        : t('updateChecking'))
+      : updateError || t('updateAvailable', { ver: updateTargetVersion });
+    info.appendChild(updateEl);
+  }
+  if (peer.subnet) {
+    const onLocalNetwork = peerOnLocalNetwork(peer);
+    const networkEl = document.createElement('div');
+    networkEl.className = `row-sub network-sub${onLocalNetwork ? ' is-same' : ''}`;
+    networkEl.textContent = `${t('networkLan')} · ${t(onLocalNetwork ? 'networkSame' : 'networkOther')}`;
+    info.appendChild(networkEl);
+  }
   row.appendChild(info);
 
   const actions = document.createElement('div');
   actions.className = 'row-actions';
 
-  if (isOnline) {
+  if (isOnline && (!peer.phone || peer.url)) {
     const actBtn = document.createElement('button');
     actBtn.type = 'button';
     actBtn.className = 'btn btn-neutral';
-    actBtn.textContent = peer.viewing ? t('show') : t('connect');
+    setButtonContent(actBtn, 'connect', peer.viewing ? t('show') : t('connect'));
     actBtn.addEventListener('click', () => connectPeer(peer));
     actions.appendChild(actBtn);
-  } else if (peer.canWake) {
+  } else if (!peer.phone && peer.canWake) {
     const wakeBtn = document.createElement('button');
     wakeBtn.type = 'button';
     wakeBtn.className = 'btn btn-neutral';
     wakeBtn.disabled = isWaking;
-    wakeBtn.textContent = isWaking ? t('waking') : t('wake');
+    setButtonContent(wakeBtn, 'power', isWaking ? t('waking') : t('wake'));
     wakeBtn.addEventListener('click', () => wakePeer(peer));
     actions.appendChild(wakeBtn);
+  }
+
+  if (updateTargetVersion) {
+    const updateBtn = document.createElement('button');
+    updateBtn.type = 'button';
+    updateBtn.className = 'btn btn-accent';
+    setButtonContent(updateBtn, 'download', t('updateNow'));
+    updateBtn.addEventListener('click', () => updatePeer(peer));
+    actions.appendChild(updateBtn);
   }
 
   if (edit) {
@@ -881,16 +945,18 @@ function buildDeviceRow(peer, { edit = false } = {}) {
     actions.appendChild(editBtn);
   }
 
-  const moreBtn = document.createElement('button');
-  moreBtn.type = 'button';
-  moreBtn.className = 'btn btn-icon';
-  moreBtn.appendChild(createIcon('more'));
-  moreBtn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    const rect = moreBtn.getBoundingClientRect();
-    openPeerContextMenu(peer, rect.right, rect.bottom + 4, true);
-  });
-  actions.appendChild(moreBtn);
+  if (!peer.phone) {
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'btn btn-icon';
+    moreBtn.appendChild(createIcon('more'));
+    moreBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const rect = moreBtn.getBoundingClientRect();
+      openPeerContextMenu(peer, rect.right, rect.bottom + 4, true);
+    });
+    actions.appendChild(moreBtn);
+  }
 
   row.appendChild(actions);
   return row;
@@ -1080,6 +1146,121 @@ async function followPaths() {
   next();
 }
 
+function canonicalSubnet(value) {
+  const [ip, bitsText] = String(value || '').split('/');
+  const bits = Number(bitsText);
+  const parts = ip?.split('.').map(Number);
+  if (!parts || parts.length !== 4 || !parts.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)
+    || !Number.isInteger(bits) || bits < 1 || bits > 30) return '';
+  const address = parts.reduce((out, part) => (out * 256) + part, 0) >>> 0;
+  const mask = (0xffffffff << (32 - bits)) >>> 0;
+  return `${(address & mask) >>> 0}/${bits}`;
+}
+
+function peerOnLocalNetwork(peer) {
+  if (peer?.phone && peer?.lan) return true;
+  const wanted = canonicalSubnet(peer?.subnet);
+  if (!wanted) return false;
+  return (state.status?.lan || []).some((card) => canonicalSubnet(card?.subnet) === wanted);
+}
+
+function networkMapPosition(index, count) {
+  if (count === 1) return [82, 50];
+  if (count === 2) return index === 0 ? [18, 50] : [82, 50];
+  const x = 14 + (index * 72 / Math.max(1, count - 1));
+  return [x, index % 2 === 0 ? 28 : 72];
+}
+
+function renderNetworkMap(peers) {
+  const map = $('devicesNetworkMap');
+  const canvas = $('networkMapCanvas');
+  if (!map || !canvas) return;
+  const shown = Array.isArray(peers) ? peers.slice(0, 6) : [];
+  map.hidden = shown.length === 0;
+  if (!shown.length) {
+    canvas.replaceChildren();
+    return;
+  }
+  $('networkMapTitle').textContent = t('networkMapTitle');
+  $('networkMapLegend').textContent = t('networkMapLegend');
+  canvas.replaceChildren();
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  const edgeLayer = document.createDocumentFragment();
+  const labelLayer = document.createDocumentFragment();
+  const local = { x: 50, y: 50 };
+  for (const [index, peer] of shown.entries()) {
+    const [x, y] = networkMapPosition(index, shown.length);
+    const same = peerOnLocalNetwork(peer);
+    const online = peer.available !== false;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', String(local.x));
+    line.setAttribute('y1', String(local.y));
+    line.setAttribute('x2', String(x));
+    line.setAttribute('y2', String(y));
+    line.setAttribute('class', `network-map-edge${same ? ' is-same' : ''}${online ? '' : ' is-offline'}`);
+    edgeLayer.appendChild(line);
+    const edgeLabel = document.createElement('span');
+    edgeLabel.className = 'network-map-edge-label';
+    edgeLabel.style.left = `${(local.x + x) / 2}%`;
+    edgeLabel.style.top = `${(local.y + y) / 2}%`;
+    const route = same ? t('networkMapLan') : t('networkMapTailscale');
+    edgeLabel.textContent = online
+      ? `${route}${typeof peer.latencyMs === 'number' ? ` · ${peer.latencyMs} ms` : ''}`
+      : t('networkMapOffline');
+    labelLayer.appendChild(edgeLabel);
+  }
+  svg.appendChild(edgeLayer);
+  canvas.appendChild(svg);
+  canvas.appendChild(labelLayer);
+  const localNode = document.createElement('div');
+  localNode.className = 'network-map-node is-local';
+  const localIcon = document.createElement('span');
+  localIcon.className = 'node-icon';
+  localIcon.appendChild(createIcon(state.status?.deviceType === 'laptop' ? 'laptop' : 'desktop'));
+  const localName = document.createElement('span');
+  localName.className = 'node-name';
+  localName.textContent = state.status?.name || t('thisPc');
+  const localState = document.createElement('span');
+  localState.className = 'node-state';
+  localState.textContent = t('networkMapThisPc');
+  localNode.append(localIcon, localName, localState);
+  localNode.style.left = `${local.x}%`;
+  localNode.style.top = `${local.y}%`;
+  canvas.appendChild(localNode);
+  for (const [index, peer] of shown.entries()) {
+    const [x, y] = networkMapPosition(index, shown.length);
+    const online = peer.available !== false;
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = `network-map-node${online ? '' : ' is-offline'}`;
+    node.style.left = `${x}%`;
+    node.style.top = `${y}%`;
+    const icon = document.createElement('span');
+    icon.className = 'node-icon';
+    icon.appendChild(createIcon(peerIconInfo(peer).icon));
+    const name = document.createElement('span');
+    name.className = 'node-name';
+    name.textContent = peerDisplayName(peer);
+    const stateEl = document.createElement('span');
+    stateEl.className = 'node-state';
+    stateEl.textContent = online
+      ? (peerOnLocalNetwork(peer) ? t('networkSame') : t('networkMapTailscale'))
+      : t('offline');
+    node.append(icon, name, stateEl);
+    node.addEventListener('click', () => connectPeer(peer));
+    canvas.appendChild(node);
+  }
+}
+
+/** The flag of a language, or a screen for "same as the system". */
+function languageMark(code) {
+  const mark = document.createElement('span');
+  mark.className = 'lang-mark';
+  mark.appendChild(code === 'system' ? createIcon('desktop') : createFlag(code));
+  return mark;
+}
+
 function languageLabel(code) {
   return LANGUAGES.find(([lang]) => lang === code)?.[1] || t('settingsLanguageSystem');
 }
@@ -1129,7 +1310,7 @@ function buildCheckRow(r) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn-accent';
-    btn.textContent = r.badge;
+    setButtonContent(btn, 'check', r.badge);
     btn.disabled = Boolean(r.disabled);
     btn.addEventListener('click', r.onAction);
     row.appendChild(btn);
@@ -1184,6 +1365,7 @@ function effectiveRemoteUnlock() {
 }
 
 function renderSettingsPage() {
+  $('setLangMark').replaceChildren(languageMark(getLangChoice()));
   $('setLangValue').textContent = languageLabel(getLangChoice());
 
   const loginBtn = $('setLoginToggle');
@@ -1211,7 +1393,7 @@ function renderPage() {
     document.getElementById(`${page}Page`).hidden = !open;
     if (open) $('pageTitle').textContent = page === 'share' ? t('shareTitle') : t(label);
   }
-  $('refreshPeersBtn').hidden = state.onboardingOpen || !['devices', 'updates'].includes(state.page);
+  $('refreshPeersBtn').hidden = state.onboardingOpen || state.page !== 'devices';
   $('devicesViewBtn').hidden = state.onboardingOpen || state.page !== 'devices';
   renderDeviceViewButton();
   deviceMap?.show(isMapVisible());
@@ -1225,8 +1407,6 @@ function renderPage() {
   } else if (state.page === 'settings') {
     renderSettingsPage();
     renderAbout();
-  } else if (state.page === 'updates') {
-    renderPeerVersions();
   }
 }
 
@@ -1320,14 +1500,14 @@ function renderAccessPage() {
           const kickBtn = document.createElement('button');
           kickBtn.type = 'button';
           kickBtn.className = 'btn btn-danger';
-          kickBtn.textContent = isWaiting ? t('accessDeny') : t('accessKick');
+          setButtonContent(kickBtn, 'close', isWaiting ? t('accessDeny') : t('accessKick'));
           kickBtn.addEventListener('click', () => sendAccessChange({ id: v.id, role: 'denied' }));
           actions.appendChild(kickBtn);
 
           const blockBtn = document.createElement('button');
           blockBtn.type = 'button';
           blockBtn.className = 'btn btn-danger';
-          blockBtn.textContent = t('accessBlock');
+          setButtonContent(blockBtn, 'block', t('accessBlock'));
           blockBtn.addEventListener('click', () => sendAccessChange({ id: v.id, role: 'blocked' }));
           actions.appendChild(blockBtn);
 
@@ -1410,7 +1590,7 @@ function renderAccessPage() {
       const unblockBtn = document.createElement('button');
       unblockBtn.type = 'button';
       unblockBtn.className = 'btn btn-neutral';
-      unblockBtn.textContent = t('accessUnblock');
+      setButtonContent(unblockBtn, 'undo', t('accessUnblock'));
       unblockBtn.addEventListener('click', () => sendAccessChange({ unblock: addr }));
       row.appendChild(unblockBtn);
 
@@ -1664,11 +1844,11 @@ function renderUpdateSection() {
 
   const checkBtn = $('updateCheckBtn');
   checkBtn.disabled = state.updateChecking || running;
-  checkBtn.textContent = t('updateCheckBtn');
+  setButtonContent(checkBtn, 'refresh', t('updateCheckBtn'));
   const installBtn = $('updateInstallBtn');
   installBtn.hidden = !upd.available || running;
   installBtn.disabled = state.updateChecking;
-  installBtn.textContent = state.reachable ? t('updateNow') : t('updateDownloadBtn');
+  setButtonContent(installBtn, 'download', state.reachable ? t('updateNow') : t('updateDownloadBtn'));
 
   // Only hosts that can install updates on their own report this setting.
   const canAuto = state.reachable && typeof state.status?.autoUpdate === 'boolean';
@@ -1711,7 +1891,7 @@ function buildVersionRow({ icon, title, sub, isError, version, action }) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn-neutral';
-    btn.textContent = action.label;
+    setButtonContent(btn, 'download', action.label);
     btn.disabled = Boolean(action.disabled);
     btn.addEventListener('click', action.onClick);
     row.appendChild(btn);
@@ -1739,32 +1919,6 @@ function renderLocalVersions() {
     buildVersionRow({ icon: 'brand', title: t('infoDesktopApp'), version: appVer }),
   ];
   $('localVersions').replaceChildren(...rows);
-}
-
-function renderPeerVersions() {
-  const rows = [];
-  for (const peer of state.peers) {
-    const info = state.peerInfo.get(peerKey(peer));
-    const online = peer.available !== false;
-    const running = Boolean(info?.busy) || isUpdateRunning(info?.phase);
-    const target = online && !running ? peerUpdateVersion(peer) : '';
-    let sub = '';
-    if (online && running) sub = isUpdateRunning(info.phase) ? updatePhaseText(info.phase, info.progress) : t('updateChecking');
-    else if (info?.message) sub = info.message;
-    else if (target) sub = t('updateAvailable', { ver: target });
-    rows.push(buildVersionRow({
-      icon: peerIconInfo(peer).icon || 'laptop',
-      title: peerDisplayName(peer),
-      sub,
-      isError: Boolean(info?.message) && !running,
-      version: versionLabel(info?.version) || (online ? t('versionUnknown') : t('offline')),
-      action: target ? { label: t('updateNow'), onClick: () => updatePeer(peer) } : null,
-    }));
-  }
-  $('peerVersions').replaceChildren(...rows);
-  $('peerVersions').hidden = !rows.length;
-  $('updatesEmpty').hidden = rows.length > 0;
-  $('updatesEmpty').textContent = t(state.discovering ? 'devicesLooking' : state.peersFailed ? 'devicesFailed' : 'devicesEmpty');
 }
 
 function displayFact(d) {
@@ -1813,7 +1967,7 @@ function renderAbout() {
       return [dt, dd];
     }));
   }
-  $('infoCopyBtn').textContent = state.detailsCopied ? t('copied') : t('infoCopy');
+  setButtonContent($('infoCopyBtn'), state.detailsCopied ? 'check' : 'copy', state.detailsCopied ? t('copied') : t('infoCopy'));
 }
 
 async function runUpdateCheck() {
@@ -1907,7 +2061,7 @@ async function fetchPeerVersion(peer) {
     const res = await invoke('peer_request', { url: peerUrl(peer), action: 'status', viewerKey: null });
     if (!res.ok) return false;
     const json = JSON.parse(res.body);
-    setPeerInfo(peer, { ...readPeerStatus(json), network: readPeerNetwork(json), checkedAt: Date.now() });
+    setPeerInfo(peer, { ...readPeerStatus(json), network: readPeerNetwork(json), checkedAt: Date.now(), message: '' });
     return true;
   } catch {
     return false;
@@ -1926,7 +2080,6 @@ async function refreshPeerVersions(force = false) {
   await Promise.all(due.map(fetchPeerVersion));
   renderDevices();
   renderSidebar();
-  if (state.page === 'updates') renderPage();
 }
 
 /** Follows an update on another device until it runs a new version, fails, or takes too long. */
@@ -1945,7 +2098,7 @@ async function watchPeerUpdate(peer, before, deadline) {
     setTimeout(() => watchPeerUpdate(peer, before, deadline), 2000);
   }
   renderSidebar();
-  if (state.page === 'updates') renderPage();
+  if (state.page === 'devices') renderDevices();
 }
 
 /** Sends a request to another device as this Hub, which that device may have to allow first. */
@@ -1964,10 +2117,10 @@ async function updatePeer(peer) {
   if (!invoke || !before || state.peerInfo.get(key).busy) return;
   const fail = (message) => {
     setPeerInfo(peer, { busy: false, message });
-    renderPage();
+    renderDevices();
   };
   setPeerInfo(peer, { busy: true, message: '' });
-  renderPage();
+  renderDevices();
   try {
     const name = peerDisplayName(peer);
     const access = await askPeer(peer, 'access');
@@ -2142,7 +2295,7 @@ async function discoverPeers() {
   state.discovering = false;
   if (failed && !state.peers.length) state.peersFailed = true;
   renderDevices();
-  if (state.page === 'alerts' || state.page === 'updates') renderPage();
+  if (state.page === 'alerts') renderPage();
   await refreshPeerVersions();
   measurePaths();
 }
@@ -2343,7 +2496,7 @@ function warnBeforePower(peer, action) {
   $('powerQuestion').textContent = t(action === 'sleep' ? 'sleepQuestion' : 'shutDownQuestion', { name });
   $('powerWarning').textContent = t('wakeWarning', { name });
   $('powerCancelBtn').textContent = t('cancel');
-  $('powerConfirmBtn').textContent = t(action === 'sleep' ? 'sleep' : 'shutDown');
+  setButtonContent($('powerConfirmBtn'), action === 'sleep' ? 'sleep' : 'power', t(action === 'sleep' ? 'sleep' : 'shutDown'));
   $('powerConfirmBtn').onclick = () => {
     closeModal();
     turnOffPeer(peer, action);
@@ -2378,7 +2531,8 @@ function openPopupMenu(items, x, y, alignRight = false) {
       divider.setAttribute('role', 'separator');
       menu.append(divider);
     }
-    if (item.icon) btn.appendChild(createIcon(item.icon));
+    if (item.mark) btn.appendChild(item.mark);
+    else if (item.icon) btn.appendChild(createIcon(item.icon));
     const lbl = document.createElement('span');
     lbl.className = 'popup-item-label';
     lbl.textContent = item.label;
@@ -2449,10 +2603,7 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
     items.push({
       icon: 'download',
       label: t('updateNow'),
-      onSelect: () => {
-        openPage('updates');
-        updatePeer(peer);
-      },
+      onSelect: () => updatePeer(peer),
     });
   }
   items.push({
@@ -2582,6 +2733,7 @@ function wireEvents() {
     const choices = [['system', t('settingsLanguageSystem')], ...LANGUAGES];
     openPopupMenu(
       choices.map(([code, label]) => ({
+        mark: languageMark(code),
         label,
         selected: code === getLangChoice(),
         onSelect: () => {
@@ -2700,6 +2852,7 @@ function wireEvents() {
     const rect = $('dirAddrBtn').getBoundingClientRect();
     openPopupMenu(
       list.map((a, idx) => ({
+        icon: 'lan',
         label: a.label || a.url || a.address,
         selected: idx === state.directAddrIndex,
         onSelect: () => {

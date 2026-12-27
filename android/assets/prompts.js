@@ -52,7 +52,7 @@ export function promptNote({ prompt, sending, error }) {
   return prompt.kind === 'credentials' ? 'prompts.codeNote' : '';
 }
 
-export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVersion, createHostIcon, saveData, onCount }) {
+export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVersion, createHostIcon, createIcon, saveData, onCount }) {
   const cards = new Map(); // host id -> { entry, view }
   let states = new Map();
   let setup = { notifications: true, battery: true };
@@ -73,7 +73,31 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
   function createCard(hostId) {
     const form = element('form', 'card promptCard');
     form.noValidate = true;
-    const title = element('h2', 'promptTitle');
+    // Closed at first, so that several prompts stay easy to survey.
+    const title = element('span', 'rowTitle');
+    const kind = element('span', 'rowSub');
+    const info = element('span', 'rowInfo');
+    info.append(title, kind);
+    const icon = element('span', 'iconTile');
+    const head = element('button', 'promptHead');
+    head.type = 'button';
+    head.append(icon, info);
+    // The same as the title, only for the finger. Screen readers have the title.
+    const arrow = element('button', 'promptArrow');
+    arrow.type = 'button';
+    arrow.tabIndex = -1;
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.append(createIcon('chevronDown'));
+    head.onclick = arrow.onclick = () => setOpen(card, head.getAttribute('aria-expanded') !== 'true');
+    // Answers without opening the card.
+    const quick = element('div', 'promptQuick');
+    const quickDeny = button('btnIcon btnNeutral', '');
+    const quickAllow = button('btnIcon btnAccent', '');
+    quickDeny.append(createIcon('close'));
+    quickAllow.append(createIcon('check'));
+    quick.append(quickDeny, quickAllow);
+    const top = element('div', 'promptTop');
+    top.append(head, quick, arrow);
     const image = element('img', 'promptImage');
     image.alt = '';
     const code = element('input', 'textInput');
@@ -88,16 +112,33 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     const allow = button('btnAccent');
     allow.type = 'submit';
     actions.append(deny, allow);
-    form.append(title, image, code, note, actions);
+    const body = element('div', 'promptBody');
+    const content = element('div', 'promptContent');
+    content.append(image, code, note, actions);
+    body.append(content);
+    form.append(top, body);
 
-    const card = { entry: null, timer: 0, form, title, image, code, note, actions, deny, allow };
+    const card = { entry: null, timer: 0, form, head, body, icon, title, kind, quick, quickDeny, quickAllow, image, code, note, actions, deny, allow };
     form.onsubmit = (e) => {
       e.preventDefault();
       answer(hostId, true);
     };
-    deny.onclick = () => answer(hostId, false);
+    deny.onclick = quickDeny.onclick = () => answer(hostId, false);
+    quickAllow.onclick = () => {
+      if (card.entry.prompt.kind !== 'credentials') return answer(hostId, true);
+      setOpen(card, true);
+      code.focus();
+    };
     code.oninput = () => renderCard(hostId);
+    setOpen(card, false);
     return card;
+  }
+
+  function setOpen(card, open) {
+    card.head.setAttribute('aria-expanded', String(open));
+    card.form.classList.toggle('isOpen', open);
+    card.body.inert = !open;
+    card.quick.inert = open;
   }
 
   function answer(hostId, allow) {
@@ -120,6 +161,7 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     const card = cards.get(hostId);
     if (!card?.entry.sending || card.entry.prompt.id !== promptId) return;
     card.entry = { ...card.entry, sending: false, error: 'prompts.failed' };
+    setOpen(card, true); // the reason stands inside
     renderCard(hostId);
   }
 
@@ -131,11 +173,19 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     const { prompt, sending, error } = entry;
     const name = hostLabel(host);
     const wantsCode = prompt.kind === 'credentials';
-    card.title.textContent = t('prompts.title', { name });
+    card.title.textContent = name;
+    card.kind.textContent = t(sending ? 'prompts.sending' : wantsCode ? 'prompts.asksCode' : 'prompts.asks', { name });
+    card.head.setAttribute('aria-label', t('prompts.title', { name }));
+    card.quick.hidden = prompt.kind === 'unreachable';
+    card.quickDeny.setAttribute('aria-label', `${t('prompts.deny')}: ${name}`);
+    card.quickAllow.setAttribute('aria-label', `${t('prompts.allow')}: ${name}`);
+    card.quickDeny.disabled = sending;
+    card.quickAllow.disabled = sending;
     card.code.placeholder = t('prompts.code');
     card.code.setAttribute('aria-label', t('prompts.code'));
-    card.deny.textContent = t('prompts.deny');
-    card.allow.textContent = t('prompts.allow');
+    card.deny.replaceChildren(createIcon('close'), t('prompts.deny'));
+    card.allow.replaceChildren(createIcon('check'), t('prompts.allow'));
+    card.icon.replaceChildren(createHostIcon(host));
     card.image.hidden = !prompt.image;
     const src = prompt.image ? `data:image/jpeg;base64,${prompt.image}` : '';
     if (src && card.image.src !== src) card.image.src = src;
@@ -169,6 +219,7 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
         $('promptList').append(card.form);
       } else if (card.entry.prompt.id !== prompt.id) {
         card.code.value = '';
+        setOpen(card, false);
       }
       card.entry = takePrompt(card.entry, prompt);
       renderCard(host.id);

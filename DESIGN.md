@@ -58,7 +58,8 @@
 
 - A panel is built like one group in the Hub: a title (`15px`), then rows of `48px` (`56px` on touch) divided by `--s2` lines, with plain `18px` icons. On/off options are switches with a `--t1` track and a dark knob; a segmented control is only for a choice between named options.
 - The active display has an accent icon, not a filled row.
-- The connection card is one row: logo, what happens now, spinner. Its buttons are below, and **Close** is always there.
+- The connection card has the logo, what happens now, a spinner, and a small X in one row. The X closes the viewer and is always there. Text buttons are compact, right-aligned, and carry an icon.
+- The access token field has a key icon in front and an arrow button inside it. It has no outline and no filled button: focus brightens the key, the arrow turns accent once there is text, and a wrong token turns the key red with the reason below.
 - **Disconnect** is the last toolbar button, in `--danger`. In the Android app it returns to the device list, in a Hub window it closes the window, and in a browser tab it ends the session and offers Reconnect.
 - On phones the stream mode is an icon, and the toolbar buttons shrink before the bar gets wider than the screen.
 
@@ -79,22 +80,25 @@
 - A sidebar on the left holds the pages (Share, Devices, Access, Notifications, Settings, Info), with the sharing status and version at the bottom. It is `200px` wide and shrinks to a `52px` icon rail in narrow windows. New options go to a page, not into popups.
 - Three levels, in this order: the page title (`18px`), section titles (`13.5px`, bold), and groups. A group is one `--s1` surface with `--radius` that holds rows of at least `44px` with `2px` above and below, divided by `--s2` lines. Do not put a group into a group.
 - Icons stand on their own: a plain glyph in the text colour, never on a filled tile. The one exception is the taskbar icon of a viewer window: a white glyph on the blue tile of the logo, so it stands out on light and dark taskbars.
+- Buttons with a text carry a small icon in front of it. Only plain ways out (Cancel, Close, Skip) have none.
+- The language menu shows a flag before every language. The flags are drawn in `hub/ui/flags.js`, because Windows has no flag emojis.
 - An approval prompt of another PC opens its own `380px` window in the bottom right corner. It shows a picture of the prompt, then the field, then Deny and Allow. It never takes the focus by itself.
 - Devices can be shown as a list or as a map. The map is one `--s1` surface with this computer in the middle and the others floating around it, on `--s2` nodes that can be dragged. Every path is a line with its latency: solid for the one in use, dotted for the other, accent while that device controls this PC. The lines of the selected device are thicker and brighter and lie above the others, which step back. Nothing on the map covers or cuts off a text: boxes make room for each other, names wrap, and a full map grows. Dragging beside the devices turns the map. Clicking a path prefers it, clicking a device opens its rows below the map. Nothing floats under `prefers-reduced-motion` or while the window is not focused.
 - Sleep and Shut down sit at the end of the device menu, below a gap. Shut down is red and asks once more in the same place. The row then says what happens until the device is really off or on.
 - The selected page has an `--s2` fill. An accent dot marks a page that needs attention: a waiting request on Access, an update on Info.
-- Info is the only place for versions and updates: this PC, its other devices, and the update button of each.
+- Devices shows the version of every other device and its update button in the same row. The update of this PC is in Settings.
 
 ## Android App (`android/assets/`)
 
 - Status is plain italic text in its colour, without a dot, box, or fill: `--accent` for online and for everything that works or is in progress, `--danger` for offline and failed, `--t3` for neutral. A status that just changed blinks a few times, except under `prefers-reduced-motion`. Toasts use the same colours.
-- Four screens behind a bottom tab bar: Devices (saved devices, QR scan, add), Requests (approval prompts of the PCs and their notifications), Updates (this app and every PC), and Settings (Tailscale, auto-connect, sharing this screen, language). New options go to Settings, not to the device list.
+- Three screens behind a bottom tab bar: Devices (saved devices, QR scan, add), Requests (approval prompts of the PCs and their notifications), and Settings (Tailscale, auto-connect, sharing this screen, language, the update of this app). A PC with an update has a small accent badge on its icon, and the update is in its menu. New options go to Settings, not to the device list.
 - Uses touch-sized cards instead of the Hub's compact rows: one list card with `56px` rows, plain `20px` icons without a filled tile, `--t1` switches with a dark knob, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
-- The tab bar looks like a segmented control: `--s1` track, `--s3` active tab, the icon above its label. An accent dot on Requests means a PC is asking, on Updates that a newer version is available.
-- Swiping sideways changes the screen. The page follows the finger.
+- The tab bar looks like a segmented control: solid `--s2` track that floats above the content, which stays visible around it, `--s3` active tab, the icon above its label. An accent dot on Requests means a PC is asking, on Updates that a newer version is available.
+- Swiping sideways changes the screen. The page follows the finger. On a device row it opens the actions of that row instead.
 - Pulling down at the top refreshes, on every screen. The top bar stays where it is; only the content below it moves.
 - **Info** in the device menu opens a page about one PC: status, last connection, system, processor, memory, storage, battery, Stay awake, and Tailscale. It says whether the Tailscale version is enough, and has a separate button to update it. Values the PC does not report are left out.
 - Main actions such as Connect, Wake up, and Update have an icon in front of their label.
+- The add button at the top of Devices is filled with the accent.
 - An open prompt is a card with the same order as in the Hub: title, picture, field, note, then Deny and Allow. It opens the Requests screen by itself. The code is never kept, neither in the page nor on the phone.
 - Notifications carry no picture and no reply field, because they can show up on the lock screen. Tapping one opens Requests.
 - Online devices show a Connect button; tapping the row always connects. Offline devices only dim their icon.

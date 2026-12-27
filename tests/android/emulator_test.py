@@ -586,6 +586,7 @@ def main() -> int:
         shell("cmd statusbar expand-notifications")
         shot("4-notification")
         tap("Office asks for approval")
+        tap("Office asks for approval", "Button")  # the cards are closed at first
         until("the notification opens the prompt", lambda: find("Allow", "Button"))
         until("the notification is gone while the prompt is on screen", lambda: not note())
         shot("5-prompt")
@@ -607,13 +608,15 @@ def main() -> int:
         until("the prompt closes", lambda: shows("No open prompts"))
 
         PC.show("confirm")
+        tap("Office asks for approval", "Button")
         tap("Deny", "Button")
         until("Deny arrived", lambda: len(PC.replies) == 3, 15)
         assert PC.replies[2]["allow"] is False and PC.replies[2]["code"] == "", PC.replies[2]
 
-        tap("Updates")
+        tap("Devices")
         shot("8-updates")
-        tap("Update", "Button")
+        tap("Options for Office")
+        tap("Update to v9.9.9")
         until("the PC installs the update", lambda: "/api/update/install" in PC.calls, 20)
         # Without internet the app cannot say whether this is the newest version.
         until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
@@ -645,7 +648,7 @@ def main() -> int:
         shell(f"am force-stop {APP}")
         save({"id": "h-2", "url": LAN.url(), "name": "10.0.2.2", "customName": False})
         shell(f"am start -W -n {APP}/.MainActivity")
-        until("the PC in the local network is online", lambda: shows("Studio") and shows("Online · v2.7.3"), 60)
+        until("the PC in the local network is online", lambda: shows("Studio") and shows("Same network · v2.7.3"), 60)
         tap("Requests")
         until("the PC has to allow the phone", lambda: shows("Allow this phone in TailRemote on Studio"), 20)
         shot("10-lan-refused")
@@ -654,6 +657,7 @@ def main() -> int:
         until("the PC in the local network may be answered", lambda: shows("Ready"), 20)
         LAN.show("credentials")
         until("its prompt appears", lambda: shows("Studio asks for approval"), 20)
+        tap("Studio asks for approval", "Button")
         LAN.replies.append({})  # accept the first code
         LAN.sessions.clear()  # as after a restart of the PC
         field = until("the field for the code", lambda: next((n for n in nodes() if "EditText" in n[1]), None))
@@ -664,8 +668,9 @@ def main() -> int:
         until("the reply arrived over LAN", lambda: len(LAN.replies) == 2, 15)
         assert LAN.replies[1]["allow"] is True and LAN.replies[1]["code"] == CODE, LAN.replies
         until("the prompt closes", lambda: shows("No open prompts"), 20)
-        tap("Updates")
-        tap("Update", "Button")
+        tap("Devices")
+        tap("Options for Studio")
+        tap("Update to v9.9.9")
         until("the PC installs the update over LAN", lambda: "install" in LAN.calls, 20)
         until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
 
@@ -693,7 +698,8 @@ def main() -> int:
         assert not PC.wakes, PC.wakes
 
         LAN.passcode = "B4M7N9"
-        tap("Updates")
+        tap("Devices")
+        tap("Options for Studio")
         tap("Check for updates")
         until("the app asks for the new QR code", lambda: shows("Studio has a new QR code"), 20)
         shot("13-lan-passcode")

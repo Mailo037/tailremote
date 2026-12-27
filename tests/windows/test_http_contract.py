@@ -256,6 +256,13 @@ class HTTPContract(unittest.TestCase):
                 self.assertEqual(r[2], ('fixture:'+file).encode()); head=self.request('/'+file, 'HEAD'); self.assertEqual(head[0],200); self.assertEqual(head[2], b''); self.assertEqual(int(head[1]['content-length']),len(r[2]))
         for p in ['/../private.txt', '/%2e%2e/private.txt', '/sub/file.js', '/missing.js']:
             self.assertEqual(self.request(p)[0], 404)
+    def test_only_phones_can_share(self):
+        # A phone proves who it is through Tailscale or the encrypted link, and this request does neither.
+        body = json.dumps({'port': 7444, 'code': 'A3K9M7'}).encode()
+        self.assertEqual(self.post('/api/phone/share', body)[0], 403)
+        self.assertEqual(json.loads(self.request('/api/status')[2])['sharedPhones'], [])
+        port, _ = self.enable()
+        self.assertNotIn(b'sharedPhones', self.request('/api/status', port=port)[2])
     def test_loopback_security(self):
         for h in [{'Tailscale-Funnel-Request':'true'}, {'Host':'unknown.test'}, {'X-Forwarded-For':'100.64.0.9'}, {'Host':'unknown.test','X-Forwarded-For':'100.64.0.9'}]:
             self.assertEqual(self.request(headers=h)[0], 403)

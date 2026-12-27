@@ -27,12 +27,12 @@ globalThis.window = {};
 globalThis.location = { search: '' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
-const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, normalizeHostUrl, pickLanguage, resolveHostIconKey } = await import('../android/assets/launcher.js');
+const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, networkMapLayout, normalizeHostUrl, pickLanguage, resolveHostIconKey } = await import('../android/assets/launcher.js');
 const { canHavePrompts, promptAccess, promptNote, takePrompt } = await import('../android/assets/prompts.js');
 const { gestureKind, pullDistance, PULL_TRIGGER, swipeStep } = await import('../android/assets/gestures.js');
 const { formatBytes, hostStatus, isTooOld, tailscaleView, timeAgo, uptimeText, usage } = await import('../android/assets/info.js');
 const { followRun, readLan, startRun, wakeRelays } = await import('../android/assets/power.js');
-const { shareView } = await import('../android/assets/share.js');
+const { readSharedPhones, shareView } = await import('../android/assets/share.js');
 const { isNewerVersion, lanKey, updateRow, updateTarget } = await import('../android/assets/updates.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
@@ -120,9 +120,22 @@ test('the card for sharing the screen shows how to reach the phone', () => {
   const watched = shareView({ active: true, code: 'A3K9M7', links, viewer: '192.168.0.30' });
   assert.deepEqual([watched.sub, watched.vars], ['share.watched', { name: '192.168.0.30' }]);
 
-  const states = [{}, { failed: true }, { active: true }, { active: true, links }, { active: true, links, viewer: 'x' }];
+  // PCs that list this phone make the address and the code a detail.
+  const told = shareView({ active: true, code: 'A3K9M7', links, told: ['Office', 'Studio'] });
+  assert.deepEqual([told.sub, told.vars, told.told], ['share.told', { names: 'Office, Studio' }, true]);
+  assert.equal(shareView({ active: true, code: 'A3K9M7', links: [], told: ['Office'] }).sub, 'share.offline');
+
+  const states = [{ active: true, links, told: ['x'] }, {}, { failed: true }, { active: true }, { active: true, links }, { active: true, links, viewer: 'x' }];
   const kinds = ['lan', 'tailscale', 'vpn'].map((kind) => 'share.kind.' + kind);
   for (const key of [...states.map((state) => shareView(state).sub), 'share.code', ...kinds]) assert.ok(DICT.en[key], key);
+});
+
+test('the list shows each phone that shares its screen once', () => {
+  const phone = { id: 'lan:A', name: 'Pixel', url: 'http://192.168.0.20:7444/t/A3K9M7' };
+  assert.deepEqual(readSharedPhones([[phone], [], [{ ...phone, id: 'other' }]]), [phone]);
+  for (const url of ['javascript:alert(1)', 'https://example.com/t/A3K9M7', 'http://1.2.3.4:7444/t/A3K9M7#x', undefined]) {
+    assert.deepEqual(readSharedPhones([[{ ...phone, url }]]), [], url);
+  }
 });
 
 test('approval prompts come from Windows PCs that can tell who asks', () => {
@@ -162,7 +175,7 @@ test('a prompt that stays open after a reply asks to try again', () => {
   assert.equal(promptNote(takePrompt(null, { ...prompt, kind: 'confirm' })), '');
 });
 
-test('the Updates screen offers what is newer than the PC', () => {
+test('device rows offer what is newer than the PC', () => {
   assert.equal(isNewerVersion('2.10.0', '2.9.9'), true);
   assert.equal(isNewerVersion('2.7.0', '2.7.0'), false);
   const online = { state: 'online', version: '2.7.0', updateState: 'idle' };
@@ -302,6 +315,23 @@ test('a finger swipes, pulls or scrolls', () => {
   assert.equal(swipeStep(-40, 400, -1), 1);
   // Thrown back towards the start.
   assert.equal(swipeStep(-40, 400, 1), 0);
+  assert.equal(gestureKind(40, 5, true, true), '', 'a swipe on a device row belongs to the row');
+  assert.equal(gestureKind(5, 40, true, true), 'pull');
   assert.equal(pullDistance(-10), 0);
   assert.ok(pullDistance(60) < PULL_TRIGGER && pullDistance(200) > PULL_TRIGGER);
+});
+
+test('the boxes of the network map never touch each other', () => {
+  const [width, boxWidth, boxHeight] = [264, 84, 62]; // the map on a phone that is 320px wide
+  for (let count = 1; count <= 6; count++) {
+    const { rows, phone, devices } = networkMapLayout(count);
+    assert.equal(devices.length, count);
+    const boxes = [phone, ...devices].map(([x, y]) => [(x * width) / 100, (y * rows * 88) / 100]);
+    boxes.forEach(([x, y], i) => {
+      assert.ok(x >= boxWidth / 2 && x <= width - boxWidth / 2, `${count} devices: box ${i} is cut off`);
+      for (const [ox, oy] of boxes.slice(i + 1)) {
+        assert.ok(Math.abs(x - ox) >= boxWidth || Math.abs(y - oy) >= boxHeight, `${count} devices: box ${i} overlaps`);
+      }
+    });
+  }
 });

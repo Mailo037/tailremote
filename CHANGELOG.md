@@ -3,6 +3,23 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.11.1 (2026-12-27)
+
+> A phone that shares its screen appears on your PCs by itself, and the Android app is easier to read.
+
+### Highlights
+- **Shared phones appear in the device list (beta)**: While an Android phone shares its screen, your saved Windows PCs list it with a **Connect** button, so there is no address or code to type. Other phones that saved the same PC with its QR code see it too. The PC and the phone need this version. The address and the code are still there for other devices.
+- **Show this phone (beta)**: A switch in the Android app lets your saved Windows PCs show the phone in their device list, also without sharing the screen.
+- **Network map**: The Android app and the desktop window show which devices are in the same network. In the Android app you can fold the map.
+- **Quick answers to approval prompts**: Prompts in the Android app are folded, and you can allow or deny them without opening them. A prompt that needs a password opens and waits for it.
+- **Updates in the device list**: PCs with a newer version have a small badge on their icon in the Android app. The update is in the menu of the PC, and the separate Updates page is gone. The desktop window shows versions and updates in the list too.
+- **Swipe actions**: Swipe a device in the Android app to edit, remove, connect, or wake it.
+
+### Fixes
+- **Android layout**: The title stays at the top while you scroll, the content is no longer cut off by a bar at the bottom, and long device names have more room.
+- **Token dialog in the viewer**: The dialog for the access token is more compact and shows errors next to the field.
+- **Flags in the language menus**: The Android app and the desktop window show a flag for each language.
+
 ## v2.11.0 (2026-12-26)
 
 > Watch your Android phone from another device (beta), see your devices on a map, and a redesigned viewer and Android app.

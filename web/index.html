@@ -167,30 +167,34 @@
               <div id="connectionSub" class="connectionSub" hidden></div>
             </div>
             <div class="spinner" aria-hidden="true"></div>
+            <button id="exitConnection" type="button" aria-label="Close" data-i18n-aria="conn.exit" title="Close" data-i18n-title="conn.exit"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.25 4.25 11.75 11.75M11.75 4.25 4.25 11.75" /></svg></button>
           </div>
           <form id="authForm" class="authForm" hidden>
-            <input
-              id="authToken"
-              type="password"
-              autocomplete="current-password"
-              placeholder="Access token"
-              data-i18n-placeholder="conn.authPlaceholder"
-              aria-label="Access token"
-              data-i18n-aria="conn.authPlaceholder"
-              required
-            />
-            <button id="authSubmit" type="submit" data-i18n="conn.connect">Connect</button>
-            <p id="authError" class="authError" hidden></p>
+            <div class="authField">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.25" cy="10.75" r="2.75" fill="currentColor" fill-opacity="0.28" /><path d="m7.25 8.75 5.5-5.5M10.5 5.5l2 2" /></svg>
+              <input
+                id="authToken"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Access token"
+                data-i18n-placeholder="conn.authPlaceholder"
+                aria-label="Enter access token to connect"
+                data-i18n-aria="conn.authPrompt"
+                aria-describedby="authError"
+                required
+              />
+              <button id="authSubmit" type="submit" aria-label="Connect" data-i18n-aria="conn.connect" title="Connect" data-i18n-title="conn.connect"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></button>
+            </div>
+            <p id="authError" class="authError" role="alert" hidden></p>
           </form>
           <div class="connectionActions">
-            <button id="switchDirection" hidden data-i18n="conn.switchDirection">Disconnect and switch</button>
+            <button id="switchDirection" hidden><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" /></svg><span data-i18n="conn.switchDirection">Disconnect and switch</span></button>
             <button id="keepDirection" hidden data-i18n="conn.cancel">Cancel</button>
-            <button id="reconnect" hidden data-i18n="conn.reconnect">Reconnect</button>
-            <button id="copyForAI" type="button" hidden data-i18n="ai.copy">Copy for AI</button>
-            <button id="dataSaverButton" type="button" hidden data-i18n="conn.enableDataSaver">Enable Data Saver</button>
-            <button id="fallbackH264Button" type="button" hidden data-i18n="conn.tryH264">Switch to H.264</button>
-            <button id="addVirtualButton" hidden data-i18n="conn.addVirtual">Add virtual display</button>
-            <button id="exitConnection" type="button" data-i18n="conn.exit">Close</button>
+            <button id="reconnect" hidden><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3M13.25 2.75v2.5h-2.5" /></svg><span data-i18n="conn.reconnect">Reconnect</span></button>
+            <button id="copyForAI" type="button" hidden><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6" fill="currentColor" fill-opacity="0.28" /><path d="M10.5 5.5V3.9a1.4 1.4 0 0 0-1.4-1.4H3.9a1.4 1.4 0 0 0-1.4 1.4v5.2a1.4 1.4 0 0 0 1.4 1.4h1.6" /></svg><span id="copyForAILabel" data-i18n="ai.copy">Copy for AI</span></button>
+            <button id="dataSaverButton" type="button" hidden><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.75 7.5 8 10.75l3.25-3.25M3 13.5h10" /></svg><span data-i18n="conn.enableDataSaver">Enable Data Saver</span></button>
+            <button id="fallbackH264Button" type="button" hidden><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="4" width="8.5" height="8" rx="1.6" fill="currentColor" fill-opacity="0.28" /><path d="m10.25 7 4-2.25v6.5L10.25 9" /></svg><span data-i18n="conn.tryH264">Switch to H.264</span></button>
+            <button id="addVirtualButton" hidden><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg><span data-i18n="conn.addVirtual">Add virtual display</span></button>
           </div>
         </div>
       </div>

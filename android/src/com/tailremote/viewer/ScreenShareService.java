@@ -105,6 +105,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
     private Handler share;
     private ShareAccess access;
     private ShareServer server;
+    private ShareAnnouncer announcer;
     private volatile int port;
     private MediaProjection projection;
     private ScreenEncoder encoder;
@@ -130,6 +131,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
     private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
         @Override
         public void onAvailable(Network network) {
+            announcer.now();
             changed();
         }
 
@@ -172,6 +174,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         ScreenShareService service = running;
         if (service == null) return;
         service.access.setCode(next);
+        service.announcer.share(service.port, next);
         service.share.post(() -> service.closeViewer(service.viewer));
         changed();
     }
@@ -201,6 +204,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
                             .put("address", address.ip + ":" + service.port));
                 }
                 out.put("links", links);
+                out.put("told", new JSONArray(service.announcer.names()));
                 Viewer now = service.viewer;
                 out.put("viewer", now != null && now.connected ? now.address : "");
             }
@@ -274,7 +278,9 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
 
         server = new ShareServer(this::handle);
         running = this;
+        announcer = new ShareAnnouncer(this, ScreenShareService::changed);
         port = server.start(FIRST_PORT, PORT_TRIES);
+        announcer.share(port, access.code());
         getSystemService(DisplayManager.class).registerDisplayListener(displayListener, share);
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networkCallback);
     }
@@ -282,6 +288,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
     @Override
     public void onDestroy() {
         running = null;
+        if (announcer != null) announcer.stop();
         if (server != null) server.stop();
         if (port != 0) {
             getSystemService(DisplayManager.class).unregisterDisplayListener(displayListener);

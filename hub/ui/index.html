@@ -31,11 +31,6 @@
           <span class="icon-slot" id="alertsNavIcon"></span>
           <span class="nav-label" id="alertsNavLabel"></span>
         </button>
-        <button class="nav-item" id="updatesNavBtn" data-page="updates" type="button">
-          <span class="icon-slot" id="updatesNavIcon"></span>
-          <span class="nav-label" id="updatesNavLabel"></span>
-          <span class="nav-dot" id="updatesDot" hidden></span>
-        </button>
         <button class="nav-item" id="settingsNavBtn" data-page="settings" type="button">
           <span class="icon-slot" id="settingsNavIcon"></span>
           <span class="nav-label" id="settingsNavLabel"></span>
@@ -216,6 +211,13 @@
 
         <!-- Devices -->
         <section class="page" id="devicesPage" hidden>
+          <section class="network-map" id="devicesNetworkMap" hidden aria-live="polite">
+            <div class="network-map-head">
+              <h2 class="section-title" id="networkMapTitle"></h2>
+              <span class="network-map-legend" id="networkMapLegend"></span>
+            </div>
+            <div class="network-map-canvas" id="networkMapCanvas"></div>
+          </section>
           <div class="empty-row" id="devicesEmpty"></div>
           <div class="rows" id="devicesList"></div>
           <div class="map" id="devicesMapEl" role="group" hidden></div>
@@ -286,12 +288,6 @@
           </div>
         </section>
 
-        <!-- Updates for other devices -->
-        <section class="page" id="updatesPage" hidden>
-          <div class="empty-row" id="updatesEmpty"></div>
-          <div class="rows" id="peerVersions" hidden></div>
-        </section>
-
         <!-- Settings -->
         <section class="page" id="settingsPage" hidden>
           <div class="rows section">
@@ -302,6 +298,7 @@
               <div class="row-sub" id="setLangSub"></div>
             </div>
             <button class="custom-select-btn setting-select" id="setLangBtn" type="button" aria-haspopup="menu">
+              <span class="icon-slot" id="setLangMark"></span>
               <span class="custom-select-label" id="setLangValue"></span>
               <span class="icon-slot" id="setLangChevron"></span>
             </button>

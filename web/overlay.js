@@ -532,6 +532,7 @@ export function initOverlay({
     $('connectionTitle').textContent = title;
     $('authForm').hidden = true;
     $('authError').hidden = true;
+    $('authToken').removeAttribute('aria-invalid');
     $('switchDirection').hidden = true;
     $('keepDirection').hidden = true;
     $('addVirtualButton').hidden = true;
@@ -543,7 +544,7 @@ export function initOverlay({
     clearTimeout(aiCopyResetTimer);
     aiCopyResetTimer = null;
     copyBtn.classList.remove('copied');
-    copyBtn.textContent = t('ai.copy');
+    $('copyForAILabel').textContent = t('ai.copy');
     if (failed && aiDiag) {
       lastAIDiag = aiDiag;
       copyBtn.hidden = false;
@@ -634,22 +635,28 @@ export function initOverlay({
   };
 
   const showAuth = (message = '') => {
-    showConnection(t('conn.authPrompt'), true);
+    showConnection(t('conn.connect'), true);
     activeAuthPrompt = true;
     $('reconnect').hidden = true;
     $('authForm').hidden = false;
     $('authError').textContent = message;
     $('authError').hidden = !message;
+    if (message) $('authToken').setAttribute('aria-invalid', 'true');
     $('authSubmit').disabled = false;
     setTimeout(() => $('authToken').focus(), 0);
   };
 
   onLanguageChange(() => {
     if (activeAuthPrompt && !$('connection').hidden && !$('authForm').hidden) {
-      $('connectionTitle').textContent = t('conn.authPrompt');
+      $('connectionTitle').textContent = t('conn.connect');
     }
     if (hudPath) setRevealRelayState(hudPath);
   });
+
+  $('authToken').oninput = () => {
+    $('authError').hidden = true;
+    $('authToken').removeAttribute('aria-invalid');
+  };
 
   $('authForm').onsubmit = async (event) => {
     event.preventDefault();
@@ -674,12 +681,12 @@ export function initOverlay({
     const ok = await copyTextToClipboard(prompt);
     if (!ok) return;
     const btn = $('copyForAI');
-    btn.textContent = t('ai.copied');
+    $('copyForAILabel').textContent = t('ai.copied');
     btn.classList.add('copied');
     clearTimeout(aiCopyResetTimer);
     aiCopyResetTimer = setTimeout(() => {
       aiCopyResetTimer = null;
-      btn.textContent = t('ai.copy');
+      $('copyForAILabel').textContent = t('ai.copy');
       btn.classList.remove('copied');
     }, 2000);
   };

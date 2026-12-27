@@ -64,6 +64,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
@@ -85,6 +88,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private SharedPreferences prefs;
     private ExecutorService pingPool;
+    private ScheduledExecutorService presencePool;
+    private ScheduledFuture<?> presenceTask;
     private ValueCallback<Uri[]> fileUploadCallback;
     private PermissionRequest pendingCameraRequest;
 
@@ -105,6 +110,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         pingPool = Executors.newCachedThreadPool();
+        presencePool = Executors.newSingleThreadScheduledExecutor();
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#0E0E0F"));
@@ -132,6 +138,7 @@ public class MainActivity extends Activity {
         super.onStart();
         started = true;
         syncPromptsOnScreen();
+        syncPhonePresenceSchedule();
     }
 
     @Override
@@ -273,6 +280,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        syncPhonePresenceSchedule();
         if (pendingApkInstallAfterPermission) {
             pendingApkInstallAfterPermission = false;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls()) {
@@ -315,6 +323,7 @@ public class MainActivity extends Activity {
             webView = null;
         }
         if (pingPool != null) pingPool.shutdownNow();
+        if (presencePool != null) presencePool.shutdownNow();
         super.onDestroy();
     }
 
@@ -702,6 +711,47 @@ public class MainActivity extends Activity {
         String key = sb.toString();
         prefs.edit().putString(KEY_VIEWER_KEY, key).apply();
         return key;
+    }
+
+    /** Whether this phone should announce itself to the saved PCs over their encrypted LAN link. */
+    private boolean phonePresenceEnabled() {
+        try {
+            return new JSONObject(prefs.getString(KEY_SETTINGS, "{}"))
+                    .optBoolean("phonePresence", false);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private synchronized void syncPhonePresenceSchedule() {
+        if (presencePool == null) return;
+        if (!phonePresenceEnabled()) {
+            if (presenceTask != null) {
+                presenceTask.cancel(false);
+                presenceTask = null;
+            }
+            return;
+        }
+        if (presenceTask == null || presenceTask.isCancelled()) {
+            presenceTask = presencePool.scheduleWithFixedDelay(
+                    this::syncPhonePresenceNow, 0, 30, TimeUnit.SECONDS);
+        }
+    }
+
+    private void syncPhonePresenceNow() {
+        if (!phonePresenceEnabled()) return;
+        try {
+            JSONArray saved = new JSONArray(prefs.getString(KEY_HOSTS, "[]"));
+            for (int i = 0; i < saved.length(); i++) {
+                JSONObject host = saved.optJSONObject(i);
+                if (host == null) continue;
+                HostLink link = HostLink.of(host.optString("url", ""));
+                if (link == null) continue;
+                try {
+                    link.request(this, "presence", new JSONObject(), 4000, conn -> {});
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
     }
 
     private boolean isTailscaleInstalled() {
@@ -1201,6 +1251,7 @@ public class MainActivity extends Activity {
             prefs.edit().putString(KEY_HOSTS, json).apply();
             prompts.sync();
             PromptService.sync(MainActivity.this);
+            if (phonePresenceEnabled() && presencePool != null) presencePool.execute(MainActivity.this::syncPhonePresenceNow);
         }
 
         @JavascriptInterface
@@ -1267,6 +1318,7 @@ public class MainActivity extends Activity {
             if (!onLauncher || json == null) return;
             String before = AppLanguage.chosen(MainActivity.this);
             prefs.edit().putString(KEY_SETTINGS, json).apply();
+            syncPhonePresenceSchedule();
             if (before.equals(AppLanguage.chosen(MainActivity.this))) return;
             PromptService.sync(MainActivity.this);
             ScreenShareService.languageChanged();
@@ -1320,15 +1372,27 @@ public class MainActivity extends Activity {
             pingPool.execute(() -> {
                 JSONObject out = new JSONObject();
                 try {
+                    long startedAt = System.nanoTime();
                     HostApi.Answer answer = askStatus(rawUrl);
                     int code = answer.status;
                     if (code == 200) {
                         JSONObject doc = new JSONObject(answer.body);
                         out.put("online", true);
+                        out.put("latencyMs", Math.max(1L, (System.nanoTime() - startedAt) / 1_000_000L));
                         out.put("name", doc.optString("name", ""));
                         out.put("platform", doc.optString("platform", ""));
-                        if (doc.has("lan")) out.put("lan", doc.optJSONArray("lan"));
+                        JSONArray lan = doc.optJSONArray("lan");
+                        if (lan != null) {
+                            out.put("lan", lan);
+                            try {
+                                out.put("sameNetwork", WakePacket.canSend(lan));
+                                out.put("networkKnown", true);
+                            } catch (Exception ignored) {
+                                out.put("networkKnown", false);
+                            }
+                        }
                         if (doc.has("power")) out.put("power", doc.optJSONArray("power"));
+                        if (doc.has("phones")) out.put("phones", doc.optJSONArray("phones"));
                         JSONObject upd = doc.optJSONObject("update");
                         if (upd != null) {
                             out.put("version", upd.optString("current", ""));

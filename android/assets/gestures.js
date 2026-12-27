@@ -8,9 +8,12 @@ const PULL_MAX = 112;
 const PULL_HOLD = 56;
 const GAP = 16; // between the top bar and the content
 
-/** The way a finger goes with its first movement: `swipe`, `pull`, or an empty string for scrolling. */
-export function gestureKind(dx, dy, atTop) {
-  if (Math.abs(dx) > Math.abs(dy)) return 'swipe';
+/**
+ * The way a finger goes with its first movement: `swipe`, `pull`, or an empty string for scrolling.
+ * A device row opens its own actions with a swipe, so the page stays where it is.
+ */
+export function gestureKind(dx, dy, atTop, onRow = false) {
+  if (Math.abs(dx) > Math.abs(dy)) return onRow ? '' : 'swipe';
   return dy > 0 && atTop ? 'pull' : '';
 }
 
@@ -80,7 +83,8 @@ export function installGestures({ pager, indicator, current, neighbour, show, re
     touch = null;
     if (e.touches.length !== 1 || e.target.closest?.('input, textarea')) return;
     const { clientX, clientY } = e.touches[0];
-    touch = { x: clientX, y: clientY, kind: null, dx: 0, dy: 0, at: e.timeStamp, lastX: clientX, speed: 0 };
+    const onRow = Boolean(e.target.closest?.('.deviceSwipe'));
+    touch = { onRow, x: clientX, y: clientY, kind: null, dx: 0, dy: 0, at: e.timeStamp, lastX: clientX, speed: 0 };
   }
 
   function follow(e) {
@@ -92,7 +96,7 @@ export function installGestures({ pager, indicator, current, neighbour, show, re
     if (touch.kind === null) {
       if (!touch.dx && !touch.dy) return;
       // The browser starts to scroll after the first movement that nobody stops.
-      touch.kind = gestureKind(touch.dx, touch.dy, current().scrollTop <= 0);
+      touch.kind = gestureKind(touch.dx, touch.dy, current().scrollTop <= 0, touch.onRow);
       if (touch.kind === 'pull' && refreshing) touch.kind = '';
       touch.screen = current();
     }
