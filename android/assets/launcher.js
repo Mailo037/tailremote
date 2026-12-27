@@ -1090,7 +1090,9 @@ function hostSubLine(host, state, status, updateView, updateBusy) {
   }
   if (updateView.canUpdate) return { text: `v${updateView.vars.ver} → v${updateView.vars.next}` };
   return {
-    status: state.networkKnown ? { ...status, key: state.sameNetwork ? 'network.same' : 'network.other' } : status,
+    // Blue means the same network, here and in the map.
+    status: !state.networkKnown ? status
+      : state.sameNetwork ? { ...status, key: 'network.same' } : { key: 'network.other', tone: '' },
     more: state.version ? `v${state.version}` : '',
   };
 }
@@ -2581,7 +2583,7 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.11.1';
+    appUpdateState.currentVersion = '2.11.2';
   }
 
   loadData();

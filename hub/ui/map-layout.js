@@ -104,3 +104,22 @@ export function turnPlace({ x, y }, angle) {
   const sin = Math.sin(angle);
   return { x: x * cos - y * sin, y: x * sin + y * cos };
 }
+
+/**
+ * The small network map above the device list, in percent: this computer in a row of its own, up to
+ * three devices in a row below it, and with more devices another row above it.
+ * The same layout as `networkMapLayout` in android/assets/launcher.js.
+ */
+export function networkMapLayout(count) {
+  const above = count > 3 ? Math.ceil(count / 2) : 0;
+  const rows = above ? 3 : 2;
+  const line = (n, row) => Array.from({ length: n }, (_, i) => [
+    n === 1 ? 50 : n === 2 ? 25 + i * 50 : 17 + i * 33,
+    ((row + 0.5) * 100) / rows,
+  ]);
+  return {
+    rows,
+    self: line(1, above ? 1 : 0)[0],
+    devices: [...line(above, 0), ...line(count - above, rows - 1)],
+  };
+}

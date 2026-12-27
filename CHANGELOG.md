@@ -3,6 +3,17 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.11.2 (2026-12-27)
+
+> A tidy network map in the desktop window.
+
+### Highlights
+- **Fold the network map**: Click **Network** in the desktop window to fold the map. It stays that way after a restart.
+
+### Fixes
+- **Network map in the desktop window**: The boxes no longer cover each other. They shrink when the window is narrow, and the connection and its delay are inside the box.
+- **Colours in the Android app**: Only devices in the same network are blue in the device list. **Other network** is grey now.
+
 ## v2.11.1 (2026-12-27)
 
 > A phone that shares its screen appears on your PCs by itself, and the Android app is easier to read.

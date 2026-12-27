@@ -528,7 +528,7 @@ def main() -> int:
         adb("logcat", "-c")
 
         # The emulator reaches this machine as 10.0.2.2. The app trusts certificates the user added.
-        (folder / "hosts").write_text(f"127.0.0.1 localhost\n10.0.2.2 {NAME}\n")
+        (folder / "hosts").write_text(f"127.0.0.1 localhost\n10.0.2.2 {NAME}\n", newline="\n")
         adb("push", str(folder / "hosts"), "/data/local/tmp/hosts")
         shell("chcon u:object_r:system_file:s0 /data/local/tmp/hosts && chmod 644 /data/local/tmp/hosts"
               " && mount -o bind /data/local/tmp/hosts /system/etc/hosts")
@@ -558,7 +558,7 @@ def main() -> int:
         until("the app asks the PC for prompts", lambda: "110" in PC.holds, 60)
 
         def online() -> bool:
-            if shows("Online · v2.7.0"):
+            if shows("v2.7.0 → v9.9.9"):
                 return True
             # The first question can take too long while the emulator still starts, and the app asks only once.
             if shows("Offline"):
@@ -619,13 +619,13 @@ def main() -> int:
         tap("Update to v9.9.9")
         until("the PC installs the update", lambda: "/api/update/install" in PC.calls, 20)
         # Without internet the app cannot say whether this is the newest version.
-        until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
+        until("the app shows the new version", lambda: shows("network · v9.9.9"), 40)
         shot("9-updated")
 
         info_page(PC, "Office", "/api/system", lambda name: shot(f"9-{name}"))
-        swipe(0.85, 0.6, 0.15, 0.6)
+        swipe(0.85, 0.8, 0.15, 0.8)  # below the devices, which have their own swipe
         until("a swipe opens the next page", lambda: shows("No open prompts"))
-        swipe(0.15, 0.6, 0.85, 0.6)
+        swipe(0.15, 0.8, 0.85, 0.8)
         until("and back", lambda: find("Options for Office"))
 
         tap("Settings")
@@ -648,7 +648,7 @@ def main() -> int:
         shell(f"am force-stop {APP}")
         save({"id": "h-2", "url": LAN.url(), "name": "10.0.2.2", "customName": False})
         shell(f"am start -W -n {APP}/.MainActivity")
-        until("the PC in the local network is online", lambda: shows("Studio") and shows("Same network · v2.7.3"), 60)
+        until("the PC in the local network is online", lambda: shows("Studio") and shows("v2.7.3 → v9.9.9"), 60)
         tap("Requests")
         until("the PC has to allow the phone", lambda: shows("Allow this phone in TailRemote on Studio"), 20)
         shot("10-lan-refused")
@@ -672,7 +672,7 @@ def main() -> int:
         tap("Options for Studio")
         tap("Update to v9.9.9")
         until("the PC installs the update over LAN", lambda: "install" in LAN.calls, 20)
-        until("the app shows the new version", lambda: any(n[0].endswith("v9.9.9") for n in nodes()), 40)
+        until("the app shows the new version", lambda: shows("network · v9.9.9"), 40)
 
         info_page(LAN, "Studio", "system", lambda name: shot(f"10-lan-{name}"))
 
@@ -694,7 +694,7 @@ def main() -> int:
         tap("Wake up", "Button")
         until("the phone waits for the PC", lambda: shows("Waking up"), 15)
         LAN.asleep = False
-        until("the PC is back", lambda: shows("Online · v9.9.9"), 40)
+        until("the PC is back", lambda: shows("Same network · v9.9.9"), 40)
         assert not PC.wakes, PC.wakes
 
         LAN.passcode = "B4M7N9"
@@ -711,7 +711,7 @@ def main() -> int:
         save({"id": "h-1", "url": ORIGIN, "name": "Office", "customName": True, "platform": "windows"},
              {"id": "h-2", "url": LAN.url(), "name": "Studio", "customName": True, "lan": LAN.lan()})
         shell(f"am start -W -n {APP}/.MainActivity")
-        until("one PC is online", lambda: shows("Online · v9.9.9"), 60)
+        until("one PC is online", lambda: shows("Other network · v9.9.9"), 60)
         tap("Wake up", "Button")
         until("the other PC sends the packet", lambda: len(PC.wakes) == 1, 20)
         assert PC.wakes[0] == {"mac": "AA:BB:CC:DD:EE:01", "broadcast": "192.168.77.255"}, PC.wakes

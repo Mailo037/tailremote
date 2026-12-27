@@ -1,5 +1,6 @@
 import { DEVICE_ICONS, createIcon } from './icons.js';
 import { createFlag } from './flags.js';
+import { networkMapLayout } from './map-layout.js';
 import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i18n.js';
 import { hasWakeRoute } from './power.js';
 import { createDeviceMap } from './device-map.js';
@@ -12,6 +13,7 @@ const invoke = window.__TAURI__?.core?.invoke;
 
 const STORAGE_PAGE = 'tailremote.hub.page';
 const STORAGE_DEVICE_VIEW = 'tailremote.hub.deviceView';
+const STORAGE_NETWORK_MAP_CLOSED = 'tailremote.hub.networkMapClosed';
 /** Icon and label of each choice for new connections. */
 const MODE_CHOICES = {
   control: ['pointer', 'accessControl'],
@@ -1164,11 +1166,35 @@ function peerOnLocalNetwork(peer) {
   return (state.status?.lan || []).some((card) => canonicalSubnet(card?.subnet) === wanted);
 }
 
-function networkMapPosition(index, count) {
-  if (count === 1) return [82, 50];
-  if (count === 2) return index === 0 ? [18, 50] : [82, 50];
-  const x = 14 + (index * 72 / Math.max(1, count - 1));
-  return [x, index % 2 === 0 ? 28 : 72];
+function isNetworkMapClosed() {
+  try {
+    return localStorage.getItem(STORAGE_NETWORK_MAP_CLOSED) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function toggleNetworkMap() {
+  const closed = $('devicesNetworkMap').classList.toggle('is-closed');
+  $('networkMapToggle').setAttribute('aria-expanded', String(!closed));
+  try {
+    localStorage.setItem(STORAGE_NETWORK_MAP_CLOSED, closed ? '1' : '0');
+  } catch {}
+}
+
+function createMapNode(tag, className, [x, y], icon, name, stateText) {
+  const node = document.createElement(tag);
+  node.className = 'network-map-node' + className;
+  node.style.left = `${x}%`;
+  node.style.top = `${y}%`;
+  node.title = name;
+  for (const [part, content] of [['node-icon', createIcon(icon)], ['node-name', name], ['node-state', stateText]]) {
+    const el = document.createElement('span');
+    el.className = part;
+    el.append(content);
+    node.append(el);
+  }
+  return node;
 }
 
 function renderNetworkMap(peers) {
@@ -1177,80 +1203,39 @@ function renderNetworkMap(peers) {
   if (!map || !canvas) return;
   const shown = Array.isArray(peers) ? peers.slice(0, 6) : [];
   map.hidden = shown.length === 0;
-  if (!shown.length) {
-    canvas.replaceChildren();
-    return;
-  }
+  canvas.replaceChildren();
+  if (!shown.length) return;
   $('networkMapTitle').textContent = t('networkMapTitle');
   $('networkMapLegend').textContent = t('networkMapLegend');
-  canvas.replaceChildren();
+  const { rows, self, devices } = networkMapLayout(shown.length);
+  canvas.classList.toggle('is-tall', rows === 3);
+
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
-  const edgeLayer = document.createDocumentFragment();
-  const labelLayer = document.createDocumentFragment();
-  const local = { x: 50, y: 50 };
+  svg.setAttribute('preserveAspectRatio', 'none'); // so the lines meet the boxes, which stand in percent
+  const ownIcon = state.status?.deviceType === 'laptop' ? 'laptop' : 'desktop';
+  const nodes = [createMapNode('div', ' is-local', self, ownIcon, state.status?.name || t('thisPc'), t('networkMapThisPc'))];
   for (const [index, peer] of shown.entries()) {
-    const [x, y] = networkMapPosition(index, shown.length);
-    const same = peerOnLocalNetwork(peer);
+    const [x, y] = devices[index];
     const online = peer.available !== false;
+    const same = peerOnLocalNetwork(peer);
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', String(local.x));
-    line.setAttribute('y1', String(local.y));
+    line.setAttribute('x1', String(self[0]));
+    line.setAttribute('y1', String(self[1]));
     line.setAttribute('x2', String(x));
     line.setAttribute('y2', String(y));
     line.setAttribute('class', `network-map-edge${same ? ' is-same' : ''}${online ? '' : ' is-offline'}`);
-    edgeLayer.appendChild(line);
-    const edgeLabel = document.createElement('span');
-    edgeLabel.className = 'network-map-edge-label';
-    edgeLabel.style.left = `${(local.x + x) / 2}%`;
-    edgeLabel.style.top = `${(local.y + y) / 2}%`;
-    const route = same ? t('networkMapLan') : t('networkMapTailscale');
-    edgeLabel.textContent = online
-      ? `${route}${typeof peer.latencyMs === 'number' ? ` · ${peer.latencyMs} ms` : ''}`
-      : t('networkMapOffline');
-    labelLayer.appendChild(edgeLabel);
-  }
-  svg.appendChild(edgeLayer);
-  canvas.appendChild(svg);
-  canvas.appendChild(labelLayer);
-  const localNode = document.createElement('div');
-  localNode.className = 'network-map-node is-local';
-  const localIcon = document.createElement('span');
-  localIcon.className = 'node-icon';
-  localIcon.appendChild(createIcon(state.status?.deviceType === 'laptop' ? 'laptop' : 'desktop'));
-  const localName = document.createElement('span');
-  localName.className = 'node-name';
-  localName.textContent = state.status?.name || t('thisPc');
-  const localState = document.createElement('span');
-  localState.className = 'node-state';
-  localState.textContent = t('networkMapThisPc');
-  localNode.append(localIcon, localName, localState);
-  localNode.style.left = `${local.x}%`;
-  localNode.style.top = `${local.y}%`;
-  canvas.appendChild(localNode);
-  for (const [index, peer] of shown.entries()) {
-    const [x, y] = networkMapPosition(index, shown.length);
-    const online = peer.available !== false;
-    const node = document.createElement('button');
+    svg.append(line);
+    const way = same ? t('networkMapLan') : t('networkMapTailscale');
+    const stateText = !online
+      ? t('networkMapOffline')
+      : typeof peer.latencyMs === 'number' ? `${way} · ${formatMs(peer.latencyMs)}` : way;
+    const node = createMapNode('button', online ? '' : ' is-offline', [x, y], peerIconInfo(peer).icon, peerDisplayName(peer), stateText);
     node.type = 'button';
-    node.className = `network-map-node${online ? '' : ' is-offline'}`;
-    node.style.left = `${x}%`;
-    node.style.top = `${y}%`;
-    const icon = document.createElement('span');
-    icon.className = 'node-icon';
-    icon.appendChild(createIcon(peerIconInfo(peer).icon));
-    const name = document.createElement('span');
-    name.className = 'node-name';
-    name.textContent = peerDisplayName(peer);
-    const stateEl = document.createElement('span');
-    stateEl.className = 'node-state';
-    stateEl.textContent = online
-      ? (peerOnLocalNetwork(peer) ? t('networkSame') : t('networkMapTailscale'))
-      : t('offline');
-    node.append(icon, name, stateEl);
     node.addEventListener('click', () => connectPeer(peer));
-    canvas.appendChild(node);
+    nodes.push(node);
   }
+  canvas.append(svg, ...nodes);
 }
 
 /** The flag of a language, or a screen for "same as the system". */
@@ -3055,6 +3040,8 @@ function wireEvents() {
 }
 
 async function init() {
+  $('networkMapToggle').addEventListener('click', toggleNetworkMap);
+  if (isNetworkMapClosed()) toggleNetworkMap();
   if (invoke) {
     try {
       state.env = await invoke('get_env_info');

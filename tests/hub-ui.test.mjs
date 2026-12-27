@@ -133,3 +133,19 @@ test('another host cannot send odd values into the Hub', () => {
   assert.deepEqual(readPeerStatus({ power: ['format', 'shutdown', 'sleep'] }).power, ['sleep', 'shutdown']);
   assert.ok(isUpdateRunning('downloading') && !isUpdateRunning('available'));
 });
+
+test('the boxes of the network map never touch each other', async () => {
+  const { networkMapLayout } = await import('../hub/ui/map-layout.js');
+  const [boxWidth, boxHeight, rowHeight] = [30, 62, 88]; // widths in percent, heights in pixels
+  for (let count = 1; count <= 6; count++) {
+    const { rows, self, devices } = networkMapLayout(count);
+    assert.equal(devices.length, count);
+    const boxes = [self, ...devices].map(([x, y]) => [x, (y * rows * rowHeight) / 100]);
+    boxes.forEach(([x, y], i) => {
+      assert.ok(x >= boxWidth / 2 && x <= 100 - boxWidth / 2, `${count} devices: box ${i} is cut off`);
+      for (const [ox, oy] of boxes.slice(i + 1)) {
+        assert.ok(Math.abs(x - ox) >= boxWidth || Math.abs(y - oy) >= boxHeight, `${count} devices: box ${i} overlaps`);
+      }
+    });
+  }
+});
