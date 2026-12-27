@@ -2706,7 +2706,7 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.11.3';
+    appUpdateState.currentVersion = '2.11.4';
   }
 
   loadData();

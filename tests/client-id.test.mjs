@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getClientId } from '../web/api.js';
+import { apiPath, currentPage, getClientId, pagePath, relayId } from '../web/api.js';
 
 function makeStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -51,4 +51,17 @@ test('getClientId falls back cleanly when global localStorage getter throws', ()
     if (desc) Object.defineProperty(globalThis, 'localStorage', desc);
     else delete globalThis.localStorage;
   }
+});
+
+test('through another computer, requests and pages have its address', () => {
+  const id = '0123456789abcdef';
+  assert.equal(relayId(`/via/${id}`), id);
+  assert.equal(relayId(`/via/${id}/display/1`), id);
+  for (const path of ['/', '/display/via', '/via/', '/via/xyz', `/via/${id}0`, `/x/via/${id}`]) assert.equal(relayId(path), '', path);
+  assert.equal(apiPath('/api/files/upload', id), `/api/via/${id}/files/upload`);
+  assert.equal(apiPath('/api/status', ''), '/api/status');
+  assert.equal(pagePath('/display/1', id), `/via/${id}/display/1`);
+  assert.equal(currentPage(`/via/${id}/display/1`), '/display/1');
+  assert.equal(currentPage(`/via/${id}`), '/');
+  assert.equal(currentPage('/display/1'), '/display/1');
 });

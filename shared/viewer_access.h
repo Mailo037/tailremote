@@ -200,6 +200,7 @@ static inline bool tr_peer_switch(bool direct, const char *method, const char *p
 static inline bool tr_access_public(const char *method, const char *path) {
     return (!strcmp(method, "GET") || !strcmp(method, "HEAD")) &&
         (!strcmp(path, "/api/status") || !strcmp(path, "/api/device") || !strcmp(path, "/api/peers") ||
+         !strcmp(path, "/api/paths") ||
          !strcmp(path, "/api/control-state"));
 }
 

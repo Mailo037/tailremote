@@ -1,4 +1,4 @@
-import { viewerHeaders } from './api.js';
+import { apiPath, viewerHeaders } from './api.js';
 import { t } from './i18n.js';
 import { installClipboard } from './transfer-clipboard.js';
 import { createTransferQueue } from './transfer-queue.js';
@@ -373,7 +373,7 @@ export function installTransfer({ stage, zoom, getCurrent, canControl = () => tr
       y: norm.y.toFixed(4),
     });
     if (displayId) params.set('display', displayId);
-    const res = await fetch('/api/drop-target?' + params.toString(), {
+    const res = await fetch(apiPath('/api/drop-target?') + params.toString(), {
       headers: viewerHeaders(),
       cache: 'no-store',
       signal,

@@ -120,6 +120,7 @@ int main() {
     ProgressiveDiscovery progDisc;
     std::atomic<bool> quitting{false};
     registerTailnetAuth(mainSrv, state);
+    registerPathsRoute(mainSrv, state);
     registerPeersRoute(mainSrv, state, progDisc, quitting);
     mainSrv.Post("/api/settings", [&](const Req& r, Res& res) {
         if (!state.local(r)) return replyError(res, "Local settings required", 403);
@@ -196,6 +197,33 @@ int main() {
             std::fprintf(stderr, "FAIL: unauth checks %d %d %d %d %d\n",
                          rNoXff.status, rWrongHost.status, rUnknownIp.status,
                          rFunnel.status, rUntrustedProxy.status);
+            rc = 1;
+            break;
+        }
+
+        // How this computer reaches the others is for the tailnet only.
+        auto rPaths = rawRequest(mainPort, "GET", "/api/paths", "win.ts.net:7443", {{"X-Forwarded-For", "100.64.0.99"}});
+        auto pathsJson = JsonDoc::parse(rPaths.body);
+        auto rPathsUnknown = rawRequest(mainPort, "GET", "/api/paths", "win.ts.net:7443", {{"X-Forwarded-For", "100.64.0.200"}});
+        auto rPathsDirect = rawRequest(directPort, "GET", "/api/paths", "127.0.0.1:" + std::to_string(directPort),
+                                       {{"Cookie", "tr_direct=" + state.directCfg.token}});
+        if (rPaths.status != 200 || !pathsJson.root()["paths"].isArray() || rPathsUnknown.status != 403 || rPathsDirect.status == 200) {
+            std::fprintf(stderr, "FAIL: /api/paths %d %d %d %s\n", rPaths.status, rPathsUnknown.status, rPathsDirect.status, rPaths.body.c_str());
+            rc = 1;
+            break;
+        }
+
+        // Only private addresses in a network of this computer are tried, and never its own.
+        const std::vector<LanInterface> mine{{"", "", "192.168.178.20", "192.168.178.255", "192.168.178.0/24"},
+                                             {"", "", "172.17.0.1", "172.17.255.255", "172.17.0.0/16"}};
+        auto status = JsonDoc::parse(R"({"direct":{"enabled":true,"port":7444},"lan":[
+            {"ip":"192.168.178.83","subnet":"192.168.178.0/24"},{"ip":"172.17.0.1","subnet":"172.17.0.0/16"},
+            {"ip":"10.0.0.4","subnet":"10.0.0.0/24"},{"ip":"8.8.8.8","subnet":"192.168.178.0/24"},{"ip":"x"},7]})");
+        const auto way = lanWay(status.root(), mine);
+        const auto off = lanWay(JsonDoc::parse(R"({"direct":{"enabled":false,"port":7444}})").root(), mine);
+        const auto odd = lanWay(JsonDoc::parse(R"({"direct":{"enabled":true,"port":80},"lan":"x"})").root(), mine);
+        if (way.addresses != std::vector<std::string>{"192.168.178.83"} || way.port != 7444 || off.port || odd.port || !odd.addresses.empty()) {
+            std::fprintf(stderr, "FAIL: lanWay\n");
             rc = 1;
             break;
         }

@@ -28,10 +28,12 @@ Dieser Fork basiert auf TailRemote 2.4.0.
 
 - **Ein Desktop-Fenster:** Der Hub hat unter Windows, macOS und Linux das gleiche Design und den gleichen Code.
 - **Zugriff für Zuschauer:** Wähle zwischen Vollzugriff, Nur zuschauen und Erst fragen. Du kannst einen Zuschauer jederzeit ändern oder trennen.
-- **Android-App:** Computer speichern, QR-Codes scannen, sehen, wer online ist, Admin-Abfragen von Windows beantworten, Computer ausschalten und aufwecken und Computer sowie App aktualisieren.
-- **Handy ansehen (Beta):** Gib den Bildschirm eines Android-Handys frei und sieh ihn im Browser eines anderen Geräts im selben WLAN oder über Tailscale. Vorerst nur zum Ansehen und ohne Ton.
+- **Android-App:** Computer speichern, QR-Codes scannen, sehen, wer online ist und ob dein Handy mit Tailscale verbunden ist, Admin-Abfragen von Windows beantworten, Computer ausschalten und aufwecken und Computer sowie App aktualisieren.
+- **Handy ansehen (Beta):** Gib den Bildschirm eines Android-Handys frei und sieh ihn auf einem anderen Gerät im selben WLAN oder über Tailscale. Klicke in der Liste deines Windows-PCs beim Handy auf **Verbinden**, und das Handy fragt dich, ob du es erlaubst. Vorerst nur zum Ansehen und ohne Ton.
+- **Netzwerkkarte:** Sieh in der Android-App und im Desktop-Hub, welche gespeicherten Computer im selben LAN sind wie das Handy oder dieser PC.
+- **Handy anzeigen (Beta):** Gespeicherte Windows-PCs können das Handy in ihrer Geräteliste und Netzwerkkarte zeigen und mit einer Benachrichtigung nach seinem Bildschirm fragen, auch wenn die App geschlossen ist.
 - **Neues Viewer-Design:** ruhiges Grau und Schwarz, mit einer Werkzeugleiste, die du verschieben oder an jeden Rand andocken kannst.
-- **Eigene Gerätenamen und Symbole:** Gib jedem Computer einen Namen, ein Symbol oder dein eigenes Bild.
+- **Eigene Gerätenamen und Symbole:** Wähle für jeden Computer einen Namen, ein Symbol oder dein eigenes Bild.
 
 Der schnelle Kern für Video, Audio und Netzwerk stammt aus dem Originalprojekt.
 
@@ -70,10 +72,40 @@ Wenn die Verbindung bei strengen Tailscale-Regeln oder einer Firewall hängen bl
 - Virtuelle Bildschirme hinzufügen, auch für Computer ohne Monitor
 - Andere Computer in den Energiesparmodus versetzen, herunterfahren und wieder aufwecken, vom Desktop-Fenster und der Android-App aus
 - Den Sperrbildschirm unter Windows und macOS aus der Ferne entsperren
+- Deine Computer im Terminal auflisten, öffnen und aktualisieren, auch mit KI-Agenten
+- Admin-Abfragen von Windows (UAC) im Viewer oder über eine Benachrichtigung auf deinen anderen Computern und deinem Android-Handy beantworten, auch mit Passwort oder PIN
 
 Manche Funktionen hängen von deinem System und deiner Grafikkarte ab.
 
+Doppelklicke auf ein Gerät, um dich zu verbinden. Ist es aus, weckt TailRemote es zuerst auf und verbindet sich, sobald es an ist. Willst du es nur aufwecken, nutze sein Menü.
+
 Aufwecken nutzt Wake-on-LAN. Am besten klappt es aus dem Energiesparmodus. Nach dem Herunterfahren muss Wake-on-LAN im BIOS des Computers eingeschaltet sein, und viele Computer wachen dann nur über ein Netzwerkkabel auf. Ein heruntergefahrener Mac lässt sich nicht aufwecken. Um einen Computer von einem anderen Ort aus zu wecken, muss in seinem Netzwerk ein weiterer Computer mit TailRemote an sein.
+
+## Tastenkürzel gehen an den anderen Computer
+
+Unter Windows bekommt ein Computer, den du aus dem TailRemote-Fenster öffnest, auch Alt+Tab, die Windows-Taste und ihre Kürzel, Strg+Esc, Alt+F4 und die Druck-Taste. Klicke zuerst in seinen Bildschirm. Um sie wieder auf diesem Computer zu nutzen, klicke auf ein anderes Fenster oder die Taskleiste. Strg+Alt+Entf und die Lautstärketasten bleiben immer auf diesem Computer. Beide Computer brauchen diese Version. In einem Browser-Tab sowie unter macOS und Linux geht das nur im Vollbild in Chrome oder Edge.
+
+## Sieh, wie deine Geräte verbunden sind
+
+Unter **Meine Geräte** wechselt der Knopf oben rechts zwischen Liste und Karte. Die Karte zeigt diesen Computer, deine anderen Geräte und wie lange jedes zum Antworten braucht. Zieh die Geräte dorthin, wo du sie haben willst, oder zieh an der leeren Fläche, um die ganze Karte zu drehen. Klicke auf ein Gerät, um dich zu verbinden oder seinen Namen und sein Symbol zu ändern.
+
+Ist bei einem Gerät **Direktes Netzwerk** an und es ist im selben Netzwerk, zeigt die Karte eine zweite Linie für **LAN**. Klicke auf eine Linie, um diesen Weg für das Gerät zu bevorzugen, oder klicke auf das Gerät und zieh den Weg nach oben. TailRemote wechselt zurück zu Tailscale, wenn das Gerät nicht über LAN antwortet. Tailscale bleibt der Standard, weil es alles verschlüsselt. Über LAN werden die Seite und der Passcode unverschlüsselt gesendet, bevorzuge es also nur in Netzwerken, denen du vertraust. Schalte **Automatisch** ein, um TailRemote die Wahl zu überlassen: Es nimmt den stabileren und schnelleren Weg, und LAN nur, wenn es deutlich schneller ist.
+
+Sind zwei deiner anderen Geräte im selben Netzwerk, dieser Computer aber nicht, zeigt die Karte auch die Linien für **LAN** und **Tailscale** zwischen ihnen, mit ihren Zeiten. Der genutzte Weg ist durchgezogen. Die Zeiten kommen von einem der beiden, und das muss ein Windows-PC mit dieser Version sein.
+
+## Computer ohne Tailscale erreichen
+
+Hat einer deiner Windows-PCs in seinem lokalen Netzwerk einen Computer, der kein Tailscale nutzt, zeigen deine Liste und die Karte ihn auch, zusammen mit dem PC, hinter dem er steht. Klicke auf **Verbinden**, und der PC dazwischen leitet alles weiter. Du brauchst kein weiteres Konto und keine Webseite.
+
+- Beim Computer ohne Tailscale muss **Direktes Netzwerk** an sein. Er fragt beim ersten Mal nach seinem Zugangscode.
+- Der PC dazwischen muss an sein, diese Version haben und dir **Vollzugriff** geben.
+- Du willst ihn nicht sehen? Wähle ihn auf der Karte aus und klicke auf **Verbergen**. **Anzeigen** unter den Geräten holt ihn zurück.
+
+Bild, Ton und Eingaben bleiben auf dem ganzen Weg verschlüsselt. Die Seite und der Zugangscode sind zwischen den beiden Computern im lokalen Netzwerk nicht verschlüsselt, nutze das also nur in Netzwerken, denen du vertraust.
+
+## Halte deine Adressen privat
+
+Das TailRemote-Fenster macht QR-Codes und Adressen unscharf. Klicke darauf, um sie zu sehen, und klicke noch einmal, um sie wieder zu verbergen. Auch wenn du eine andere Seite öffnest, sind sie wieder unscharf. Der Knopf neben **Link kopieren** macht einen QR-Code größer.
 
 ## Bestimme, wer was darf
 
@@ -85,22 +117,47 @@ Aufwecken nutzt Wake-on-LAN. Am besten klappt es aus dem Energiesparmodus. Nach 
 
 Zuschauer können in den eigenen Fenstern von TailRemote nicht klicken oder tippen, auch nicht mit Vollzugriff. Vollzugriff umfasst trotzdem den Rest des Computers, auch das Terminal und den Task-Manager. Wähle **Nur zuschauen** oder **Erst fragen** für Leute, denen du nicht ganz vertraust.
 
+## Windows-Abfragen von einem anderen Gerät beantworten
+
+Fragt Windows nach einer Bestätigung, kann TailRemote die Abfrage auf deinen anderen Computern und auf deinem Android-Handy zeigen. Du gibst das Passwort oder die PIN dort ein, ohne dich erst zu verbinden.
+
+1. Öffne auf dem PC, der fragt, **Benachrichtigungen** und wähle die Geräte, die antworten dürfen. Schalte außerdem **Fernentsperrung** ein.
+2. Öffne auf den anderen Computern **Benachrichtigungen** und schalte **Auf diesem PC benachrichtigen** ein. Öffne in der Android-App **Anfragen** und schalte den PC ein.
+
+Deine Computer brauchen dafür Tailscale. Die Android-App geht auch ohne, im selben WLAN oder LAN wie ein Windows-PC: Stell TailRemote auf dem PC auf **LAN / VPN**, scanne den QR-Code mit der App, öffne in der App **Anfragen** und erlaube dann das Handy auf dem PC unter **Benachrichtigungen**. Der QR-Code enthält den Schlüssel des PCs, deshalb kann niemand sonst im Netzwerk deine Antworten lesen oder ändern. Den PC vom Handy aus zu aktualisieren, geht genauso.
+
+Wähle nur deine eigenen Geräte: Sie können dann Änderungen am ganzen PC bestätigen. Erlaube eine Abfrage nur, wenn du sie selbst ausgelöst hast.
+
 ## Updates
+
+Öffne in TailRemote **Einstellungen → Über TailRemote**, um zu sehen, welche Version auf diesem Computer und auf deinen anderen Geräten läuft, und um sie zu aktualisieren. In der Android-App findest du das unter **Einstellungen → Über TailRemote**. Unter Windows kannst du dort **Automatisch aktualisieren** einschalten. Dann werden Updates installiert, wenn niemand verbunden ist. Ist TailRemote installiert, schalte auch **Fernentsperrung** ein, weil Windows sonst nach einer Bestätigung fragt.
 
 TailRemote sucht in den Releases dieses Forks nach neuen Versionen. Version 2.6.6 und älter fragen noch beim Originalprojekt nach, installiere deshalb 2.7.0 oder neuer einmal von Hand. Unter Arch Linux baust du das Paket selbst, daher gibt es dort keine automatischen Updates.
 
 ## Befehlszeile
 
+`tailremote` funktioniert in jedem Terminal unter Windows, macOS und Linux.
+
 ```sh
-tailremote status              # Adresse, Bildschirme und Geräte anzeigen
-tailremote start               # Host starten (Linux: tailremote up)
-tailremote stop                # Host stoppen (Linux: systemctl --user stop tailremote-host.service)
+tailremote devices             # Computer auflisten, wer online ist und welche Version läuft
+tailremote info <device>       # Version, Adresse und Bildschirme eines Computers zeigen
+tailremote connect <device>    # Seinen Bildschirm öffnen
+tailremote ssh <device>        # Dort ein Terminal öffnen (mit Befehl wird nur dieser ausgeführt)
+tailremote update --check      # Nach einem Update suchen (mit Gerät: dort)
+tailremote update <device>     # Auf diesem Gerät installieren (ohne Namen: hier)
 tailremote wake <device>       # Schlafenden Computer aufwecken
+tailremote status              # Zeigen, wie das Teilen auf diesem Computer läuft
+tailremote start               # Host starten (Linux: tailremote up)
+tailremote stop                # Host stoppen
 ```
 
-## Selbst bauen
+Unter Linux stoppst du den Host mit `systemctl --user stop tailremote-host.service`.
 
-Siehe [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md) für den Host, [hub/README.md](../../hub/README.md) für das Desktop-Fenster und [tailrtc/README.md](../../tailrtc/README.md) für die Videoverbindung.
+`<device>` ist der Name, den `tailremote devices` anzeigt. Diese Befehle finden andere Computer über Tailscale.
+
+`tailremote ssh` nutzt das `ssh`-Programm deines Systems und deine vorhandenen Schlüssel oder dein Passwort. Der andere Computer muss SSH annehmen: **OpenSSH-Server** unter Windows, **Entfernte Anmeldung** unter macOS, ein SSH-Server oder `tailscale set --ssh` unter Linux.
+
+**Für KI-Agenten und Skripte:** Häng `--json` an `devices`, `info`, `connect`, `update` oder `status` an. Die Antwort hat auf jedem System dieselben Felder. Exit-Code 0 heißt erledigt, 1 fehlgeschlagen, 2 falsch benutzt. [SKILL.md](../../SKILL.md) ist eine fertige Anleitung für Agenten.
 
 ## Danksagung und Lizenz
 
@@ -108,4 +165,4 @@ TailRemote wurde von [Lewis Orton](https://github.com/LewisOrton) erschaffen. Di
 
 Die ursprünglichen Benchmarks, die Website und die nativen Apps findest du auf [tailremote.com](https://tailremote.com). Sie beschreiben die Originalversion, nicht diesen Fork.
 
-Lizenziert unter [AGPL-3.0](../../LICENSE), wie das Original. Siehe auch [Lizenzen von Drittanbietern](../../THIRD_PARTY_LICENSES.md) und [Sicherheit](../../SECURITY.md).
+Lizenziert unter [AGPL-3.0](../../LICENSE), wie das Original. Siehe auch [Lizenzen von Drittanbietern](../../THIRD_PARTY_LICENSES.md), [Sicherheit](../../SECURITY.md) und [wie du es selbst baust](../../BUILD.md).

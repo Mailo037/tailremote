@@ -212,12 +212,13 @@ bool isLoopbackPeerSystemTailscaled(int clientPort, int serverPort) {
 }
 
 bool checkBodyLimit(const Req& r, Res& res) {
-    if (r.method == "GET" || r.method == "HEAD" || r.path == "/api/files/upload") return true;
+    const std::string path = withoutVia(r.path);
+    if (r.method == "GET" || r.method == "HEAD" || path == "/api/files/upload") return true;
     if (r.has_header("Transfer-Encoding") && !trim(r.get_header_value("Transfer-Encoding")).empty()) {
         replyError(res, "Chunked transfer encoding is not supported on this endpoint", 411);
         return false;
     }
-    const size_t limit = r.path == "/api/clipboard" ? (4 * 1024 * 1024) : (512 * 1024);
+    const size_t limit = path == "/api/clipboard" ? (4 * 1024 * 1024) : (512 * 1024);
     if (r.contentLength > limit) {
         replyError(res, "Request body too large", 413);
         return false;

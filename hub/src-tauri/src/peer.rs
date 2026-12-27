@@ -31,6 +31,8 @@ fn page_call(action: &str) -> Option<Call> {
     let post = |path: &str, seconds| Some(Call::post(path, r#"{"manual":true}"#, seconds));
     match action {
         "status" => Some(Call::get("/api/status", 5)),
+        // The device measures first.
+        "paths" => Some(Call::get("/api/paths", 12)),
         "access" => post("/api/access/request", 6),
         "check" => post("/api/update/check", 25),
         "install" => post("/api/update/install", 25),

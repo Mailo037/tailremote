@@ -43,7 +43,8 @@
         u.searchParams.delete('token');
         history.replaceState(null, '', u.pathname + u.search + u.hash);
       }
-      if (!window.__trInitialStatus) {
+      // Through another computer, that one has to let the page through first.
+      if (!window.__trInitialStatus && !location.pathname.startsWith('/via/')) {
         window.__trStatusFetch = fetch('/api/status', { cache: 'no-store' });
         window.__trStatusFetch.catch(() => {});
       }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { labelSpread, lanAddresses, lanUrl, readPeerNetwork, rememberSites, ringPosition, sharedNetworks, usedPath, visibleMiddle } from '../hub/ui/paths.js';
+import { addSample, autoPath, labelSpread, lanAddresses, lanUrl, linkPaths, mergeNearby, readNearby, readPeerNetwork, readPeerPaths, rememberSites, ringPosition, sharedNetworks, usedPath, visibleMiddle } from '../hub/ui/paths.js';
 import { controlPoint, layoutMap, turnPlace } from '../hub/ui/map-layout.js';
 
 const card = (ip, subnet) => ({ mac: 'aa:bb:cc:dd:ee:ff', ip, broadcast: '', subnet });
@@ -146,4 +146,62 @@ test('the label of a line between two other devices sits between them', () => {
 test('a line passes through its label', () => {
   const [a, b, p] = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 30 }];
   assert.deepEqual(controlPoint(a, b, p), { x: 50, y: 60 });
+});
+
+test('two other devices have a line for each way, and the preferred one stands out', () => {
+  const told = readPeerPaths({ paths: [
+    { dns: 'b', tailscale: 4.2, lan: 0.6, direct: true, preferred: 'lan' },
+    { dns: 'c', tailscale: 5, lan: 0.7, direct: false, preferred: 'lan' },
+    { dns: 'd', lan: 'x', preferred: 'evil' }, { tailscale: 1 }, null,
+  ] });
+  assert.deepEqual([...told.keys()], ['b', 'c', 'd']);
+  assert.deepEqual(linkPaths(told.get('b'), true), [
+    { id: 'lan', ms: 0.6, used: true, dead: false }, { id: 'tailscale', ms: 4.2, used: false, dead: false },
+  ]);
+  // LAN is preferred there, but TailRemote does not answer on it.
+  assert.deepEqual(linkPaths(told.get('c'), true).map((path) => path.used), [false, true]);
+  assert.deepEqual(linkPaths(told.get('d'), true), [
+    { id: 'lan', ms: null, used: false, dead: false }, { id: 'tailscale', ms: null, used: false, dead: true },
+  ]);
+  // An older version cannot tell, so nothing stands out.
+  assert.deepEqual(linkPaths(undefined, true).map((path) => [path.id, path.ms, path.used]), [['lan', null, false], ['tailscale', null, false]]);
+  assert.deepEqual(linkPaths(undefined, false).map((path) => path.id), ['lan']);
+  assert.equal(readPeerPaths(null).size, 0);
+});
+
+test('the automatic path is the steadier one, then the faster one', () => {
+  const run = (...pairs) => pairs.reduce((all, [lan, tailscale]) => addSample(all, { lan: { ms: lan }, tailscale: { ms: tailscale } }), []);
+  assert.equal(autoPath(undefined), 'tailscale');
+  assert.equal(autoPath(run([1, 20])), 'lan');
+  // Tailscale goes through the same network then, and it encrypts.
+  assert.equal(autoPath(run([1, 2])), 'tailscale');
+  assert.equal(autoPath(run([95, 100])), 'tailscale');
+  // Not back and forth around the limit.
+  assert.equal(autoPath(run([1, 3.5]), 'lan'), 'lan');
+  assert.equal(autoPath(run([1, 3.5]), 'tailscale'), 'tailscale');
+  // One slow answer does not count.
+  assert.equal(autoPath(run([1, 2], [1, 90], [1, 2])), 'tailscale');
+  assert.equal(autoPath(run([1, 20], [null, 20], [1, 20])), 'tailscale');
+  assert.equal(autoPath(run([5, 6], [5, null], [5, 6])), 'lan');
+  assert.equal(autoPath(run([1, 20], [null, 20])), 'tailscale');
+  assert.equal(autoPath(run([50, null])), 'lan');
+  assert.equal(run(...Array(9).fill([1, 2])).length, 6);
+  const lan = { ms: 1 };
+  assert.equal(usedPath('auto', { lan }, 'lan'), 'lan');
+  assert.equal(usedPath('auto', { lan: null }, 'lan'), 'tailscale');
+  assert.equal(usedPath('auto', { lan }, undefined), 'tailscale');
+});
+
+test('a computer without Tailscale is listed once, with the shortest way to it', () => {
+  const id = '0123456789abcdef';
+  const row = { id, name: 'Studio', os: 'windows', lan: 1.2 };
+  assert.deepEqual(readNearby({ nearby: [row, { ...row, id: '../x' }, { ...row, name: '' }, { ...row, lan: 'x' }, null] }), [{ id, name: 'Studio', ms: 1.2, url: '' }]);
+  assert.equal(readNearby({ nearby: [{ ...row, url: 'http://192.168.1.4:7444' }] })[0].url, 'http://192.168.1.4:7444');
+  assert.equal(readNearby({ nearby: [{ ...row, url: 'https://evil.example' }] })[0].url, '');
+  assert.deepEqual(readNearby(undefined), []);
+  const at = (key, ms) => ({ key, nearby: [{ id, name: 'Studio', ms }] });
+  assert.equal(mergeNearby([at('b', 3), at('c', 1), at('d', 2)])[0].relay, 'c');
+  // This computer needs no detour, however long the way is.
+  assert.equal(mergeNearby([at('b', 1), at('', 9), at('c', 1)])[0].relay, '');
+  assert.equal(mergeNearby([at('b', 1), { key: 'c' }]).length, 1);
 });

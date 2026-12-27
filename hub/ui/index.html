@@ -164,6 +164,7 @@
               <div class="share-body" id="tsActions" hidden>
                 <div class="actions">
                   <button class="btn btn-neutral" id="tsCopyBtn" type="button" hidden></button>
+                  <button class="btn btn-icon" id="tsZoomBtn" type="button" hidden></button>
                   <button class="btn btn-accent" id="tsStartHostBtn" type="button" hidden></button>
                   <button class="btn btn-accent" id="tsPowerBtn" type="button" hidden></button>
                   <button class="btn btn-neutral" id="tsConsoleBtn" type="button" hidden></button>
@@ -202,6 +203,7 @@
                 <div class="empty-inline" id="dirNoInterface" hidden></div>
                 <div class="actions">
                   <button class="btn btn-neutral" id="dirCopyBtn" type="button"></button>
+                  <button class="btn btn-icon" id="dirZoomBtn" type="button"></button>
                   <button class="btn btn-icon" id="dirResetBtn" type="button"></button>
                 </div>
               </div>
@@ -220,6 +222,10 @@
           <div class="rows" id="devicesList"></div>
           <div class="map" id="devicesMapEl" role="group" hidden></div>
           <div class="rows" id="mapDetails" hidden></div>
+          <div class="hidden-devices" id="hiddenDevices" hidden>
+            <span id="hiddenDevicesText"></span>
+            <button class="btn btn-neutral" id="hiddenDevicesBtn" type="button"></button>
+          </div>
         </section>
 
         <!-- Viewer access -->

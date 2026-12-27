@@ -40,21 +40,78 @@ export function getClientId(storage) {
   return id;
 }
 
+/**
+ * A computer without Tailscale is reached through another one: the page is `/via/<id>/...` there, and
+ * its requests go to `/api/via/<id>/...`. Returns the id, or an empty string.
+ */
+export function relayId(pathname) {
+  return /^\/via\/([0-9a-f]{16})(?:\/|$)/.exec(pathname)?.[1] || '';
+}
+
+const via = typeof location === 'undefined' ? '' : relayId(location.pathname || '');
+
+/** The address of a request, given as `/api/...`. */
+export function apiPath(path, id = via) {
+  return id ? '/api/via/' + id + path.slice('/api'.length) : path;
+}
+
+/** The address of a page of the viewer, given as `/` or `/display/...`. */
+export function pagePath(path, id = via) {
+  return id ? '/via/' + id + path : path;
+}
+
+/** Which page this is, without the way to it. */
+export function currentPage(pathname = location.pathname) {
+  const id = relayId(pathname);
+  return id ? pathname.slice('/via/'.length + id.length) || '/' : pathname;
+}
+
+export const isRelayed = Boolean(via);
+
+function randomKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // One random key per page. Never persist it with the device preferences.
 let viewerKey = '';
+// The computer in between knows this page by a key of its own.
+let relayKey = '';
 export function viewerHeaders() {
-  return viewerKey ? { 'X-TailRemote-Viewer': viewerKey } : {};
+  if (!via) return viewerKey ? { 'X-TailRemote-Viewer': viewerKey } : {};
+  return {
+    ...(relayKey ? { 'X-TailRemote-Viewer': relayKey } : {}),
+    ...(viewerKey ? { 'X-TailRemote-Via': viewerKey } : {}),
+  };
 }
 
 export function prepareDownload() {
   if (!viewerKey) return;
   const secure = location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = 'tr_download=' + viewerKey + '; Path=/api/files/download; SameSite=Strict; Max-Age=15' + secure;
+  const rest = '; Path=' + apiPath('/api/files/download') + '; SameSite=Strict; Max-Age=15' + secure;
+  document.cookie = 'tr_download=' + (via ? relayKey : viewerKey) + rest;
+  if (via) document.cookie = 'tr_via_download=' + viewerKey + rest;
+}
+
+/** Asks the computer in between to let this page through. Only full control there is enough. */
+export async function openRelay(onWaiting = () => {}, stillCurrent = () => true) {
+  relayKey = randomKey();
+  const ask = async (method) => {
+    const response = await fetch('/api/access/request', { method, cache: 'no-store', headers: { 'X-TailRemote-Viewer': relayKey } });
+    return response.ok ? response.json() : { role: 'denied' };
+  };
+  let result = await ask('POST');
+  while (stillCurrent() && result.role === 'ask') {
+    onWaiting(result.id % 10000);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (!stillCurrent()) return false;
+    result = await ask('GET');
+  }
+  return result.role === 'control';
 }
 
 export async function requestAccess(onWaiting, stillCurrent) {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  viewerKey = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  viewerKey = randomKey();
   let result = await api('/api/access/request', 'POST');
   while (stillCurrent() && result.role === 'ask') {
     onWaiting(result.id % 10000);
@@ -79,13 +136,16 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
       window.__trStatusFetch = null;
       response = await prefetched;
     } else {
-      response = await fetch(path, {
+      const send = () => fetch(apiPath(path), {
         method,
         cache: 'no-store',
         headers: body === undefined ? viewerHeaders() : { ...viewerHeaders(), 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
       });
+      response = await send();
+      // The computer in between forgets a page that is quiet for a while, for example at the passcode.
+      if (via && response.status === 403 && !response.headers.get('X-TailRemote-Relayed') && await openRelay()) response = await send();
     }
     text = await response.text();
   } catch (err) {

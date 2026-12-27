@@ -2,6 +2,7 @@
   "toolbar.viewOnly": "Nur zuschauen",
   "conn.waitApproval": "Warte auf Freigabe am Host · #{id}",
   "conn.accessDenied": "Der Host hat die Sitzung abgelehnt oder beendet.",
+  "conn.relayDenied": "Der Computer dazwischen lässt dich nicht durch. Du brauchst Vollzugriff auf ihn.",
   "stage.aria": "Remote-Desktop",
   "hud.connecting": "Verbinden…",
   "hud.waiting": "Warten…",

@@ -285,6 +285,10 @@ TailnetResult readTailnet();
 std::vector<TailnetPeer> availableDesktops(
     const std::vector<TailnetPeer>& peers,
     std::function<void(const std::vector<TailnetPeer>&)> onPartial = nullptr);
+// A computer of the tailnet with a name that is safe to connect to.
+bool isDesktopPeer(const TailnetPeer& peer);
+// The public status of TailRemote there. Not an object without an answer.
+JsonDoc peerStatus(const std::string& dns);
 bool reverseActive(const std::string& dns, bool switchDirection);
 std::string deviceName();
 std::string deviceType();

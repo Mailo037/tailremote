@@ -1,4 +1,4 @@
-# TailRemote Web Viewer Design System
+# TailRemote Design System
 
 ## Design Language
 
@@ -14,7 +14,7 @@
 ## Visual Preferences
 
 - **Corners**: Rounded (`--radius: 16px`, `--inner: 10px`, `--radius-sm: 6px`).
-- **Icons**: Custom rounded `16x16` SVGs with `stroke-linecap="round"`, `stroke-linejoin="round"`, and a half-filled (`fill-opacity: 0.28`) treatment in the toolbar.
+- **Icons**: Custom rounded `16x16` SVGs with `stroke-linecap="round"`, `stroke-linejoin="round"`, and a half-filled (`fill-opacity: 0.28`) treatment in the toolbar. See [docs/ICONS.md](docs/ICONS.md).
 - **Density**: Spacious (`40px` desktop toolbar buttons, `44px` touch targets, `16px` panel padding and section gaps).
 
 ## Tooltips
@@ -85,10 +85,10 @@ Set `title` as usual: `tooltip.js` shows it on `--s3` with `--radius-sm`, below 
 - Three levels, in this order: the page title (`18px`), section titles (`13.5px`, bold), and groups. A group is one `--s1` surface with `--radius` that holds rows of at least `44px` with `2px` above and below, divided by `--s2` lines. Do not put a group into a group.
 - Icons stand on their own: a plain glyph in the text colour, never on a filled tile. The one exception is the taskbar icon of a viewer window: a white glyph on the blue tile of the logo, so it stands out on light and dark taskbars.
 - Buttons with a text carry a small icon in front of it. Only plain ways out (Cancel, Close, Skip) have none.
-- Addresses and QR codes of this computer, and the addresses of connected and blocked devices, are blurred until they are pressed (`secret.js`). The first press only shows them. They are blurred again after the page changes or the window is hidden. A device that waits for access is always readable.
+- Addresses and QR codes of this computer, and the addresses of connected and blocked devices, are blurred until they are pressed (`secret.js`). One press shows them, the next one hides them. They are also blurred again after the page changes or the window is hidden. A button beside **Copy Link** enlarges the QR code. A device that waits for access is always readable.
 - The language menu shows a flag before every language. The flags are drawn in `hub/ui/flags.js`, because Windows has no flag emojis.
 - An approval prompt of another PC opens its own `380px` window in the bottom right corner. It shows a picture of the prompt, then the field, then Deny and Allow. It never takes the focus by itself.
-- Devices can be shown as a list or as a map. The map is one `--s1` surface with this computer in the middle and the others floating around it, on `--s2` nodes that can be dragged. Every path is a line with its latency: solid for the one in use, dotted for the other, accent while that device controls this PC. The lines of the selected device are thicker and brighter and lie above the others, which step back. Nothing on the map covers or cuts off a text: boxes make room for each other, names wrap, and a full map grows. Dragging beside the devices turns the map. Clicking a path prefers it, clicking a device opens its rows below the map. The paths there are in the order they are tried: the preferred one is at the top, and dragging the other one above it prefers that one. Nothing floats under `prefers-reduced-motion` or while the window is not focused.
+- Devices can be shown as a list or as a map. The map is one `--s1` surface with this computer in the middle and the others floating around it, on `--s2` nodes that can be dragged. Every path is a line with its latency: solid for the one in use, dotted for the other, accent while that device controls this PC. The lines of the selected device are thicker and brighter and lie above the others, which step back. Nothing on the map covers or cuts off a text: boxes make room for each other, names wrap, and a full map grows. Dragging beside the devices turns the map. A computer without Tailscale hangs on the device it is reached through, with one LAN line, and can be hidden. Two other devices in one network have the same two lines between them, only without a click. Clicking a path prefers it, clicking a device opens its rows below the map. The paths there are in the order they are tried: the preferred one is at the top, and dragging the other one above it prefers that one. Nothing floats under `prefers-reduced-motion` or while the window is not focused.
 - Sleep and Shut down sit at the end of the device menu, below a gap. Shut down is red and asks once more in the same place. The row then says what happens until the device is really off or on.
 - The selected page has an `--s2` fill. An accent dot marks a page that needs attention: a waiting request on Access, an update on Info.
 - Every device has one main action, on its button and on a double click of its row or its node on the map: **Connect**, or **Wake and connect** while it is off. The button says **Connecting…** until the new window is in front. **Wake** alone is in the device menu.
@@ -100,7 +100,7 @@ Set `title` as usual: `tooltip.js` shows it on `--s3` with `--radius-sm`, below 
 - Status is plain italic text in its colour, without a dot, box, or fill: `--accent` for online and for everything that works or is in progress, `--danger` for offline and failed, `--t3` for neutral. A status that just changed blinks a few times, except under `prefers-reduced-motion`. Toasts use the same colours.
 - Three screens behind a bottom tab bar: Devices (saved devices, QR scan, add), Requests (approval prompts of the PCs and their notifications), and Settings (Tailscale, auto-connect, sharing this screen, language, the update of this app). A PC with an update has a small accent badge on its icon, and the update is in its menu. New options go to Settings, not to the device list.
 - Uses touch-sized cards instead of the Hub's compact rows: one list card with `56px` rows, plain `20px` icons without a filled tile, `--t1` switches with a dark knob, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
-- The tab bar looks like a segmented control: solid `--s2` track that floats above the content, which stays visible around it, `--s3` active tab, the icon above its label. An accent dot on Requests means a PC is asking, on Updates that a newer version is available.
+- The tab bar looks like a segmented control: solid `--s2` track that floats above the content, which stays visible around it, `--s3` active tab, the icon above its label. An accent dot on Requests means a PC is asking, on Settings that a newer version of the app is available.
 - Swiping sideways changes the screen. The page follows the finger. On a device row it opens the actions of that row instead: Edit and Remove on the left, Info and Connect or Wake up on the right. An open row stays open while PCs answer, and closes with a tap anywhere else.
 - Pulling down at the top refreshes, on every screen. The top bar stays where it is; only the content below it moves.
 - **Info** in the device menu opens a page about one PC: status, last connection, system, processor, memory, storage, battery, Stay awake, and Tailscale. It says whether the Tailscale version is enough, and has a separate button to update it. Values the PC does not report are left out.
@@ -121,6 +121,7 @@ Set `title` as usual: `tooltip.js` shows it on `--s3` with `--radius-sm`, below 
 
 ## Exceptions & Reasons
 
+- **Tab bar of the Android app**: The bar and its active tab are fully round (`999px`). It is the only pill in TailRemote, because it floats above the content instead of being part of it.
 - **System font stack**: TailRemote ships a ~0.5 MB native host binary across macOS, Windows, and Linux. Embedding font files directly would noticeably inflate the host binary, so the web viewer uses the native platform sans-serif stack (`-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif`) with zero runtime network font fetches.
 - **Remote desktop cursor & touch mouse dock**: The virtual touch mouse silhouette (`#mouseDock`) uses ergonomic clip-paths for left/right mouse keys while adopting the flat `--s1`/`--s2`/`--accent` token palette.
 - **Scroll-edge fade mask**: Only functional gradient allowed; applied dynamically on scrolling containers (`dialog`, transfer queue, release notes, custom dropdown menus) when overflow exists.

@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, apiPath } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { getLanguage, localizeError, onLanguageChange, t } from './i18n.js';
 import { formatNetworkPath } from './panels.js';
@@ -294,7 +294,7 @@ export function initOverlay({
         return;
       }
       try {
-        const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(Math.min(remaining, 2000)) });
+        const response = await fetch(apiPath('/api/status'), { cache: 'no-store', signal: AbortSignal.timeout(Math.min(remaining, 2000)) });
         if (!hostUpdating || pollGeneration !== updatePollGeneration) return;
         if (response.ok) {
           const status = await response.json();

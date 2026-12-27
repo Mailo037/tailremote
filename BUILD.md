@@ -1,6 +1,19 @@
-# Development, Packaging & Testing
+# Build, test and release
 
-This document covers building TailRemote from source, signing/notarizing macOS releases, and running end-to-end tests.
+How to build TailRemote from source, test it, and publish it. What the app does is in [README.md](README.md), the look in [DESIGN.md](DESIGN.md), and the rules for agents in [AGENTS.md](AGENTS.md).
+
+## Project structure
+
+| Folder | What is in it |
+| :--- | :--- |
+| `web/` | The viewer that every host serves to the browser. No packages needed at runtime. |
+| `hub/` | The desktop window for Windows, macOS and Linux (Tauri). See [hub/README.md](hub/README.md). |
+| `windows/`, `macos/`, `linux/` | The hosts that share the screen. See [windows/README.md](windows/README.md) and [linux/README.md](linux/README.md). |
+| `android/` | The Android app. |
+| `tailrtc/` | The connection for picture, sound and input, in C. See [tailrtc/README.md](tailrtc/README.md). |
+| `shared/` | Code that several hosts use. |
+| `scripts/` | Helpers for minifying, the changelog and releases. |
+| `tests/` | Tests for all parts. |
 
 ---
 
@@ -19,7 +32,7 @@ This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, an
 Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
 
 ### Windows
-Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
+Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](windows/README.md) for full Windows setup and build instructions:
 
 ```powershell
 .\windows\build.ps1 -Architecture x64
@@ -35,7 +48,7 @@ cmake --build linux/build
 ctest --test-dir linux/build --output-on-failure
 ```
 
-See [linux/README.md](../linux/README.md) for the Hub window and the `.deb` package.
+See [linux/README.md](linux/README.md) for the Hub window and the `.deb` package.
 
 ### Android
 Requires JDK 11 or newer and the Android SDK with build tools, a platform, the NDK and CMake. `ANDROID_HOME` must point to the SDK:
@@ -81,6 +94,29 @@ NOTARY_PROFILE=tailremote ./macos/release.sh
 ```
 
 Output artifacts are written to `macos/dist/`.
+
+---
+
+## Tests
+
+Run these before you commit. CI runs them too (`.github/workflows/ci-checks.yml`), but only for the parts that changed.
+
+```sh
+node --test tests/*.test.mjs             # Logic of the viewer, the Hub and the Android app
+python scripts/minify-web.py --check     # Minified viewer and version of the translations
+python tests/web_smoke.py                # The viewer in a headless Chrome
+cargo test --manifest-path hub/src-tauri/Cargo.toml
+```
+
+`tests/android/emulator_test.py` is described under [Android](#android), the Windows tests in [tests/windows/README.md](tests/windows/README.md).
+
+## Publish a release
+
+1. Raise the version in `windows/CMakeLists.txt` (two places), `hub/package.json`, `hub/src-tauri/Cargo.toml`, `hub/src-tauri/Cargo.lock`, `hub/src-tauri/tauri.conf.json` and `android/assets/launcher.js`.
+2. Add a section for it at the top of [CHANGELOG.md](CHANGELOG.md). It becomes the text of the release.
+3. Push to `main`. `.github/workflows/fork-release.yml` builds everything and creates the tag. Never push the tag yourself, because an existing tag stops the release.
+
+The macOS files are added a little later, because Mac runners are not always free. The release does not wait for the CI checks.
 
 ---
 

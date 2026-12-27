@@ -1,6 +1,6 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
-import { api, getClientId, viewerHeaders } from './api.js';
+import { api, apiPath, getClientId, viewerHeaders } from './api.js';
 import { videoTarget } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -241,7 +241,7 @@ export function initSession({
     session.pc.close();
     if (deleteRemote && session.id) {
       const path = '/api/sessions/' + encodeURIComponent(session.id);
-      fetch(path, { method: 'DELETE', headers: viewerHeaders(), keepalive: pageExit }).catch(() => {});
+      fetch(apiPath(path), { method: 'DELETE', headers: viewerHeaders(), keepalive: pageExit }).catch(() => {});
     }
   }
 

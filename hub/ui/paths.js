@@ -79,9 +79,91 @@ export function sharedNetworks(devices) {
   });
 }
 
-/** The path a connection takes: the preferred one, or Tailscale while the local network does not answer. */
-export function usedPath(preferred, measured) {
-  return preferred === 'lan' && measured?.lan ? 'lan' : 'tailscale';
+/** Reads another host's `/api/paths`: device name -> `{ tailscale, lan, preferred }` with times in ms. */
+export function readPeerPaths(json) {
+  const time = (ms) => (Number.isFinite(ms) && ms > 0 && ms < 60000 ? ms : null);
+  const rows = (Array.isArray(json?.paths) ? json.paths : []).filter((row) => typeof row?.dns === 'string');
+  return new Map(rows.map((row) => [row.dns, {
+    tailscale: time(row.tailscale),
+    lan: time(row.lan),
+    direct: row.direct === true,
+    preferred: row.preferred === 'lan' ? 'lan' : 'tailscale',
+  }]));
+}
+
+/** The computers without Tailscale that another host sees in its local network, from its `/api/paths`. */
+export function readNearby(json) {
+  return (Array.isArray(json?.nearby) ? json.nearby : [])
+    .filter((row) => /^[0-9a-f]{16}$/.test(row?.id) && typeof row.name === 'string' && row.name && row.lan > 0)
+    .slice(0, 16)
+    .map(({ id, name, lan, url }) => ({ id, name: name.slice(0, 128), ms: lan, url: /^http:\/\/[\d.]+:\d+$/.test(url) ? url : '' }));
+}
+
+/**
+ * One entry for each computer without Tailscale: `{ id, name, ms, url, relay }`. `reports` are
+ * `{ key, nearby }`, where an empty key is this computer. Without a detour is best, then the shortest way.
+ */
+export function mergeNearby(reports) {
+  const found = new Map();
+  for (const { key, nearby } of reports) {
+    for (const device of nearby || []) {
+      const known = found.get(device.id);
+      if (known && (!known.relay || (key && known.ms <= device.ms))) continue;
+      found.set(device.id, { ...device, relay: key });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The two ways between two other devices: `{ id, ms, used, dead }`. `told` is what one of them measured,
+ * or nothing if neither can. Then the way they use is unknown. `reachable` says that both answer over
+ * Tailscale.
+ */
+export function linkPaths(told, reachable) {
+  const lan = { id: 'lan', ms: told?.lan ?? null, used: false, dead: false };
+  const tailscale = { id: 'tailscale', ms: told?.tailscale ?? null, used: false, dead: Boolean(told) && !told.tailscale };
+  if (told) {
+    const overLan = told.preferred === 'lan' && told.direct && Boolean(told.lan);
+    lan.used = overLan;
+    tailscale.used = !overLan && !tailscale.dead;
+  }
+  return told || reachable ? [lan, tailscale] : [lan];
+}
+
+const SAMPLES = 6;
+/** LAN is not encrypted by Tailscale, so it has to be worth it. Then it stays while it is any faster. */
+const LAN_GAIN_MS = 3;
+const LAN_KEEP_MS = 1;
+
+/** The last measurements of a device with the newest one at the end. */
+export function addSample(samples, measured) {
+  const time = (path) => (Number.isFinite(path?.ms) ? path.ms : null);
+  return [...(samples || []), { lan: time(measured?.lan), tailscale: time(measured?.tailscale) }].slice(-SAMPLES);
+}
+
+/** The steadier path, or the faster one if both always answer. `current` is the one used until now. */
+export function autoPath(samples, current = 'tailscale') {
+  const last = samples?.at(-1);
+  if (!last?.lan) return 'tailscale';
+  if (!last.tailscale) return 'lan';
+  const missed = (id) => samples.filter((sample) => sample[id] === null).length;
+  if (missed('lan') !== missed('tailscale')) return missed('lan') < missed('tailscale') ? 'lan' : 'tailscale';
+  const middle = (id) => {
+    const times = samples.map((sample) => sample[id]).filter((ms) => ms !== null).sort((x, y) => x - y);
+    return times[Math.floor((times.length - 1) / 2)];
+  };
+  const [lan, tailscale] = [middle('lan'), middle('tailscale')];
+  if (current === 'lan') return tailscale - lan > LAN_KEEP_MS ? 'lan' : 'tailscale';
+  return tailscale - lan > LAN_GAIN_MS && lan < tailscale * 0.75 ? 'lan' : 'tailscale';
+}
+
+/**
+ * The path a connection takes: the preferred one, or Tailscale while the local network does not
+ * answer. `auto` is what `autoPath` chose, for devices where the user leaves it to TailRemote.
+ */
+export function usedPath(preferred, measured, auto) {
+  return (preferred === 'auto' ? auto : preferred) === 'lan' && measured?.lan ? 'lan' : 'tailscale';
 }
 
 export function lanUrl(lan) {
@@ -91,7 +173,7 @@ export function lanUrl(lan) {
 export function loadPreferred() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_PATHS) || '{}');
-    return new Map(Object.entries(saved).filter(([, path]) => path === 'lan'));
+    return new Map(Object.entries(saved).filter(([, path]) => path === 'lan' || path === 'auto'));
   } catch {
     return new Map();
   }

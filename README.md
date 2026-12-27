@@ -89,13 +89,23 @@ On Windows, a computer you open from the TailRemote window also gets Alt+Tab, th
 
 Under **My Devices**, the button at the top right switches between the list and a map. The map shows this computer, your other devices, and how long each one takes to answer. Drag the devices where you want them, or drag the empty space to turn the whole map. Click a device to connect to it or to change its name and icon.
 
-If a device has **Direct Network** on and is in the same network, the map shows a second line for **LAN**. Click a line to prefer that path for the device, or click the device and drag the path to the top. TailRemote goes back to Tailscale when the device does not answer over LAN. Tailscale stays the default because it encrypts everything. Over LAN, the page and the passcode are sent without encryption, so prefer it only in networks you trust.
+If a device has **Direct Network** on and is in the same network, the map shows a second line for **LAN**. Click a line to prefer that path for the device, or click the device and drag the path to the top. TailRemote goes back to Tailscale when the device does not answer over LAN. Tailscale stays the default because it encrypts everything. Over LAN, the page and the passcode are sent without encryption, so prefer it only in networks you trust. Turn on **Automatic** to leave the choice to TailRemote: it takes the steadier and faster path, and LAN only if it is clearly faster.
 
-If two of your other devices are in the same network, but this computer is not, the map connects them with a **LAN** line of their own.
+If two of your other devices are in the same network, but this computer is not, the map also shows the **LAN** and **Tailscale** lines between them, with their times. The path they use is solid. The times come from one of the two, which has to be a Windows PC with this version.
+
+## Reach computers without Tailscale
+
+If one of your Windows PCs has a computer in its local network that does not use Tailscale, your list and the map show it too, with the PC it is behind. Click **Connect**, and the PC in between passes everything on. You do not need another account or website.
+
+- The computer without Tailscale needs **Direct Network** turned on. It asks for its passcode the first time.
+- The PC in between has to be on, run this version, and give you **Full control**.
+- Do not want to see it? Select it on the map and click **Hide**. **Show** below the devices brings it back.
+
+Picture, sound and input stay encrypted all the way. The page and the passcode are not encrypted between the two computers in the local network, so use this only in networks you trust.
 
 ## Keep your addresses private
 
-The TailRemote window blurs QR codes and addresses. Click one to see it, and click a QR code again to make it bigger. They are blurred again when you open another page.
+The TailRemote window blurs QR codes and addresses. Click one to see it, and click it again to hide it. They are also blurred again when you open another page. The button next to **Copy Link** makes a QR code bigger.
 
 ## Decide who may do what
 
@@ -149,14 +159,10 @@ On Linux, stop the host with `systemctl --user stop tailremote-host.service`.
 
 **For AI agents and scripts:** add `--json` to `devices`, `info`, `connect`, `update` or `status`. The answer has the same fields on every system. Exit code 0 means done, 1 failed, 2 wrong usage. [SKILL.md](SKILL.md) is a ready guide for agents.
 
-## Build it yourself
-
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the host, [hub/README.md](hub/README.md) for the desktop window, and [tailrtc/README.md](tailrtc/README.md) for the video connection.
-
 ## Credits and license
 
 TailRemote was created by [Lewis Orton](https://github.com/LewisOrton). This fork is maintained by [Mailo037](https://github.com/Mailo037) and is not affiliated with the original project or Tailscale Inc. Please do not report problems with this fork to the original project.
 
 You can find the original benchmarks, website and native apps at [tailremote.com](https://tailremote.com). They describe the original version, not this fork.
 
-Licensed under [AGPL-3.0](LICENSE), like the original. See also [Third-party licenses](THIRD_PARTY_LICENSES.md) and [Security](SECURITY.md).
+Licensed under [AGPL-3.0](LICENSE), like the original. See also [Third-party licenses](THIRD_PARTY_LICENSES.md), [Security](SECURITY.md) and [how to build it yourself](BUILD.md).

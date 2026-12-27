@@ -13,7 +13,7 @@ void expireLocked(HostState& state) {
 std::string viewerKey(const Req& req) {
     auto key = req.get_header_value(TR_VIEWER_HEADER);
     // A native browser download cannot attach a custom request header.
-    if (key.empty() && req.path == "/api/files/download") {
+    if (key.empty() && withoutVia(req.path) == "/api/files/download") {
         std::string cookies = "; " + req.get_header_value("Cookie");
         const std::string marker = "; tr_download=";
         auto pos = cookies.find(marker);

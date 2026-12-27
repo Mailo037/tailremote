@@ -13,7 +13,7 @@ export function makeSwappable(rows, onSwap) {
     const other = rows[1 - index];
     row.classList.add('is-draggable');
     row.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0 || ev.target.closest('button, .is-secret')) return;
+      if (ev.button !== 0 || ev.target.closest('button, [data-secret]')) return;
       const down = index === 0;
       const room = down ? other.offsetHeight : -other.offsetHeight;
       const otherRoom = down ? -row.offsetHeight : row.offsetHeight;

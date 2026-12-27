@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
-set(TAILREMOTE_VERSION "2.11.3" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
+set(TAILREMOTE_VERSION "2.11.4" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
 string(REGEX REPLACE "^[vV]" "" _tv_ver "${TAILREMOTE_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
 else()
-  set(TV_NUMERIC_VERSION "2.11.3")
+  set(TV_NUMERIC_VERSION "2.11.4")
 endif()
 project(TailRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
 function(tv_add_version_rc target desc internal orig)
@@ -135,6 +135,10 @@ add_library(host STATIC
   host/HostUac.cpp
   host/HostLink.cpp
   host/HostLinkRoutes.cpp
+  host/PeerPaths.cpp
+  host/Relay.cpp
+  host/HostRelay.cpp
+  host/mdns/DirectMdnsBrowser.cpp
   host/PhoneAsks.cpp
   host/UacWatch.cpp
   host/HostRoutes.cpp
@@ -309,12 +313,16 @@ if(TAILREMOTE_BUILD_TESTS)
   target_link_libraries(test_peers_auth PRIVATE host)
   add_test(NAME test_peers_auth COMMAND test_peers_auth)
 
+  add_executable(test_relay tests/test_relay.cpp)
+  target_link_libraries(test_relay PRIVATE host)
+  add_test(NAME test_relay COMMAND test_relay)
+
   add_executable(test_wgc_seh tests/test_wgc_seh.cpp)
   target_link_libraries(test_wgc_seh PRIVATE media)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_uac_prompt test_uac_watch test_host_link test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
+    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_uac_prompt test_uac_watch test_host_link test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_relay test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

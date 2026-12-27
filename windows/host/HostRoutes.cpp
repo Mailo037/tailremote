@@ -462,6 +462,10 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
             auto ids = payload.addArr("uacPeers");
             for (const auto& id : uacPeers) ids.push(id);
+            // Its presence also tells the Hub that this host keeps the list.
+            auto lanPeers = payload.addArr("lanPeers");
+            const auto saved = settings::read();
+            saved.root()["lanPeers"].forEachArray([&](JsonVal dns) { lanPeers.push(dns.str()); });
             // /api/peers only lists computers, but the Android app can answer prompts too.
             auto rows = payload.addArr("uacPhones");
             for (const auto& phone : phones)

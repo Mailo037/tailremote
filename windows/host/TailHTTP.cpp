@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <memory>
 #include <thread>
 
 namespace tv::http {
@@ -219,6 +220,12 @@ int headers(Input& in, Request& req) {
 }
 
 bool match(View pattern, Request& r) {
+    if (pattern.ends_with('*')) {
+        pattern.remove_suffix(1);
+        if (!r.path.starts_with(pattern) || r.path.size() == pattern.size()) return false;
+        r.segment = r.path.substr(pattern.size());
+        return true;
+    }
     auto pos = pattern.find('{');
     if (pos == pattern.npos) return pattern == r.path;
     View path(r.path);
@@ -269,6 +276,117 @@ void lingerClose(SOCKET s) {
     while (GetTickCount64() < deadline && recv(s, buf, sizeof(buf), 0) > 0) {}
 }
 } // namespace
+
+namespace {
+std::string encode(View text, bool path) {
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : text) {
+        const bool plain = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                           c == '-' || c == '.' || c == '_' || c == '~' || (path && c == '/');
+        if (plain) out += char(c);
+        else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
+    }
+    return out;
+}
+struct Link {
+    Input in{INVALID_SOCKET, {}, {}};
+    ~Link() { if (in.socket != INVALID_SOCKET) closesocket(in.socket); }
+};
+SOCKET connectTo(const std::string& ip, uint16_t port) {
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(port);
+    if (inet_pton(AF_INET, ip.c_str(), &to.sin_addr) != 1) return INVALID_SOCKET;
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) return s;
+    u_long flag = 1;
+    ioctlsocket(s, FIONBIO, &flag);
+    bool open = connect(s, reinterpret_cast<sockaddr*>(&to), sizeof(to)) == 0;
+    if (!open && WSAGetLastError() == WSAEWOULDBLOCK) {
+        fd_set done;
+        FD_ZERO(&done);
+        FD_SET(s, &done);
+        timeval limit{3, 0};
+        open = select(0, nullptr, &done, nullptr, &limit) == 1;
+    }
+    flag = 0;
+    DWORD ms = 30000;
+    BOOL noDelay = TRUE;
+    if (!open || ioctlsocket(s, FIONBIO, &flag) ||
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<char*>(&ms), sizeof(ms)) ||
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<char*>(&ms), sizeof(ms)) ||
+        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<char*>(&noDelay), sizeof(noDelay))) {
+        closesocket(s);
+        return INVALID_SOCKET;
+    }
+    return s;
+}
+} // namespace
+
+bool forward(const Request& req, Response& res, const ContentReader* body, const Upstream& to, Fields& headers) {
+    constexpr size_t kMaxBuffered = 8 * 1024 * 1024;
+    auto link = std::make_shared<Link>();
+    link->in.socket = connectTo(to.ip, to.port);
+    if (link->in.socket == INVALID_SOCKET) return false;
+    std::string head = req.method + " " + encode(to.path, true);
+    char separator = '?';
+    for (const auto& [key, value] : req.params) {
+        head += separator + encode(key, false) + "=" + encode(value, false);
+        separator = '&';
+    }
+    head += " HTTP/1.1\r\nConnection: close\r\n";
+    for (const auto& [key, value] : to.headers) head += key + ": " + value + "\r\n";
+    if (req.method != "GET" && req.method != "HEAD") head += "Content-Length: " + std::to_string(req.contentLength) + "\r\n";
+    head += "\r\n";
+    if (!writeAll(link->in.socket, head)) return false;
+    // Without the whole body the answer still says why the other side refused it.
+    if (body) (void)(*body)([&](const char* p, size_t n) { return writeAll(link->in.socket, {p, n}); });
+    else if (!req.body.empty()) writeAll(link->in.socket, req.body);
+
+    std::string line;
+    uint64_t status = 0;
+    do {
+        size_t budget = headerLimit;
+        headers.clear();
+        if (link->in.line(line, budget) != 200) return false;
+        View first(line);
+        if (!first.starts_with("HTTP/1.") || first.size() < 12 || !number(first.substr(9, 3), status, 10)) return false;
+        int state = 0;
+        while ((state = link->in.line(line, budget)) == 200 && !line.empty()) {
+            View key, value;
+            if (!field(line, key, value)) return false;
+            headers[lower(key)] = value;
+        }
+        if (state != 200) return false;
+    } while (status >= 100 && status < 200);
+    if (status < 200 || status > 599) return false;
+    res.status = static_cast<int>(status);
+    if (req.method == "HEAD" || status == 204 || status == 304) return true;
+
+    const auto keep = [&](const char* p, size_t n) {
+        if (res.body.size() + n > kMaxBuffered) return false;
+        res.body.append(p, n);
+        return true;
+    };
+    if (auto it = headers.find("transfer-encoding"); it != headers.end())
+        return lower(it->second) == "chunked" && link->in.chunks(keep);
+    auto it = headers.find("content-length");
+    if (it == headers.end()) {
+        while (link->in.refill()) {
+            if (!keep(link->in.pending.data(), link->in.pending.size())) return false;
+            link->in.pending = {};
+        }
+        return true;
+    }
+    uint64_t size = 0;
+    if (!number(it->second, size, 10)) return false;
+    auto type = headers.find("content-type");
+    if (size <= 65536 || (type != headers.end() && type->second.starts_with("application/json"))) return link->in.bytes(size, keep);
+    res.fileSize = size;
+    res.provider = [link, size](const Sink& sink) { return link->in.bytes(size, sink); };
+    return true;
+}
 
 TransferPacer& globalTransferPacer() {
     static TransferPacer pacer;

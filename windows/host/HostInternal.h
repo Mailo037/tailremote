@@ -8,7 +8,9 @@
 #include "updater/Updater.h"
 #include "TailHTTP.h"
 #include "SmallContainers.h"
+#include "PeerPaths.h"
 #include "PhoneAsks.h"
+#include "Relay.h"
 #include "UacWatch.h"
 #include "WakeOnLAN.h"
 #include <atomic>
@@ -83,6 +85,8 @@ struct HostState {
     std::vector<LanPhone> lanPhones;
     std::vector<SharedPhone> sharedPhones;
     PhoneAsks phoneAsks;
+    PeerPaths peerPaths;
+    NearbyDevices nearby;
     HostLink link;
     // Last time the Hub asked for the status, so an automatic update can open it again.
     std::atomic<uint64_t> hubSeenAtMs{0};
@@ -90,6 +94,9 @@ struct HostState {
     std::function<bool(const Req&)> local;
     std::function<bool(int, int)> tailscaleProxyVerifier;
     std::function<std::vector<Display>()> available;
+
+    // Last, so that it ends before everything it asks for.
+    UdpRelays udpRelays;
 
     explicit HostState(std::wstring transferDir = {}) : transfer(std::move(transferDir)) {}
 };
@@ -171,6 +178,10 @@ void writeAccessStatusLocked(HostState& state, MutJsonVal payload);
 tr_viewer* viewerLocked(HostState& state, const Req& req, bool direct);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);
 void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state);
+// The path a relayed request has on the other computer. Every other path stays as it is.
+std::string withoutVia(const std::string& path);
+void registerRelayRoutes(http::Server& srv, HostState& state);
+void registerPathsRoute(http::Server& server, HostState& state);
 void registerPeersRoute(http::Server& server, HostState& state, ProgressiveDiscovery& progDisc,
                         std::atomic<bool>& quitting, std::function<void()> onLocalRequest = {});
 } // namespace tv::host_detail

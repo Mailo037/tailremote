@@ -3,6 +3,19 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.11.4 (2026-12-27)
+
+> Reach computers without Tailscale through another PC, and let TailRemote choose the best path.
+
+### Highlights
+- **Computers without Tailscale**: If one of your Windows PCs has a computer in its local network that does not use Tailscale, your list and the map show it too. Click **Connect**, and the PC in between passes everything on, without another account or website. The other computer needs **Direct Network** and asks for its passcode, and the PC in between needs this version and has to give you **Full control**. You can hide such computers.
+- **Automatic path**: Turn on **Automatic** for a device on the map, and TailRemote uses the steadier and faster path. It takes LAN only if it is clearly faster, because Tailscale does not encrypt it.
+- **Both paths between other devices**: The map shows LAN and Tailscale between two other devices as separate lines with their times, and the one they use stands out. One of the two has to be a Windows PC with this version.
+
+### Improvements
+- **Hide addresses again**: Another click on an address or QR code in the desktop window hides it. A new button next to **Copy Link** enlarges the QR code.
+- **Documentation**: The guide in all languages is up to date again.
+
 ## v2.11.3 (2026-12-27)
 
 > The Android app says whether Tailscale is connected, shortcuts go to the other computer, and a PC can ask a phone for its screen.

@@ -4,10 +4,10 @@ import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i1
 import { hasWakeRoute } from './power.js';
 import { phoneAskStep } from './phone-ask.js';
 import { createDeviceMap } from './device-map.js';
-import { lanAddresses, lanUrl, loadPreferred, readPeerNetwork, rememberSites, savePreferred, sharedNetworks, usedPath } from './paths.js';
+import { addSample, autoPath, lanAddresses, lanUrl, linkPaths, loadPreferred, mergeNearby, readNearby, readPeerNetwork, readPeerPaths, rememberSites, savePreferred, sharedNetworks, usedPath } from './paths.js';
 import { hostTheme, isExpectedTailscaleError } from './platform.js';
 import { isNewerVersion, isUpdateRunning, peerUpdateTarget, readPeerStatus, versionLabel } from './versions.js';
-import { hideSecrets, installSecrets, markSecret, secretText } from './secret.js';
+import { hideSecret, hideSecrets, installSecrets, markSecret, secretText } from './secret.js';
 import { makeSwappable } from './row-drag.js';
 import { installTooltips } from './tooltip.js';
 import { viewerWindowUrl } from './window-icon.js';
@@ -25,12 +25,16 @@ const MODE_CHOICES = {
 };
 const STORAGE_VIEWER_KEY = 'tailremote.hub.viewerKey';
 const STORAGE_OVERRIDES = 'tailremote.hub.deviceOverrides';
+const STORAGE_HIDDEN = 'tailremote.hub.hiddenDevices';
 const STORAGE_ONBOARDED = 'tailremote.hub.onboarded';
 
 const REPO_URL = 'https://github.com/Mailo037/tailremote';
 const PEER_VERSION_MAX_AGE_MS = 5 * 60 * 1000;
 const PEER_UPDATE_TIMEOUT_MS = 6 * 60 * 1000;
 const PATHS_MAP_MS = 5000;
+const PATHS_LIST_MS = 30 * 1000;
+/** How long a device that cannot tell its paths is left alone. */
+const PATHS_ASK_AGAIN_MS = 60 * 1000;
 const PHONE_ASK_POLL_MS = 1000;
 const POWER_POLL_MS = 2500;
 const SLEEP_TIMEOUT_MS = 45 * 1000;
@@ -92,6 +96,13 @@ const state = {
   /** The internet connection each device is behind, see `rememberSites`. */
   peerSites: new Map(),
   preferredPaths: loadPreferred(),
+  /** The last measurements of each device, and the path chosen from them where that is automatic. */
+  pathSamples: new Map(),
+  autoPaths: new Map(),
+  /** What other devices measured among themselves: `{ paths, nearby, at }`. Without `paths` they cannot tell. */
+  peerReports: new Map(),
+  /** Devices without Tailscale that the user does not want to see. */
+  hiddenDevices: loadHidden(),
   page: loadPage(),
   directAddrIndex: 0,
   onboardingOpen: !loadOnboarded(),
@@ -138,6 +149,7 @@ let toastTimer = 0;
 let popupCleanup = null;
 let deviceMap = null;
 let pathsTimer = 0;
+let toldPreferred = '';
 
 function loadOnboarded() {
   try {
@@ -418,6 +430,44 @@ function peerIconInfo(peer) {
   return { icon: 'laptop' };
 }
 
+function loadHidden() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_HIDDEN) || '[]');
+    return new Set(Array.isArray(saved) ? saved.filter((key) => typeof key === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Computers without Tailscale that this one or another device of the user finds in its local network. */
+function nearbyPeers({ hidden = false } = {}) {
+  const online = new Map(state.peers.filter((peer) => peer.available !== false).map((peer) => [peerKey(peer), peer]));
+  const reports = [...state.peerReports]
+    .filter(([key]) => !key || online.has(key))
+    .map(([key, { nearby }]) => ({ key, nearby }));
+  return mergeNearby(reports)
+    .map(({ id, name, ms, url, relay }) => ({
+      id: `via:${id}`,
+      name,
+      nearby: true,
+      relay,
+      deviceType: 'desktop',
+      available: true,
+      online: true,
+      latencyMs: ms,
+      url: relay ? `${peerUrl(online.get(relay)).replace(/\/$/, '')}/via/${id}` : url,
+    }))
+    .filter((peer) => peer.url && state.hiddenDevices.has(peer.id) === hidden);
+}
+
+function setHidden(keys) {
+  state.hiddenDevices = new Set(keys);
+  try {
+    localStorage.setItem(STORAGE_HIDDEN, JSON.stringify([...keys]));
+  } catch {}
+  renderDevices();
+}
+
 /** Phones announce themselves to the local PC when the beta presence switch is on. */
 function devicePeers() {
   const phones = Array.isArray(state.status?.uacPhones)
@@ -439,7 +489,7 @@ function devicePeers() {
     else phones.push({ ...shared, phone: true, deviceType: 'phone', available: true, online: true, networkPath: shared.lan ? 'LAN' : 'Tailscale' });
   }
   const known = new Set(state.peers.map((peer) => peerKey(peer)));
-  return [...state.peers, ...phones.filter((phone) => !known.has(peerKey(phone)))];
+  return [...state.peers, ...nearbyPeers(), ...phones.filter((phone) => !known.has(peerKey(phone)))];
 }
 
 function controllingPeerIds() {
@@ -478,6 +528,7 @@ function applyStaticIconsAndLabels() {
   $('dirIcon').replaceChildren(createIcon('lan'));
   $('dirAddrChevron').replaceChildren(createIcon('chevronDown'));
   $('dirResetBtn').replaceChildren(createIcon('refresh'));
+  for (const id of ['tsZoomBtn', 'dirZoomBtn']) $(id).replaceChildren(createIcon('expand'));
   $('refreshPeersBtn').replaceChildren(createIcon('refresh'));
   $('refreshPeersBtn').title = t('devicesRefresh');
   $('devicesMapEl').setAttribute('aria-label', t('devicesMap'));
@@ -485,6 +536,7 @@ function applyStaticIconsAndLabels() {
   $('dirTitle').textContent = t('directTitle');
   $('dirNoInterface').textContent = t('directNoIface');
   $('dirResetBtn').title = t('directResetTip');
+  for (const id of ['tsZoomBtn', 'dirZoomBtn']) $(id).title = t('enlargeQr');
   $('setLangIcon').replaceChildren(createIcon('language'));
   $('setLangTitle').textContent = t('settingsLanguage');
   $('setLangSub').textContent = t('settingsLanguageSub');
@@ -631,6 +683,8 @@ async function renderShareCards() {
   tsCopyBtn.hidden = tsAction || !s?.url;
   setButtonContent(tsCopyBtn, state.tsCopied ? 'check' : 'copy', state.tsCopied ? t('copied') : t('copyLink'));
 
+  $('tsZoomBtn').hidden = tsCopyBtn.hidden;
+
   const hostIncomplete = state.localSys.hostInstalled && !state.localSys.hostWebOk;
   const showStartHost = state.hasFetched && !state.reachable && !tsAction && (state.localSys.hostInstalled || hostIncomplete);
   // Devices shows the same two buttons while it has nothing to list.
@@ -716,7 +770,8 @@ async function renderShareCards() {
   const activeAddr = currentDirectAddr();
   $('dirAddrBtn').hidden = addrs.length === 0;
   $('dirNoInterface').hidden = addrs.length > 0;
-  markSecret($('dirAddrBtn'), 'dirAddr');
+  // With several addresses it is a menu, which has an entry to hide them again.
+  markSecret($('dirAddrBtn'), 'dirAddr', { keepsClick: true });
   if (activeAddr) {
     $('dirAddrLabel').textContent = activeAddr.label || activeAddr.url || activeAddr.address;
   }
@@ -726,6 +781,7 @@ async function renderShareCards() {
   const dirCopyBtn = $('dirCopyBtn');
   dirCopyBtn.disabled = !dirShareUrl;
   setButtonContent(dirCopyBtn, state.dirCopied ? 'check' : 'copy', state.dirCopied ? t('copied') : t('copyLink'));
+  $('dirZoomBtn').disabled = !dirQrUrl;
   $('dirResetBtn').disabled = !state.reachable || state.directBusy;
 
   const dirQrBox = $('dirQrBox');
@@ -834,7 +890,12 @@ function renderDevices() {
   const peers = devicePeers();
   $('devicesFix').hidden = peers.length > 0;
 
-  const mapOpen = state.mapOpen && state.peers.length > 0;
+  const nearby = nearbyPeers();
+  const hiddenCount = nearbyPeers({ hidden: true }).length;
+  $('hiddenDevices').hidden = hiddenCount === 0;
+  $('hiddenDevicesText').textContent = t('nearbyHidden', { n: hiddenCount });
+  $('hiddenDevicesBtn').textContent = t('show');
+  const mapOpen = state.mapOpen && state.peers.length + nearby.length > 0;
   $('devicesPage').classList.toggle('is-map', mapOpen);
   $('devicesMapEl').hidden = !mapOpen;
   $('devicesList').hidden = mapOpen;
@@ -914,6 +975,9 @@ function buildDeviceRow(peer, { edit = false } = {}) {
     subEl.classList.add('is-accent');
     const way = peer.lan ? t('networkLan') : t('networkMapTailscale');
     subEl.textContent = peer.url ? `${way} · ${t('phoneSharing')}` : peer.lan ? `${way} · ${t('networkSame')}` : way;
+  } else if (peer.nearby && !(feedback && feedback.expiresAt > Date.now())) {
+    const relay = state.peers.find((item) => peerKey(item) === peer.relay);
+    subEl.textContent = [relay ? t('nearbyThrough', { name: peerDisplayName(relay) }) : 'LAN', formatMs(peer.latencyMs)].join(' · ');
   } else if (feedback && feedback.expiresAt > Date.now()) {
     subEl.textContent = feedback.text;
     subEl.classList.toggle('is-error', feedback.isError);
@@ -997,6 +1061,15 @@ function buildDeviceRow(peer, { edit = false } = {}) {
     actions.appendChild(updateBtn);
   }
 
+  if (edit && peer.nearby) {
+    const hideBtn = document.createElement('button');
+    hideBtn.type = 'button';
+    hideBtn.className = 'btn btn-neutral';
+    hideBtn.textContent = t('hide');
+    hideBtn.addEventListener('click', () => setHidden([...state.hiddenDevices, key]));
+    actions.appendChild(hideBtn);
+  }
+
   if (edit) {
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
@@ -1033,7 +1106,7 @@ function formatMs(ms) {
 /** The path a connection to this device takes right now: `lan` or `tailscale`. */
 function pathOf(peer) {
   const key = peerKey(peer);
-  return usedPath(state.preferredPaths.get(key), state.peerPaths.get(key));
+  return usedPath(state.preferredPaths.get(key), state.peerPaths.get(key), state.autoPaths.get(key));
 }
 
 function isMapVisible() {
@@ -1075,6 +1148,8 @@ function lanDetail(peer, measured) {
 }
 
 function mapPaths(peer) {
+  // Through another device, the line starts there, see `mapLinks`.
+  if (peer.nearby) return peer.relay ? [] : [{ id: 'lan', label: `LAN ${formatMs(peer.latencyMs)}`, title: t('networkSame'), used: true, dead: false }];
   const key = peerKey(peer);
   const measured = state.peerPaths.get(key);
   if (peer.available === false) return [{ id: 'tailscale', label: '', title: '', used: false, dead: true }];
@@ -1087,7 +1162,7 @@ function mapPaths(peer) {
     dead: Boolean(measured) && !measured.tailscale,
   }];
   // A preferred path stays on the map while it does not answer, so that it can be changed there.
-  if (measured?.lan || state.preferredPaths.has(key)) {
+  if (measured?.lan || state.preferredPaths.get(key) === 'lan') {
     paths.unshift({
       id: 'lan',
       label: ['LAN', measured?.lan && formatMs(measured.lan.ms)].filter(Boolean).join(' '),
@@ -1099,22 +1174,42 @@ function mapPaths(peer) {
   return paths;
 }
 
-/** Lines between other devices that are in one network with each other, but not with this computer. */
+/** Two lines between other devices that are in one network with each other, but not with this computer. */
 function mapLinks() {
+  const nearby = nearbyPeers().filter((peer) => peer.relay).map((peer) => ({
+    from: peer.relay,
+    to: peerKey(peer),
+    paths: [{ id: 'lan', label: `LAN ${formatMs(peer.latencyMs)}`, title: t('networkSame'), used: true, dead: false }],
+  }));
   const devices = state.peers.filter((peer) => peer.available !== false).map((peer) => {
     const key = peerKey(peer);
     return { key, network: state.peerInfo.get(key)?.network, sites: state.peerSites.get(key) };
   });
-  return sharedNetworks(devices).map((link) => ({ ...link, label: 'LAN', title: t('networkSame') }));
+  return [...nearby, ...sharedNetworks(devices).map(({ from, to }) => ({
+    from,
+    to,
+    paths: linkPaths(toldPath(from, to), Boolean(state.peerPaths.get(from)?.tailscale && state.peerPaths.get(to)?.tailscale))
+      .map((path) => ({
+        ...path,
+        label: [path.id === 'lan' ? 'LAN' : 'Tailscale', path.ms && formatMs(path.ms)].filter(Boolean).join(' '),
+        title: [path.id === 'lan' && t('networkSame'), path.dead && t('pathNoAnswer'), path.used && t('pathPreferred')].filter(Boolean).join(' · '),
+      })),
+  }))];
+}
+
+/** What one of two other devices measured to the other one. */
+function toldPath(from, to) {
+  return state.peerReports.get(from)?.paths?.get(to) || state.peerReports.get(to)?.paths?.get(from);
 }
 
 function renderDeviceMap() {
   const controlling = controllingPeerIds();
-  const selected = state.peers.find((peer) => peerKey(peer) === state.mapSelected);
+  const peers = [...state.peers, ...nearbyPeers()];
+  const selected = peers.find((peer) => peerKey(peer) === state.mapSelected);
   const details = $('mapDetails');
   details.hidden = !selected;
   if (selected) {
-    details.replaceChildren(buildDeviceRow(selected, { edit: true }), ...(selected.available === false ? [] : buildPathRows(selected)));
+    details.replaceChildren(buildDeviceRow(selected, { edit: true }), ...(selected.available === false || selected.nearby ? [] : buildPathRows(selected)));
   }
   deviceMap?.update(
     {
@@ -1122,7 +1217,7 @@ function renderDeviceMap() {
       sub: state.status?.name ? t('thisPc') : '',
       icon: { icon: DEVICE_ICONS[state.status?.deviceType] ? state.status.deviceType : 'desktop' },
     },
-    state.peers.map((peer) => ({
+    peers.map((peer) => ({
       key: peerKey(peer),
       name: peerDisplayName(peer),
       sub: peer.available === false ? t('offline') : '',
@@ -1136,11 +1231,41 @@ function renderDeviceMap() {
   );
 }
 
+/** The switch that leaves the choice of the path to TailRemote. */
+function buildAutoRow(peer, on) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const icon = document.createElement('div');
+  icon.className = 'row-icon';
+  icon.append(createIcon('sparkle'));
+  const text = document.createElement('div');
+  text.className = 'row-text';
+  const title = document.createElement('div');
+  title.className = 'row-title';
+  title.textContent = t('pathAuto');
+  const sub = document.createElement('div');
+  sub.className = 'row-sub is-wrapped';
+  sub.textContent = t('pathAutoSub');
+  text.append(title, sub);
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'switch';
+  toggle.setAttribute('role', 'switch');
+  toggle.setAttribute('aria-checked', String(on));
+  toggle.setAttribute('aria-label', t('pathAuto'));
+  toggle.append(Object.assign(document.createElement('span'), { className: 'switch-knob' }));
+  // Turned off, the path in use stays.
+  toggle.addEventListener('click', () => preferPath(peer, on ? pathOf(peer) : 'auto'));
+  row.append(icon, text, toggle);
+  return row;
+}
+
 /** The ways to reach a device, the preferred one first. Dragging the other one to the top prefers it. */
 function buildPathRows(peer) {
   const key = peerKey(peer);
   const measured = state.peerPaths.get(key);
-  const preferred = state.preferredPaths.get(key) || 'tailscale';
+  const auto = state.preferredPaths.get(key) === 'auto';
+  const preferred = auto ? pathOf(peer) : state.preferredPaths.get(key) || 'tailscale';
   const lanSub = lanDetail(peer, measured);
   const paths = [
     { id: 'lan', icon: 'lan', title: 'LAN', sub: measured?.lan ? `${lanSub} · ${t('pathLanNote')}` : lanSub },
@@ -1166,7 +1291,7 @@ function buildPathRows(peer) {
     if (preferred === path.id) {
       const value = document.createElement('span');
       value.className = 'row-value';
-      value.textContent = t('pathPreferred');
+      value.textContent = t(auto ? 'pathInUse' : 'pathPreferred');
       row.append(value);
     } else {
       const btn = document.createElement('button');
@@ -1184,14 +1309,15 @@ function buildPathRows(peer) {
     return row;
   });
   makeSwappable(rows, () => preferPath(peer, paths[1].id));
-  return rows;
+  return [buildAutoRow(peer, auto), ...rows];
 }
 
 function preferPath(peer, path) {
-  if (!peer) return;
-  if (path === 'lan') state.preferredPaths.set(peerKey(peer), path);
+  if (!peer || peer.nearby) return;
+  if (path === 'lan' || path === 'auto') state.preferredPaths.set(peerKey(peer), path);
   else state.preferredPaths.delete(peerKey(peer));
   savePreferred(state.preferredPaths);
+  tellPreferred();
   // While LAN does not answer, its row says why instead of what to know about it.
   if (path === 'lan' && !state.peerPaths.get(peerKey(peer))?.lan) showToast(t('pathLanNote'), 5000);
   renderDevices();
@@ -1210,24 +1336,68 @@ async function measurePaths(peers = state.peers) {
     for (const { key, tailscale, lan } of await invoke('measure_paths', { targets })) {
       state.peerPaths.set(key, { tailscale, lan });
       state.peerSites.set(key, rememberSites(state.peerSites.get(key), tailscale));
+      state.pathSamples.set(key, addSample(state.pathSamples.get(key), { tailscale, lan }));
+      state.autoPaths.set(key, autoPath(state.pathSamples.get(key), state.autoPaths.get(key)));
     }
   } catch {
     // An old time must not send a connection to a path nobody checked.
     for (const { key } of targets) state.peerPaths.delete(key);
   }
+  tellPreferred();
   renderDevices();
+}
+
+/** This computer cannot measure between two others, nor see into their local networks, so they tell it. */
+async function askForPaths() {
+  if (!invoke) return;
+  const read = (res) => {
+    try {
+      const json = res?.ok ? JSON.parse(res.body) : null;
+      return json && { paths: readPeerPaths(json), nearby: readNearby(json) };
+    } catch {
+      return null;
+    }
+  };
+  const ask = async (key, request) => {
+    const known = state.peerReports.get(key);
+    if (known && !known.paths && Date.now() - known.at < PATHS_ASK_AGAIN_MS) return;
+    const res = await request().catch(() => null);
+    // Silence can be over the next time. A refusal means that its version does not know the question.
+    state.peerReports.set(key, { paths: null, nearby: [], ...read(res), at: res?.status ? Date.now() : 0 });
+  };
+  await Promise.all([
+    state.reachable && ask('', () => invoke('host_request', { method: 'GET', path: '/api/paths', body: null, timeoutMs: 12000 })),
+    ...state.peers.filter((peer) => peer.available !== false && peerUrl(peer))
+      .map((peer) => ask(peerKey(peer), () => invoke('peer_request', { url: peerUrl(peer), action: 'paths', viewerKey: null }))),
+  ]);
+  renderDevices();
+}
+
+/** The host tells others which path this computer prefers, for their maps. */
+async function tellPreferred() {
+  if (!state.reachable || !Array.isArray(state.status?.lanPeers)) return;
+  const wanted = [...state.preferredPaths]
+    .filter(([key, path]) => (path === 'auto' ? state.autoPaths.get(key) : path) === 'lan')
+    .map(([key]) => key)
+    .sort();
+  const text = JSON.stringify(wanted);
+  if (text === JSON.stringify([...state.status.lanPeers].sort()) || text === toldPreferred) return;
+  toldPreferred = text;
+  await hostApi('POST', '/api/settings', { lanPeers: wanted }, 5000);
 }
 
 /** Keeps the times on the map fresh for as long as it is open. */
 async function followPaths() {
   clearTimeout(pathsTimer);
-  if (!state.mapOpen || state.page !== 'devices') return;
+  if (state.page !== 'devices') return;
   const next = () => {
     clearTimeout(pathsTimer);
-    pathsTimer = setTimeout(followPaths, PATHS_MAP_MS);
+    pathsTimer = setTimeout(followPaths, state.mapOpen ? PATHS_MAP_MS : PATHS_LIST_MS);
   };
-  if (document.hidden || !isMapVisible()) return next();
-  await measurePaths();
+  if (document.hidden) return next();
+  // The list has no times that need to be fresh.
+  if (isMapVisible()) await measurePaths();
+  await askForPaths();
   next();
 }
 
@@ -2268,6 +2438,7 @@ async function fetchStatus() {
     const prevUrl = state.status?.url || '';
     state.reachable = true;
     state.status = res.json;
+    tellPreferred();
     if (Boolean(prevUrl) !== Boolean(res.json.url)) {
       discoverPeers();
     }
@@ -2472,7 +2643,7 @@ async function connectPeer(peer) {
 
 async function openPeerWindow(peer) {
   const url = peerUrl(peer);
-  if (state.preferredPaths.get(peerKey(peer)) === 'lan') {
+  if (state.preferredPaths.has(peerKey(peer))) {
     // Measured again, because this computer may be in another network by now.
     await measurePaths([peer]);
     if (pathOf(peer) === 'lan') {
@@ -2480,7 +2651,7 @@ async function openPeerWindow(peer) {
     }
   }
   // The macOS host brings an open viewer window to the front instead of opening a second one.
-  if (state.env.platform === 'macos' && state.reachable && peer.id) {
+  if (state.env.platform === 'macos' && state.reachable && peer.id && !peer.nearby) {
     const res = await hostApi('POST', '/api/peers/open', { id: peer.id, name: peer.name }, 8000);
     if (res.ok) return true;
   }
@@ -2715,6 +2886,7 @@ function openPeerContextMenu(peer, x, y, alignRight = false) {
     label: t('editDevice'),
     onSelect: () => openEditDeviceModal(peer),
   });
+  if (peer.nearby) items.push({ icon: 'eye', label: t('hide'), onSelect: () => setHidden([...state.hiddenDevices, peerKey(peer)]) });
   const power = isOnline ? state.peerInfo.get(peerKey(peer))?.power || [] : [];
   if (power.includes('sleep')) {
     items.push({
@@ -2943,7 +3115,7 @@ function wireEvents() {
       }, 2000);
     }
   });
-  $('tsQrBox').addEventListener('click', () => openQrModal(state.status?.url));
+  $('tsZoomBtn').addEventListener('click', () => openQrModal(state.status?.url));
 
   // Direct Network actions
   $('dirToggle').addEventListener('click', () => {
@@ -2955,9 +3127,11 @@ function wireEvents() {
     ev.stopPropagation();
     const list = directAddresses();
     if (!list.length) return;
+    const hide = () => hideSecret('dirAddr');
+    if (list.length === 1) return hide();
     const rect = $('dirAddrBtn').getBoundingClientRect();
     openPopupMenu(
-      list.map((a, idx) => ({
+      [...list.map((a, idx) => ({
         icon: 'lan',
         label: a.label || a.url || a.address,
         selected: idx === state.directAddrIndex,
@@ -2965,7 +3139,7 @@ function wireEvents() {
           state.directAddrIndex = idx;
           renderShareCards();
         },
-      })),
+      })), { icon: 'eye', label: t('hide'), onSelect: hide }],
       rect.left,
       rect.bottom + 6
     );
@@ -2996,7 +3170,7 @@ function wireEvents() {
       }, 2000);
     }
   });
-  $('dirQrBox').addEventListener('click', () => {
+  $('dirZoomBtn').addEventListener('click', () => {
     const addr = currentDirectAddr();
     const url = addr ? (addr.qrUrl || addr.shareUrl || addr.url || '') : '';
     openQrModal(url);
@@ -3019,12 +3193,13 @@ function wireEvents() {
   // On the lists, because their rows are rebuilt all the time, also between two clicks.
   for (const id of ['devicesList', 'mapDetails']) {
     $(id).addEventListener('dblclick', (ev) => {
-      if (ev.target.closest('button, .is-secret')) return;
+      if (ev.target.closest('button, [data-secret]')) return;
       const key = ev.target.closest('.row[data-key]')?.dataset.key;
       openPeer(devicePeers().find((peer) => peerKey(peer) === key));
     });
   }
-  const mapPeer = (key) => state.peers.find((peer) => peerKey(peer) === key);
+  const mapPeer = (key) => [...state.peers, ...nearbyPeers()].find((peer) => peerKey(peer) === key);
+  $('hiddenDevicesBtn').addEventListener('click', () => setHidden([]));
   deviceMap = createDeviceMap($('devicesMapEl'), {
     onSelect(key) {
       state.mapSelected = state.mapSelected === key ? '' : key;

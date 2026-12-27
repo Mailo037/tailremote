@@ -64,13 +64,19 @@ void sortPeersByName(std::vector<TailnetPeer>& list) {
     });
 }
 }
+bool isDesktopPeer(const TailnetPeer& peer) {
+    return isDesktopOs(peer.os) && validDns(peer.dns);
+}
+JsonDoc peerStatus(const std::string& dns) {
+    return request(dns, L"/api/status", false);
+}
 std::vector<TailnetPeer> availableDesktops(
     const std::vector<TailnetPeer>& peers,
     std::function<void(const std::vector<TailnetPeer>&)> onPartial) {
     std::vector<TailnetPeer> desktopPeers;
     desktopPeers.reserve(peers.size());
     for (const auto& p : peers) {
-        if (p.online && isDesktopOs(p.os) && validDns(p.dns)) {
+        if (p.online && isDesktopPeer(p)) {
             desktopPeers.push_back(p);
         }
     }

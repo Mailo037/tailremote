@@ -42,6 +42,21 @@ Connections use Tailscale unless the user prefers the local network for a device
 
 The map also links two other devices that share a network this computer is not in. Many routers use the same subnet, so they must also be behind the same public address (`CurAddr` in `tailscale status --json`, a /64 for IPv6). There is no link while Tailscale has only reached one of them through a relay.
 
+This computer cannot measure between two others, so the Hub asks one of them for `GET /api/paths`, which every device of the tailnet may read. It answers `{"paths": [{"dns", "tailscale", "lan", "direct", "preferred"}]}` with times in ms for each computer of the tailnet that is online. A path that does not answer is missing, `direct` says that TailRemote itself answers over LAN, and `preferred` is `lan` or `tailscale`. The host only measures when it is asked, at most every four seconds, and whoever asks cannot choose the targets (`windows/host/PeerPaths.cpp`). The Hub tells its own host which devices use LAN with `POST /api/settings {"lanPeers": ["<dns>"]}`. Only Windows hosts have this. Without it the lines have no times, and none of them stands out.
+
+### Computers without Tailscale
+
+A host with Direct Network on, but without Tailscale, announces `_tailremote._tcp` with its address in the local network. Every Windows host listens for that when it is asked for `/api/paths`, and adds `"nearby": [{"id", "name", "os", "lan"}]`. The address itself only goes to the Hub of the same computer, as `url`. Only addresses in a network of that host count.
+
+The Hub opens such a computer as `https://<host in between>:7443/via/<id>`. The page comes from the host in between, and its requests go to `/api/via/<id>/...`, which `windows/host/HostRelay.cpp` sends on as `/api/...`:
+
+- The viewer needs full control of the host in between. Whoever has that could open the other computer there anyway, so this opens nothing new.
+- The other computer still asks for its passcode. Its cookie is kept as `tr_via`, only for this path, and the viewer has a key of its own for each of the two (`X-TailRemote-Viewer` and `X-TailRemote-Via`).
+- Answers of the other computer have the header `X-TailRemote-Relayed`, so the page can tell who refused it.
+- In the answer to an offer, the host puts a UDP port of its own Tailscale address in place of the other computer's. `UdpRelays` in `windows/host/Relay.cpp` passes the packets on without reading them, only for this viewer, and stops when its access ends. DTLS stays between the browser and the other computer.
+
+With **Automatic**, `autoPath` in `ui/paths.js` picks the path from the last six measurements: fewer missed answers first, then the shorter time. LAN has to be at least 3 ms and a quarter faster, because Tailscale does not encrypt it.
+
 ## Approval prompts of other PCs
 
 A Windows host lets chosen devices answer its approval prompts (UAC) without a session. Both sides have to agree:

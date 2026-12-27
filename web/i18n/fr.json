@@ -2,6 +2,7 @@
   "toolbar.viewOnly": "Lecture seule",
   "conn.waitApproval": "En attente de l’accord de l’hôte · n° {id}",
   "conn.accessDenied": "L’hôte a refusé la connexion ou mis fin à la session.",
+  "conn.relayDenied": "L’ordinateur intermédiaire ne vous laisse pas passer. Il vous faut le contrôle total de celui-ci.",
   "stage.aria": "Bureau à distance",
   "hud.connecting": "Connexion…",
   "hud.waiting": "En attente…",

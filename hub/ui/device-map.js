@@ -160,7 +160,7 @@ export function createDeviceMap(root, { onSelect, onOpen, onMenu, onPath }) {
   /**
    * `self` and each device: `{ key, name, sub, icon, offline, active, selected, paths }`.
    * Each path: `{ id, label, title, used, dead }`.
-   * `links` are lines between two other devices: `{ from, to, label, title }`.
+   * `links` are lines between two other devices: `{ from, to, paths }`, with paths as above.
    */
   function update(self, devices, links = []) {
     const all = [{ ...self, key: SELF, paths: [] }, ...devices];
@@ -194,15 +194,18 @@ export function createDeviceMap(root, { onSelect, onOpen, onMenu, onPath }) {
       });
     });
     const selected = devices.find((device) => device.selected)?.key;
-    for (const { from, to, label, title } of links) {
-      const id = `${from} ${to} link`;
-      wantedLines.add(id);
-      const line = lines.get(id) || createLine(id, to, '', from);
-      const kind = ` is-link${selected === from || selected === to ? ' is-selected' : ''}`;
-      line.curve.setAttribute('class', `map-line${kind}`);
-      line.label.className = `map-path${kind}`;
-      line.label.textContent = label;
-      line.label.title = title;
+    for (const { from, to, paths } of links) {
+      paths.forEach((path, i) => {
+        const id = `${from} ${to} ${path.id} link`;
+        wantedLines.add(id);
+        const line = lines.get(id) || createLine(id, to, '', from);
+        line.side = paths.length > 1 ? i * 2 - 1 : 0;
+        const kind = ` is-link${path.used ? ' is-used' : ''}${path.dead ? ' is-dead' : ''}${selected === from || selected === to ? ' is-selected' : ''}`;
+        line.curve.setAttribute('class', `map-line${kind}`);
+        line.label.className = `map-path${kind}`;
+        line.label.textContent = path.label;
+        line.label.title = path.title;
+      });
     }
     removeMissing(nodes, new Set(all.map((d) => d.key)), ['el']);
     removeMissing(lines, wantedLines, ['curve', 'label']);

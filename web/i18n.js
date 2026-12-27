@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'b01776b3fa9a';
+export const I18N_VERSION = '4b3922434897';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -21,6 +21,7 @@ const EN_DICT = {
   "toolbar.viewOnly": "View only",
   "conn.waitApproval": "Waiting for host approval · #{id}",
   "conn.accessDenied": "The host declined or ended this session.",
+  "conn.relayDenied": "The computer in between does not let you through. You need full control of it.",
   "stage.aria": "Remote desktop",
   "hud.connecting": "Connecting…",
   "hud.waiting": "Waiting…",

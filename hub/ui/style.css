@@ -687,12 +687,6 @@ svg.ic .iconFill {
   cursor: grabbing;
 }
 
-/* Two other devices in the same network. */
-.map-line.is-link {
-  stroke: var(--t4);
-  stroke-dasharray: none;
-}
-
 /* The lines of the selected device stand out, all others step back. */
 .has-selection .map-line.is-used:not(.is-dead) {
   stroke: var(--t4);
@@ -824,6 +818,14 @@ svg.ic .iconFill {
 .map .map-path.map-path:focus-visible {
   background: var(--s3);
   color: var(--t1);
+}
+
+.hidden-devices {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0 12px;
+  color: var(--t3);
 }
 
 .map ~ .rows {
@@ -1646,9 +1648,13 @@ svg.ic .iconFill {
   }
 }
 
-/* Pressed once to read it, see secret.js. */
-.is-secret {
+/* Pressed once to read it and again to hide it, see secret.js. */
+.is-secret,
+.is-shown {
   cursor: pointer;
+}
+
+.is-secret {
   user-select: none;
 }
 

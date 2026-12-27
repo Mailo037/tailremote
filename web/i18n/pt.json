@@ -2,6 +2,7 @@
   "toolbar.viewOnly": "Só visualizar",
   "conn.waitApproval": "Aguardando aprovação do anfitrião · nº {id}",
   "conn.accessDenied": "O anfitrião recusou ou encerrou a sessão.",
+  "conn.relayDenied": "O computador intermediário não deixa você passar. Você precisa de controle total sobre ele.",
   "stage.aria": "Área de trabalho remota",
   "hud.connecting": "Conectando…",
   "hud.waiting": "Aguardando…",

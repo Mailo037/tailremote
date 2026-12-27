@@ -31,6 +31,44 @@ void replyError(Res& res, std::string_view msg, int status) {
 JsonDoc parseBody(const std::string& text) {
     return JsonDoc::parse(text);
 }
+// How this computer reaches the others, for the map on another device.
+void registerPathsRoute(http::Server& server, HostState& state) {
+    server.Get("/api/paths", [&state](const Req& req, Res& res) {
+        std::vector<TailnetPeer> peers;
+        {
+            std::lock_guard lock(state.mutex);
+            if (!state.net.authority.empty()) peers = state.net.peers;
+        }
+        std::vector<PeerPath> paths;
+        std::thread measuring([&] { paths = state.peerPaths.measure(peers); });
+        const auto nearby = state.nearby.list();
+        measuring.join();
+        const auto saved = settings::read();
+        std::vector<std::string> preferred;
+        saved.root()["lanPeers"].forEachArray([&](JsonVal dns) { preferred.push_back(dns.str()); });
+        auto doc = MutJsonDoc::object();
+        auto rows = doc.root().addArr("paths");
+        for (const auto& path : paths) {
+            auto row = rows.pushObj();
+            row.set("dns", path.dns)
+               .set("direct", path.direct)
+               .set("preferred", containsValue(preferred, path.dns) ? "lan" : "tailscale");
+            if (path.tailscale) row.set("tailscale", *path.tailscale);
+            if (path.lan) row.set("lan", *path.lan);
+        }
+        // Computers without Tailscale, which others can reach through this one.
+        auto others = doc.root().addArr("nearby");
+        const bool here = state.local && state.local(req);
+        for (const auto& device : nearby) {
+            auto row = others.pushObj();
+            row.set("id", device.id).set("name", device.name).set("os", device.os).set("lan", *device.ms);
+            // This computer needs no detour. Nobody else gets the address.
+            if (here) row.set("url", "http://" + device.ip + ":" + std::to_string(device.port));
+        }
+        res.set_header("Cache-Control", "no-store");
+        reply(res, doc);
+    });
+}
 void registerPeersRoute(http::Server& server, HostState& state, ProgressiveDiscovery& progDisc,
                         std::atomic<bool>& quitting, std::function<void()> onLocalRequest) {
     server.Get("/api/peers", [&state, &progDisc, &quitting, onLocalRequest = std::move(onLocalRequest)](const Req& r, Res& res) {
@@ -477,6 +515,8 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     registerPeersRoute(server, state, progDisc, quitting, [&] {
         if (!test) updaterMgr.checkIfStale(resolvedLanguage(), skippedUpdateVersion());
     });
+    registerPathsRoute(server, state);
+    registerRelayRoutes(server, state);
     registerUacRoutes(server, state);
     registerPhoneRoutes(server, state);
     server.Post("/api/settings", [&](const Req& r,Res& res){

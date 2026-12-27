@@ -147,17 +147,20 @@ bool saveSettings(JsonVal settings, std::string* err) {
             return false;
         }
     }
-    if (auto peers = settings["uacPeers"]; peers.isArray()) {
+    // The devices that may answer approval prompts, and those the Hub reaches through the local network.
+    for (const char* list : {"uacPeers", "lanPeers"}) {
+        auto peers = settings[list];
+        if (!peers.isArray()) continue;
         bool valid = peers.size() <= 64;
         peers.forEachArray([&](JsonVal id) {
-            valid = valid && id.isString() && !id.str().empty() && id.str().size() <= 128;
+            valid = valid && id.isString() && !id.str().empty() && id.str().size() <= 253;
         });
         if (!valid) {
             if (err) *err = "Invalid device list";
             return false;
         }
         if (!settings::update([&](MutJsonVal root) {
-            auto ids = root.addArr("uacPeers");
+            auto ids = root.addArr(list);
             peers.forEachArray([&](JsonVal id) { ids.push(id.str()); });
         }, err)) {
             return false;

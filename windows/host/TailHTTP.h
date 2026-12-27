@@ -58,6 +58,17 @@ struct Response {
     bool file(HANDLE handle, std::string type);
 };
 
+// Another HTTP server in the local network that gets a request of this one.
+struct Upstream {
+    std::string ip;
+    uint16_t port = 0;
+    std::string path;
+    Fields headers;
+};
+// Sends `req` on with the path and headers of `to`. Fills in the status and the body, streamed if it is
+// large. `headers` gets those of the answer, in lower case. False without a proper answer.
+bool forward(const Request& req, Response& res, const ContentReader* body, const Upstream& to, Fields& headers);
+
 class Server {
 public:
     enum class HandlerResponse { Handled, Unhandled };

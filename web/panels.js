@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, pagePath } from './api.js';
 import { canReuseVideoOffer, displayModeControls, getDisplayModeVersion, videoTarget, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
@@ -260,7 +260,7 @@ export function installPanels({
                 const fallback = refreshed.displays.find((item) => item.primary) || refreshed.displays[0];
                 if (fallback) await selectDisplay(fallback, true);
                 else {
-                  history.replaceState(null, '', '/');
+                  history.replaceState(null, '', pagePath('/'));
                   await load();
                 }
               }
@@ -273,7 +273,7 @@ export function installPanels({
         }
 
         const link = el('a', null, 'rowIconBtn');
-        link.href = '/display/' + encodeURIComponent(d.id);
+        link.href = pagePath('/display/' + encodeURIComponent(d.id));
         link.target = '_blank';
         link.rel = 'noopener';
         link.title = t('panel.openNewTab');
@@ -296,7 +296,7 @@ export function installPanels({
           items.push({
             label: t('panel.openNewTab'),
             icon: 'external',
-            onSelect: () => window.open('/display/' + encodeURIComponent(d.id), '_blank', 'noopener'),
+            onSelect: () => window.open(pagePath('/display/' + encodeURIComponent(d.id)), '_blank', 'noopener'),
           });
           if (d.isVirtual) {
             const removeBtn = actions.querySelector('.rowIconBtn.danger');
