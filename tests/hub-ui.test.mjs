@@ -11,6 +11,9 @@ import {
   readPeerStatus,
   versionLabel,
 } from '../hub/ui/versions.js';
+import { phoneAskStep } from '../hub/ui/phone-ask.js';
+import { heldOffset } from '../hub/ui/row-drag.js';
+import { tooltipPlace } from '../hub/ui/tooltip.js';
 import { SUPPORTED_LOCALES } from '../web/i18n.js';
 
 const read = (file) => fs.readFileSync(new URL(`../hub/ui/${file}`, import.meta.url), 'utf8');
@@ -68,6 +71,18 @@ test('system language tags map to a pack', () => {
   assert.equal(matchLanguage(undefined), 'en');
 });
 
+test('a phone that is asked for its screen opens once the user agreed there', () => {
+  const url = 'http://192.168.0.20:7444/t/A3K9M7';
+  assert.deepEqual(phoneAskStep({ state: 'sharing', url }, 0), { url });
+  assert.deepEqual(phoneAskStep({ state: 'waiting' }, 1000), { text: 'phoneAsking' });
+  assert.deepEqual(phoneAskStep({ state: 'waiting' }, 9000), { text: 'phoneAskOpen' });
+  assert.deepEqual(phoneAskStep({ state: 'seen' }, 9000), { text: 'phoneAskConfirm' });
+  assert.deepEqual(phoneAskStep(null, 1000), { text: 'phoneAsking' });
+  const ends = [{ state: 'declined' }, { state: 'gone' }, { state: 'sharing' }].map((answer) => phoneAskStep(answer, 0).failed);
+  assert.deepEqual(ends, ['phoneAskDeclined', 'phoneAskFailed', 'phoneAskFailed']);
+  for (const key of ['phoneAsking', 'phoneAskOpen', 'phoneAskConfirm', ...ends]) assert.ok(PACKS.en[key], key);
+});
+
 test('macOS calls this computer a Mac, without touching device names', () => {
   setPlatform('macos');
   assert.doesNotMatch(t('shareTitle'), /PC/);
@@ -106,6 +121,27 @@ test('the sidebar has a button and a page for each entry', () => {
   }
 });
 
+test('the Hub and the viewer have the same tooltips', () => {
+  const lines = (text) => text.replaceAll('\r\n', '\n');
+  assert.equal(lines(read('tooltip.js')), lines(fs.readFileSync(new URL('../web/tooltip.js', import.meta.url), 'utf8')));
+});
+
+test('a tooltip stays inside the window', () => {
+  const view = { width: 400, height: 300 };
+  const tip = { width: 100, height: 24 };
+  const box = (left, top) => ({ left, top, right: left + 30, bottom: top + 30 });
+  assert.deepEqual(tooltipPlace(box(100, 100), tip, view), { x: 65, y: 138 });
+  assert.deepEqual(tooltipPlace(box(0, 100), tip, view), { x: 8, y: 138 });
+  assert.deepEqual(tooltipPlace(box(370, 265), tip, view), { x: 292, y: 233 });
+  assert.deepEqual(tooltipPlace(box(10, 100), tip, view, true), { x: 48, y: 103 });
+  assert.deepEqual(tooltipPlace(box(300, 100), tip, view, true), { x: 265, y: 138 });
+});
+
+test('a dragged row stays between its place and the other one', () => {
+  assert.deepEqual([-100, -30, 20].map((moved) => heldOffset(moved, -50) + 0), [-50, -30, 0]);
+  assert.deepEqual([100, 30, -20].map((moved) => heldOffset(moved, 50) + 0), [50, 30, 0]);
+});
+
 test('versions are compared by number', () => {
   assert.ok(isNewerVersion('2.10.0', 'v2.9.9'));
   assert.ok(!isNewerVersion('2.6.6', '2.6.6'));
@@ -132,20 +168,4 @@ test('another host cannot send odd values into the Hub', () => {
   assert.deepEqual(readPeerStatus({ power: 'sleep' }).power, []);
   assert.deepEqual(readPeerStatus({ power: ['format', 'shutdown', 'sleep'] }).power, ['sleep', 'shutdown']);
   assert.ok(isUpdateRunning('downloading') && !isUpdateRunning('available'));
-});
-
-test('the boxes of the network map never touch each other', async () => {
-  const { networkMapLayout } = await import('../hub/ui/map-layout.js');
-  const [boxWidth, boxHeight, rowHeight] = [30, 62, 88]; // widths in percent, heights in pixels
-  for (let count = 1; count <= 6; count++) {
-    const { rows, self, devices } = networkMapLayout(count);
-    assert.equal(devices.length, count);
-    const boxes = [self, ...devices].map(([x, y]) => [x, (y * rows * rowHeight) / 100]);
-    boxes.forEach(([x, y], i) => {
-      assert.ok(x >= boxWidth / 2 && x <= 100 - boxWidth / 2, `${count} devices: box ${i} is cut off`);
-      for (const [ox, oy] of boxes.slice(i + 1)) {
-        assert.ok(Math.abs(x - ox) >= boxWidth || Math.abs(y - oy) >= boxHeight, `${count} devices: box ${i} overlaps`);
-      }
-    });
-  }
 });

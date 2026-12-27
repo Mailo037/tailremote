@@ -11,9 +11,10 @@ import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { codecName, initSession } from './session.js';
 import { installToolbarDock } from './toolbar-dock.js';
+import { installTooltips } from './tooltip.js';
 import { installUacCard } from './uac-card.js';
 import { attachScrollFade, closeFloatingMenus } from './ui-controls.js';
-import { initWindowIdentity, windowTitle } from './window-identity.js';
+import { initWindowIdentity, markTitle, windowTitle } from './window-identity.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -58,6 +59,7 @@ startViewer();
 
 function startViewer() {
   initLanguage();
+  installTooltips();
   const windowIdentity = initWindowIdentity();
   document.body.classList.add('view-mode');
   const video = $('screen');
@@ -118,7 +120,23 @@ function startViewer() {
       }
     } catch {}
   }
+  // Only while the keyboard belongs to the stream. Everywhere else shortcuts stay on this computer.
+  function wantsSystemKeys() {
+    const focus = document.activeElement;
+    return Boolean(display) && canControl() && $('connection').hidden && !panel.open &&
+      (!focus || focus === document.body || stage.contains(focus));
+  }
+  function syncSystemKeys() {
+    const title = markTitle(document.title, wantsSystemKeys());
+    if (title !== document.title) document.title = title;
+  }
+  document.addEventListener('focusin', syncSystemKeys);
+  document.addEventListener('focusout', () => setTimeout(syncSystemKeys));
+  const systemKeysObserver = new MutationObserver(syncSystemKeys);
+  systemKeysObserver.observe($('connection'), { attributeFilter: ['hidden'] });
+  systemKeysObserver.observe(panel, { attributeFilter: ['open'] });
   function refreshPermissionUi() {
+    syncSystemKeys();
     const button = $('permissionsButton');
     if (!button) return;
     button.hidden = !display || viewOnly;
@@ -497,6 +515,7 @@ function startViewer() {
     if (push) history.pushState(null, '', path);
     else if (location.pathname !== path) history.replaceState(null, '', path);
     document.title = windowTitle(windowIdentity, host.name, host.displays.length > 1 ? display.name : '');
+    syncSystemKeys();
     if (!touchViewer) zoom.setViewMode(prefs.view);
     setLabel('displayButton', display.name);
     $('displayButton').title = t('toolbar.displayTitle');

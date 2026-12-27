@@ -2874,6 +2874,34 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
   }
 }
 
+/* Every `title`, shown by tooltip.js. */
+.tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--s3);
+  color: var(--t1);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: tooltipIn 150ms var(--ease);
+}
+
+.tooltip[hidden] {
+  display: none;
+}
+
+@keyframes tooltipIn {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

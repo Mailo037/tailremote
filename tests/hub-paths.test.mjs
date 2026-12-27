@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { labelSpread, lanAddresses, lanUrl, readPeerNetwork, ringPosition, usedPath, visibleMiddle } from '../hub/ui/paths.js';
+import { labelSpread, lanAddresses, lanUrl, readPeerNetwork, rememberSites, ringPosition, sharedNetworks, usedPath, visibleMiddle } from '../hub/ui/paths.js';
 import { controlPoint, layoutMap, turnPlace } from '../hub/ui/map-layout.js';
 
 const card = (ip, subnet) => ({ mac: 'aa:bb:cc:dd:ee:ff', ip, broadcast: '', subnet });
@@ -38,6 +38,31 @@ test('another host cannot send odd addresses into the Hub', () => {
   assert.deepEqual(odd, { direct: false, port: 0, addresses: [], cards: [] });
   assert.equal(lanUrl({ ip: '192.168.1.7', port: 7444 }), 'http://192.168.1.7:7444/');
   assert.equal(lanUrl({ ip: 'evil.example', port: 7444 }), '');
+});
+
+test('two other devices in one network are linked', () => {
+  const device = (key, ip, site, subnet = '192.168.178.0/24') => ({
+    key, network: readPeerNetwork({ lan: [card(ip, subnet)] }), sites: rememberSites(undefined, { route: 'direct', site }),
+  });
+  const a = device('a', '192.168.178.52', '203.0.113.4');
+  const b = device('b', '192.168.178.83', '203.0.113.4');
+  assert.deepEqual(sharedNetworks([a, b]), [{ from: 'a', to: 'b' }]);
+  assert.deepEqual(sharedNetworks([a, b, device('c', '192.168.178.9', '203.0.113.4')]), [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }]);
+  // The same subnet in another home, another subnet in the same home, a virtual network, nothing known.
+  assert.deepEqual(sharedNetworks([a, device('c', '192.168.178.83', '203.0.113.9')]), []);
+  assert.deepEqual(sharedNetworks([a, device('c', '192.168.5.2', '203.0.113.4', '192.168.5.0/24')]), []);
+  assert.deepEqual(sharedNetworks([a, device('c', '192.168.178.52', '203.0.113.4')]), []);
+  assert.deepEqual(sharedNetworks([a, device('c', '192.168.178.83', undefined), { key: 'd' }]), []);
+});
+
+test('the internet connection of a device is remembered until it moves', () => {
+  let sites = rememberSites(undefined, { route: 'direct', site: '203.0.113.4' });
+  sites = rememberSites(sites, { route: 'direct', site: '2001:db8:1:2::/64' });
+  assert.deepEqual(sites, { v4: '203.0.113.4', v6: '2001:db8:1:2::/64' });
+  assert.deepEqual(rememberSites(sites, { route: 'relay:fra', site: null }), sites);
+  assert.deepEqual(rememberSites(sites, null), sites);
+  assert.deepEqual(rememberSites(sites, { route: 'direct', site: '203.0.113.9' }), { v4: '203.0.113.9' });
+  assert.deepEqual(rememberSites(sites, { route: 'lan', site: null }), {});
 });
 
 test('the local network is only used where it is preferred and answers', () => {
@@ -109,6 +134,13 @@ test('a device that is moved onto another one pushes it away', () => {
   const { nodes } = layoutMap({ width: 500, height: 500 }, [box('held'), box(''), box('other')], [], '');
   assert.deepEqual([nodes.get('held').x, nodes.get('held').y], [200, 200]);
   assert.ok(overlap(nodes.get('held'), nodes.get('')) < 0 && overlap(nodes.get(''), nodes.get('other')) < 0);
+});
+
+test('the label of a line between two other devices sits between them', () => {
+  const box = (key, x, y) => ({ key, w: 60, h: 60, x, y });
+  const nodes = [box('', 250, 400), box('a', 100, 100), box('b', 400, 100)];
+  const { labels } = layoutMap({ width: 500, height: 500 }, nodes, [{ id: 'l', key: 'b', from: 'a', w: 40, h: 22, side: 0 }], '');
+  assert.deepEqual([labels.get('l').x, labels.get('l').y], [250, 100]);
 });
 
 test('a line passes through its label', () => {

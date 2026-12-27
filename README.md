@@ -28,10 +28,10 @@ This fork started from TailRemote 2.4.0.
 
 - **One desktop window:** the Hub has the same design and the same code on Windows, macOS and Linux.
 - **Viewer access:** choose between full control, view only and ask first. You can change or disconnect a viewer at any time.
-- **Android app:** save your computers, scan QR codes, see who is online, answer Windows approval prompts, turn computers off and wake them, and update your computers and the app.
-- **Watch your phone (beta):** share the screen of an Android phone and watch it on another device in the same Wi-Fi or through Tailscale. Your saved Windows PCs list the phone with a **Connect** button. View only and without sound for now.
+- **Android app:** save your computers, scan QR codes, see who is online and whether your phone is connected to Tailscale, answer Windows approval prompts, turn computers off and wake them, and update your computers and the app.
+- **Watch your phone (beta):** share the screen of an Android phone and watch it on another device in the same Wi-Fi or through Tailscale. Click **Connect** at the phone in the list of your Windows PC, and the phone asks you to allow it. View only and without sound for now.
 - **Network map:** see which saved computers share the same LAN as the phone or this PC, in the Android app and the desktop Hub.
-- **Phone presence (beta):** let saved Windows PCs show the phone in their device list and network map.
+- **Phone presence (beta):** let saved Windows PCs show the phone in their device list and network map, and ask for its screen with a notification while the app is closed.
 - **New viewer design:** calm grey and black, with a toolbar you can move or dock to any edge.
 - **Your own device names and icons:** pick a name, an icon or your own image for each computer.
 
@@ -77,13 +77,25 @@ If the connection hangs with strict Tailscale rules or a firewall, allow `tcp:74
 
 Some features depend on your system and graphics card.
 
+Double-click a device to connect to it. If it is off, TailRemote wakes it first and connects as soon as it is on. To only wake it, use its menu.
+
 Waking a computer uses Wake-on-LAN. It works best from sleep. After a shutdown, Wake-on-LAN must be on in the computer's BIOS, and many computers then only wake over a network cable. A Mac cannot be woken after a shutdown. To wake a computer from another place, one more computer with TailRemote must be on in its network.
+
+## Shortcuts go to the other computer
+
+On Windows, a computer you open from the TailRemote window also gets Alt+Tab, the Windows key and its shortcuts, Ctrl+Esc, Alt+F4 and Print Screen. Click into its screen first. To use them on this computer again, click another window or the taskbar. Ctrl+Alt+Del and the volume keys always stay on this computer. Both computers need this version. In a browser tab, and on macOS and Linux, this works only in full screen in Chrome or Edge.
 
 ## See how your devices are connected
 
 Under **My Devices**, the button at the top right switches between the list and a map. The map shows this computer, your other devices, and how long each one takes to answer. Drag the devices where you want them, or drag the empty space to turn the whole map. Click a device to connect to it or to change its name and icon.
 
-If a device has **Direct Network** on and is in the same network, the map shows a second line for **LAN**. Click a line to prefer that path for the device. TailRemote goes back to Tailscale when the device does not answer over LAN. Tailscale stays the default because it encrypts everything. Over LAN, the page and the passcode are sent without encryption, so prefer it only in networks you trust.
+If a device has **Direct Network** on and is in the same network, the map shows a second line for **LAN**. Click a line to prefer that path for the device, or click the device and drag the path to the top. TailRemote goes back to Tailscale when the device does not answer over LAN. Tailscale stays the default because it encrypts everything. Over LAN, the page and the passcode are sent without encryption, so prefer it only in networks you trust.
+
+If two of your other devices are in the same network, but this computer is not, the map connects them with a **LAN** line of their own.
+
+## Keep your addresses private
+
+The TailRemote window blurs QR codes and addresses. Click one to see it, and click a QR code again to make it bigger. They are blurred again when you open another page.
 
 ## Decide who may do what
 

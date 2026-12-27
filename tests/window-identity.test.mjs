@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIdentity, windowTitle } from '../web/window-identity.js';
+import { markTitle, parseIdentity, windowTitle } from '../web/window-identity.js';
 
 test('the name and icon from the Hub are read from the fragment', () => {
   const fragment = new URLSearchParams({ name: 'Büro & PC #1', icon: 'iVBORw0+/A==' }).toString();
@@ -23,4 +23,11 @@ test('anything else in the fragment is ignored', () => {
 test('the title names the device first', () => {
   assert.equal(windowTitle({ name: 'Gaming' }, 'DESKTOP-1'), 'Gaming · TailRemote');
   assert.equal(windowTitle({ name: '' }, 'DESKTOP-1', 'Display 2'), 'DESKTOP-1 · Display 2 · TailRemote');
+});
+
+test('the title carries one invisible mark while the viewer wants the shortcuts', () => {
+  const marked = markTitle('Gaming · TailRemote', true);
+  assert.equal(marked, 'Gaming · TailRemote\u200b');
+  assert.equal(markTitle(marked, true), marked);
+  assert.equal(markTitle(marked, false), 'Gaming · TailRemote');
 });

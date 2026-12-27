@@ -51,6 +51,34 @@ export function lanAddresses(network, localCards) {
     .map((card) => card.ip);
 }
 
+/**
+ * What is known about the internet connection a device is behind, after a new measurement. Tailscale
+ * switches between IPv4 and IPv6 and does not always say, so the last answer of each kind is kept.
+ */
+export function rememberSites(known, tailscale) {
+  if (tailscale?.route === 'lan') return {};
+  const site = tailscale?.site;
+  if (!site) return known || {};
+  const kind = site.includes(':') ? 'v6' : 'v4';
+  // Another address of the same kind: the device may have moved, so the rest is old as well.
+  return known?.[kind] && known[kind] !== site ? { [kind]: site } : { ...known, [kind]: site };
+}
+
+/**
+ * Pairs of other devices that share a local network this computer is not in. Many routers use the
+ * same subnet, so both also have to be behind the same internet connection.
+ * `devices` are `{ key, network, sites }`. A device is linked once, to the last one before it.
+ */
+export function sharedNetworks(devices) {
+  const together = (a, b) =>
+    ['v4', 'v6'].some((kind) => a.sites?.[kind] && a.sites[kind] === b.sites?.[kind])
+    && (a.network?.cards || []).some((x) => (b.network?.cards || []).some((y) => x.subnet === y.subnet && x.ip !== y.ip));
+  return devices.flatMap((device, i) => {
+    const other = devices.slice(0, i).findLast((before) => together(before, device));
+    return other ? [{ from: other.key, to: device.key }] : [];
+  });
+}
+
 /** The path a connection takes: the preferred one, or Tailscale while the local network does not answer. */
 export function usedPath(preferred, measured) {
   return preferred === 'lan' && measured?.lan ? 'lan' : 'tailscale';

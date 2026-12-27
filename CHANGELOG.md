@@ -3,6 +3,27 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.11.3 (2026-12-27)
+
+> The Android app says whether Tailscale is connected, shortcuts go to the other computer, and a PC can ask a phone for its screen.
+
+### Highlights
+- **Tailscale in the Android app**: Devices shows whether the phone is connected to Tailscale. While it is off, your PCs say **Needs Tailscale** instead of Offline. Tap one to open Tailscale, and the app connects by itself once the PC answers.
+- **Ask a phone for its screen (beta)**: Click **Connect** at a phone in the list of your Windows PC, and the phone asks you to allow it. With the app closed, a notification appears if **Show this phone** or the notifications for this PC are on. The PC and the phone need this version.
+- **Shortcuts go to the other computer**: On Windows, a computer you open from the TailRemote window also gets Alt+Tab, the Windows key, Alt+F4, and Print Screen. Both computers need this version.
+- **Double-click to connect**: Double-click a device in the desktop window. If it is off, TailRemote wakes it first and then connects.
+- **Hidden addresses**: The desktop window blurs addresses and QR codes until you click them.
+- **Choose the path by dragging**: Drag LAN or Tailscale to the top of a device to prefer it. The map also shows when two of your other devices share a network.
+
+### Improvements
+- **Desktop window**: The sidebar can be folded with a button or Ctrl+B, and tooltips match the rest of the window.
+- **Android device list**: The list comes before the network map. Swiping left shows **Info** and **Connect** or **Wake up**. **Open when the app starts** in the menu of a PC now turns this on right away.
+
+### Fixes
+- **Actions in the Android app**: A swiped row no longer closes, and taps no longer get lost, when a PC answers at that moment.
+- **Wrong Tailscale state on the phone**: Another VPN or some mobile networks no longer count as Tailscale.
+- **Removed start device**: Removing the PC that opens at the start no longer makes another PC open instead.
+
 ## v2.11.2 (2026-12-27)
 
 > A tidy network map in the desktop window.

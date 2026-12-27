@@ -164,6 +164,14 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
                 .putExtra(EXTRA_DATA, data));
     }
 
+    /** Tells the PCs again right now. False when this phone does not share its screen. */
+    static boolean announce() {
+        ScreenShareService service = running;
+        if (service == null || service.port == 0) return false;
+        service.announcer.now();
+        return true;
+    }
+
     static void stop(Context context) {
         context.stopService(new Intent(context, ScreenShareService.class));
     }

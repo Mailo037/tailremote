@@ -26,13 +26,14 @@ export function reachedThroughTailscale(url) {
 }
 
 /** What the row of a PC says: `{ key, usable }` with a key of the dictionary. */
-export function promptAccess(host, state, version = '') {
+export function promptAccess(host, state, version = '', needsTailscale = false) {
   if (!reachedThroughTailscale(host.url) && !lanKey(host.url)) return { key: 'lan.scan', usable: false };
   if (state === 'ready') return { key: 'prompts.ready', usable: true };
   const old = version && isNewerVersion(FIRST_VERSION_WITH_PHONES, version);
   if (state === 'unsupported' || (state === 'refused' && old)) return { key: 'prompts.old', usable: false };
   if (state === 'passcode') return { key: 'lan.passcode', usable: false };
   if (state === 'refused') return { key: 'prompts.refused', usable: false };
+  if (needsTailscale) return { key: 'status.needsTailscale', usable: true };
   return { key: state === 'offline' ? 'status.offline' : 'status.checking', usable: true };
 }
 
@@ -52,7 +53,7 @@ export function promptNote({ prompt, sending, error }) {
   return prompt.kind === 'credentials' ? 'prompts.codeNote' : '';
 }
 
-export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVersion, createHostIcon, createIcon, saveData, onCount }) {
+export function createPromptsScreen({ t, $, native, getHosts, waitsForTailscale, hostLabel, hostVersion, createHostIcon, createIcon, saveData, runsInBackground, onCount }) {
   const cards = new Map(); // host id -> { entry, view }
   let states = new Map();
   let setup = { notifications: true, battery: true };
@@ -228,8 +229,12 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     onCount(cards.size);
   }
 
+  function askForNotifications() {
+    if (!setup.notifications) native?.openAlertsSetting?.('notifications');
+  }
+
   function hostRow(host) {
-    const { key, usable } = promptAccess(host, states.get(host.id)?.state, hostVersion(host));
+    const { key, usable } = promptAccess(host, states.get(host.id)?.state, hostVersion(host), waitsForTailscale(host));
     const name = hostLabel(host);
     const row = element('div', 'settingRow');
     const icon = element('span', 'iconTile');
@@ -248,7 +253,7 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
       host.alerts = !host.alerts;
       saveData();
       renderHosts();
-      if (host.alerts && !setup.notifications) native?.openAlertsSetting?.('notifications');
+      if (host.alerts) askForNotifications();
     };
     row.append(icon, info, toggle);
     return row;
@@ -258,7 +263,7 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
     const hosts = getHosts().filter(canHavePrompts);
     $('promptHosts').hidden = hosts.length === 0;
     $('promptHostList').replaceChildren(...hosts.map(hostRow));
-    const on = hosts.some((h) => h.alerts);
+    const on = hosts.some((h) => h.alerts) || Boolean(runsInBackground?.());
     $('promptNotifyRow').hidden = !on || setup.notifications;
     $('promptBatteryRow').hidden = !on || !setup.notifications || setup.battery;
   }
@@ -296,6 +301,7 @@ export function createPromptsScreen({ t, $, native, getHosts, hostLabel, hostVer
 
   return {
     render,
+    askForNotifications,
     /** The language changed. The rest is written anew with render(). */
     relabel() {
       for (const hostId of cards.keys()) renderCard(hostId);

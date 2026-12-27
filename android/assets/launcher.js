@@ -3,6 +3,7 @@ import { createInfoScreen, hostStatus } from './info.js';
 import { createPromptsScreen } from './prompts.js';
 import { followRun, hasWakeRoute, readLan, startRun, wakeRelays } from './power.js';
 import { createShareCard, readSharedPhones } from './share.js';
+import { isDisconnected, isTailnetUrl, needsTailscale, tailscaleNotice } from './tailnet.js';
 import { isNewerVersion, lanKey, updateRow, updateTarget } from './updates.js';
 
 export const DICT = {
@@ -17,7 +18,9 @@ export const DICT = {
     'action.connect': 'Connect',
     'action.remove': 'Remove device',
     'action.confirmRemove': 'Tap again to remove',
-    'action.setDefault': 'Use as start device',
+    'action.setDefault': 'Open when the app starts',
+    'start.on': '{name} now opens when the app starts',
+    'start.off': 'The app starts with the device list again',
     'action.retry': 'Retry',
     'field.address': 'Address',
     'field.name': 'Name (optional)',
@@ -40,7 +43,7 @@ export const DICT = {
     'setting.autoConnectSub': 'As soon as the app opens',
     'setting.device': 'Start device',
     'setting.phonePresence': 'Show this phone (beta)',
-    'setting.phonePresenceSub': 'Let TailRemote PCs on your list see this phone',
+    'setting.phonePresenceSub': 'Your PCs list this phone and can ask to see its screen, even when the app is closed',
     'setting.connection': 'Connection',
     'devices.title': 'My devices',
     'network.mapTitle': 'Network',
@@ -131,6 +134,7 @@ export const DICT = {
     'status.online': 'Online',
     'status.offline': 'Offline',
     'status.checking': 'Checking…',
+    'status.needsTailscale': 'Needs Tailscale',
     'ts.on': 'Connected',
     'ts.off': 'Off',
     'ts.missing': 'Not installed',
@@ -138,8 +142,11 @@ export const DICT = {
     'ts.lanOnly': 'Only LAN devices are reachable',
     'ts.openApp': 'Open Tailscale',
     'ts.installApp': 'Install Tailscale',
-    'ts.offSub': 'Turn on Tailscale to reach your PCs anywhere',
-    'ts.missingSub': 'Install Tailscale for encrypted remote access',
+    'ts.offSub': 'Turn it on to see and reach your PCs',
+    'ts.missingSub': 'Install it to see and reach your PCs from anywhere',
+    'ts.connectOff': '{name} can only be reached through Tailscale, which is off on this phone.',
+    'ts.connectMissing': '{name} can only be reached through Tailscale, which is not installed on this phone.',
+    'ts.connectAnyway': 'Connect anyway',
     'ts.open': 'Open',
     'ts.install': 'Install',
     'update.check': 'Check for updates',
@@ -229,7 +236,9 @@ export const DICT = {
     'action.connect': 'Verbinden',
     'action.remove': 'Gerät entfernen',
     'action.confirmRemove': 'Nochmal tippen zum Entfernen',
-    'action.setDefault': 'Als Startgerät nutzen',
+    'action.setDefault': 'Beim App-Start öffnen',
+    'start.on': '{name} öffnet sich jetzt beim App-Start',
+    'start.off': 'Die App startet wieder mit der Geräteliste',
     'action.retry': 'Erneut',
     'field.address': 'Adresse',
     'field.name': 'Name (optional)',
@@ -252,7 +261,7 @@ export const DICT = {
     'setting.autoConnectSub': 'Sobald die App geöffnet wird',
     'setting.device': 'Startgerät',
     'setting.phonePresence': 'Dieses Handy anzeigen (Beta)',
-    'setting.phonePresenceSub': 'TailRemote-PCs in deiner Liste dürfen dieses Handy sehen',
+    'setting.phonePresenceSub': 'Deine PCs zeigen dieses Handy und können nach dem Bildschirm fragen, auch wenn die App geschlossen ist',
     'setting.connection': 'Verbindung',
     'devices.title': 'Meine Geräte',
     'network.mapTitle': 'Netzwerk',
@@ -343,6 +352,7 @@ export const DICT = {
     'status.online': 'Online',
     'status.offline': 'Offline',
     'status.checking': 'Prüfe…',
+    'status.needsTailscale': 'Braucht Tailscale',
     'ts.on': 'Verbunden',
     'ts.off': 'Aus',
     'ts.missing': 'Nicht installiert',
@@ -350,8 +360,11 @@ export const DICT = {
     'ts.lanOnly': 'Nur Geräte im LAN erreichbar',
     'ts.openApp': 'Tailscale öffnen',
     'ts.installApp': 'Tailscale installieren',
-    'ts.offSub': 'Schalte Tailscale ein, um deine PCs von überall zu erreichen',
-    'ts.missingSub': 'Installiere Tailscale für verschlüsselten Fernzugriff',
+    'ts.offSub': 'Schalte es ein, um deine PCs zu sehen und zu erreichen',
+    'ts.missingSub': 'Installiere es, um deine PCs von überall zu sehen und zu erreichen',
+    'ts.connectOff': '{name} ist nur über Tailscale erreichbar, und das ist auf diesem Handy aus.',
+    'ts.connectMissing': '{name} ist nur über Tailscale erreichbar, und das ist auf diesem Handy nicht installiert.',
+    'ts.connectAnyway': 'Trotzdem verbinden',
     'ts.open': 'Öffnen',
     'ts.install': 'Installieren',
     'update.check': 'Nach Updates suchen',
@@ -609,6 +622,15 @@ let settings = { autoConnect: false, defaultHostId: '', language: '', phonePrese
 const statusById = new Map();
 const updateBusyIds = new Set();
 let tailscaleStatus = { state: 'unknown', installed: false, ip: '' };
+// PCs that answered although Tailscale is off here, for example through a router. They do not need it.
+const reachedWithoutTailscale = new Set();
+// Right after Tailscale connects, its names and routes need a moment. Silence means nothing until then.
+const TAILSCALE_SETTLE_MS = 8000;
+const TAILSCALE_RETRY_MS = 1500;
+let tailscaleSettledAt = 0;
+// The PC to open as soon as it answers: { id, until }. Any touch cancels it.
+const CONNECT_WAIT_MS = 2 * 60 * 1000;
+let connectWhenReached = null;
 let updatePollTimer = 0;
 // PCs that install an update right now: id -> { from: version before, until: time limit }.
 const updatesRunning = new Map();
@@ -636,6 +658,13 @@ const changedAt = new Map();
 const CHANGE_MS = 1800;
 let openPrompts = 0;
 let openSwipeRow = null;
+// Answers of the PCs build the lists anew. While a finger is down that would swallow its tap or swipe.
+let fingerDown = false;
+let staleLists = false;
+let flushTimer = 0;
+const TAP_MS = 60; // the click comes shortly after the finger lifts
+const SWIPE_CLOSE_MS = 240;
+const CONFIRM_MS = 2400;
 
 let appUpdateState = {
   currentVersion: '',
@@ -696,18 +725,6 @@ export function extractScannedHostUrl(raw) {
     return normalizeHostUrl(text);
   }
   return null;
-}
-
-// Tailscale MagicDNS names and the 100.64.0.0/10 / fd7a:115c:a1e0::/48 address ranges.
-export function isTailnetUrl(url) {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return host.endsWith('.ts.net')
-      || /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(host)
-      || host.startsWith('[fd7a:115c:a1e0:');
-  } catch {
-    return false;
-  }
 }
 
 function originOfUrl(url) {
@@ -787,8 +804,23 @@ function showToast(msg, kind = '', ms = 2400) {
   }, ms);
 }
 
+function waitsForTailscale(host) {
+  return needsTailscale(host, statusById.get(host.id), tailscaleStatus, reachedWithoutTailscale.has(host.id));
+}
+
+function connectWhenOnline(host) {
+  connectWhenReached = { id: host.id, until: Date.now() + CONNECT_WAIT_MS };
+}
+
+/** Asks first when the connection would only fail, because Tailscale is off on this phone. */
 function connectToHost(host) {
   if (!host?.url) return;
+  if (waitsForTailscale(host)) openTailscaleMenu(host);
+  else openSession(host);
+}
+
+function openSession(host) {
+  connectWhenReached = null;
   host.lastConnectedAt = Date.now();
   if (!settings.defaultHostId) settings.defaultHostId = host.id;
   saveData();
@@ -836,6 +868,7 @@ function autoConnectHost() {
 
 function showScreen(name) {
   if (!SCREENS[name] && name !== 'info') return;
+  closeSwipeRow();
   const tab = name === 'info' ? 'devices' : name;
   const before = screenElement(activeScreen);
   activeScreen = name;
@@ -872,6 +905,7 @@ function hostStatusOf(host) {
   return hostStatus(statusById.get(host.id), {
     power: powerRuns.get(host.id)?.action,
     updating: updatesRunning.has(host.id),
+    needsTailscale: waitsForTailscale(host),
   });
 }
 
@@ -886,7 +920,7 @@ const infoScreen = createInfoScreen({
   hostLabel,
   hostAddress: displayHostAddress,
   errorText: hostErrorText,
-  createAction: createHostAction,
+  createAction: (host) => (waitsForTailscale(host) ? createTailscaleButton() : createHostAction(host)),
   showToast,
   element,
 });
@@ -902,11 +936,13 @@ const promptsScreen = createPromptsScreen({
   $,
   native: nativeBridge,
   getHosts: () => hosts,
+  waitsForTailscale,
   hostLabel,
   hostVersion: (host) => statusById.get(host.id)?.version || host.version || '',
   createHostIcon,
   createIcon,
   saveData,
+  runsInBackground: () => settings.phonePresence,
   onCount(count) {
     $('requestsBadge').hidden = count === 0;
     // On this screen the prompt itself appears. Elsewhere only the dot would tell.
@@ -938,12 +974,12 @@ function renderTailscale() {
   const known = st !== 'unknown';
   const on = st === 'on';
   const off = st === 'off';
-  const chipText = t(on ? 'ts.on' : off ? 'ts.off' : 'ts.missing');
 
   $('tailscaleRow').hidden = !known;
-  for (const id of ['tsChip', 'tsNoticeChip']) {
-    $(id).className = `stateText ${on ? 'on' : 'off'}`;
-    $(id).textContent = chipText;
+  const notice = tailscaleNotice(tailscaleStatus, hosts.some(waitsForTailscale), hosts.length === 0);
+  for (const id of ['tsChip', 'tsNoticeChip', 'tsLineChip']) {
+    $(id).className = `stateText ${notice.chip?.tone || ''}`;
+    $(id).textContent = notice.chip ? t(notice.chip.key) : '';
   }
   $('tsSub').textContent = on ? tailscaleStatus.ip || t('ts.onSub') : t('ts.lanOnly');
   setButton($('tsActionBtn'), off ? 'connect' : 'download', t(off ? 'ts.open' : 'ts.install'));
@@ -951,15 +987,14 @@ function renderTailscale() {
   // Without Tailscale status and without devices the group has no rows left.
   $('connectionGroup').hidden = !known && hosts.length === 0;
 
-  // The device list only mentions Tailscale when it is what keeps devices unreachable.
-  const needed = hosts.length === 0 || hosts.some((h) => isTailnetUrl(h.url));
-  const notice = known && !on && needed;
-  $('tsNotice').hidden = !notice;
+  // The state is always in one place on Devices: in the line below the title, or in the card.
+  $('tsLine').hidden = !notice.line;
+  $('tsNotice').hidden = !notice.card;
   $('tsNoticeSub').textContent = t(off ? 'ts.offSub' : 'ts.missingSub');
   setButton($('tsNoticeBtn'), off ? 'connect' : 'download', t(off ? 'ts.openApp' : 'ts.installApp'));
   // Only one accent button at a time: Tailscale first, then scanning.
-  $('emptyScanBtn').classList.toggle('btnAccent', !notice);
-  $('emptyScanBtn').classList.toggle('btnNeutral', notice);
+  $('emptyScanBtn').classList.toggle('btnAccent', !notice.card);
+  $('emptyScanBtn').classList.toggle('btnNeutral', notice.card);
 }
 
 function requestHostUpdate(host, action) {
@@ -1068,9 +1103,19 @@ function canWake(host) {
     && (state?.state === 'offline' || state?.wasOffline));
 }
 
+function createTailscaleButton() {
+  const off = tailscaleStatus.state === 'off';
+  const btn = element('button', 'btn btnAccent');
+  btn.type = 'button';
+  setButton(btn, off ? 'connect' : 'download', t(off ? 'ts.openApp' : 'ts.installApp'));
+  btn.onclick = () => nativeBridge?.openTailscale?.();
+  return btn;
+}
+
 /** The button for what a PC can do right now: Connect or Wake up. Null when there is nothing. */
 function createHostAction(host, online = statusById.get(host.id)?.state === 'online') {
-  if (!online && !canWake(host)) return null;
+  // Without Tailscale nobody knows whether the PC is off. Its menu can still wake it.
+  if (!online && (!canWake(host) || (waitsForTailscale(host) && !powerRuns.has(host.id)))) return null;
   const btn = element('button', 'btn btnNeutral' + (online ? ' connectBtn' : ''));
   btn.type = 'button';
   setButton(btn, online ? 'connect' : 'power', t(online ? 'action.connect' : 'power.wake'));
@@ -1113,28 +1158,22 @@ function createHostRow(host) {
   endActions.className = 'deviceActions deviceActionsEnd';
 
   const editAction = createDeviceAction(t('action.editHost'), 'edit', '', () => openHostSheet(host));
-  let confirmRemove = false;
-  const removeAction = createDeviceAction(t('action.remove'), 'remove', 'danger', () => {
-    if (!confirmRemove) {
-      confirmRemove = true;
-      showToast(t('action.confirmRemove'));
+  const removeAction = createDeviceAction(t('action.remove'), 'remove', 'danger', (btn) => {
+    if (!btn.classList.contains('confirm')) {
+      btn.classList.add('confirm');
+      setTimeout(() => btn.classList.remove('confirm'), CONFIRM_MS);
+      showToast(t('action.confirmRemove'), 'error', CONFIRM_MS);
       return false;
     }
-    hosts = hosts.filter((item) => item.id !== host.id);
-    if (settings.defaultHostId === host.id) settings.defaultHostId = hosts[0]?.id || '';
-    if (hosts.length === 0) settings.autoConnect = false;
-    saveData();
-    renderHosts();
+    removeHost(host);
   });
   startActions.append(editAction, removeAction);
 
+  endActions.append(createDeviceAction(t('action.info'), 'info', '', () => openInfo(host)));
   if (online) {
     endActions.append(createDeviceAction(t('action.connect'), 'connect', 'accent', () => connectToHost(host)));
-  } else if (canWake(host)) {
+  } else if (canWake(host) && !waitsForTailscale(host)) {
     endActions.append(createDeviceAction(t('power.wake'), 'power', 'accent', () => powerHost(host, 'wake')));
-  }
-  if (!endActions.children.length) {
-    endActions.append(createDeviceAction(t('action.options'), 'more', '', () => openHostMenu(host)));
   }
 
   const row = document.createElement('div');
@@ -1230,7 +1269,26 @@ function createDeviceAction(label, icon, variant, onClick) {
   return button;
 }
 
+function removeHost(host) {
+  hosts = hosts.filter((h) => h.id !== host.id);
+  if (settings.defaultHostId === host.id) {
+    settings.defaultHostId = hosts[0]?.id || '';
+    // Another PC must not open by itself in its place.
+    settings.autoConnect = false;
+  }
+  saveData();
+  renderHosts();
+}
+
+/** Builds the lists that had to wait for a finger or an open row. */
+function flushLists(ms) {
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => { if (staleLists) renderHosts(); }, ms);
+}
+
 function renderHosts() {
+  staleLists = fingerDown || Boolean(openSwipeRow);
+  if (staleLists) return;
   $('emptyState').hidden = hosts.length > 0;
   $('deviceSection').hidden = hosts.length === 0;
   renderAutoConnect();
@@ -1314,7 +1372,7 @@ function renderNetworkMap(allHosts) {
     svg.append(line);
     const state = online
       ? (live.latencyMs ? `${live.latencyMs} ms` : t('status.online'))
-      : t(live.state === 'checking' ? 'status.checking' : 'status.offline');
+      : t(hostStatusOf(host).key);
     const node = createMapNode('button', online ? '' : ' isOffline', [x, y], createHostIcon(host), hostLabel(host), state);
     node.type = 'button';
     node.onclick = () => connectToHost(host);
@@ -1438,6 +1496,7 @@ function closeSwipeRow() {
   swipe.classList.remove('isOpen');
   swipe.classList.remove('showStart', 'showEnd');
   openSwipeRow = null;
+  flushLists(SWIPE_CLOSE_MS);
 }
 
 function attachSwipeActions(swipe, row, startActions, endActions) {
@@ -1567,6 +1626,30 @@ function openMenu(build) {
   requestAnimationFrame(() => backdrop.classList.add('open'));
 }
 
+/** Turning on Tailscale here leads back to the PC: it opens by itself once it answers. */
+function openTailscaleMenu(host) {
+  const off = tailscaleStatus.state === 'off';
+  openMenu((addItem, menu) => {
+    menu.append(element('p', 'menuNote', t(off ? 'ts.connectOff' : 'ts.connectMissing', { name: hostLabel(host) })));
+    addItem(t(off ? 'ts.openApp' : 'ts.installApp'), {
+      icon: createIcon(off ? 'lan' : 'download'),
+      accent: true,
+      onClick: (_, __, done) => {
+        done();
+        connectWhenOnline(host);
+        nativeBridge?.openTailscale?.();
+      },
+    });
+    addItem(t('ts.connectAnyway'), {
+      icon: createIcon('connect'),
+      onClick: (_, __, done) => {
+        done();
+        openSession(host);
+      },
+    });
+  });
+}
+
 function openAutoConnectMenu() {
   const current = autoConnectHost();
   openMenu((addItem) => {
@@ -1684,22 +1767,18 @@ function fillHostMenu(host, addItem, menu) {
     menu.append(gap);
   };
 
-  addItem(t('action.connect'), {
+  const addConnect = () => addItem(t('action.connect'), {
     icon: createIcon('connect'),
     onClick: (_, __, done) => {
       done();
       connectToHost(host);
     },
   });
-  if (!onInfo) addItem(t('action.info'), {
-    icon: createIcon('info'),
-    onClick: (_, __, done) => {
-      done();
-      openInfo(host);
-    },
-  });
-  const hostSt = statusById.get(host.id);
-  if (canWake(host) && !powerRuns.has(host.id)) {
+  const wakes = canWake(host) && !powerRuns.has(host.id);
+  // What helps right now comes first.
+  const wakeFirst = wakes && !waitsForTailscale(host);
+  if (!wakeFirst) addConnect();
+  if (wakes) {
     addItem(t('power.wake'), {
       icon: createIcon('power'),
       onClick: (_, __, done) => {
@@ -1708,6 +1787,15 @@ function fillHostMenu(host, addItem, menu) {
       },
     });
   }
+  if (wakeFirst) addConnect();
+  if (!onInfo) addItem(t('action.info'), {
+    icon: createIcon('info'),
+    onClick: (_, __, done) => {
+      done();
+      openInfo(host);
+    },
+  });
+  const hostSt = statusById.get(host.id);
   if (hostSt?.state === 'online') {
     const target = updatesRunning.has(host.id) ? '' : updateTarget(hostSt, appUpdateState.latestVersion);
     if (target) {
@@ -1736,14 +1824,16 @@ function fillHostMenu(host, addItem, menu) {
       openHostSheet(host);
     },
   });
-  const isDefault = autoConnectHost() === host;
+  const isDefault = settings.autoConnect && autoConnectHost() === host;
   addItem(t('action.setDefault'), {
     icon: createIcon('auto'),
     active: isDefault,
     onClick: (_, __, done) => {
       settings.defaultHostId = host.id;
+      settings.autoConnect = !isDefault;
       saveData();
       renderAutoConnect();
+      showToast(t(isDefault ? 'start.off' : 'start.on', { name: hostLabel(host) }));
       done();
     },
   });
@@ -1769,12 +1859,8 @@ function fillHostMenu(host, addItem, menu) {
         span.textContent = t('action.confirmRemove');
         return;
       }
-      hosts = hosts.filter((h) => h.id !== host.id);
-      if (settings.defaultHostId === host.id) settings.defaultHostId = hosts[0]?.id || '';
-      if (hosts.length === 0) settings.autoConnect = false;
-      saveData();
       if (onInfo) showScreen('devices');
-      renderHosts();
+      removeHost(host);
       done();
     },
   });
@@ -2203,11 +2289,9 @@ window.__onAppUpdateProgress = (rawJson) => {
 
 window.__onTailscaleStatus = (rawJson) => {
   try {
-    const parsed = JSON.parse(rawJson);
-    if (parsed && typeof parsed.state === 'string') {
-      tailscaleStatus = parsed;
-      renderTailscale();
-    }
+    // Everything known about the PCs is out of date once Tailscale goes on or off.
+    if (takeTailscaleStatus(rawJson)) pingAllHosts();
+    else renderTailscale();
   } catch {}
 };
 
@@ -2291,6 +2375,10 @@ window.__onHostPingResult = (id, rawJson) => {
     const relay = relayChecks.get(id);
     if (relay) return relay(res);
     const host = hosts.find((h) => h.id === id);
+    if (host && !res?.online && Date.now() < tailscaleSettledAt && isTailnetUrl(host.url)) {
+      setTimeout(() => nativeBridge?.pingHost?.(id, host.url), TAILSCALE_RETRY_MS);
+      return;
+    }
     pendingPings.delete(id);
     if (!pendingPings.size) {
       for (const done of pingWaiters) done();
@@ -2305,6 +2393,8 @@ window.__onHostPingResult = (id, rawJson) => {
       if (wasOnline || before.wasOffline || before.state === 'offline') changedAt.set(id, Date.now());
     }
     if (res?.online) {
+      if (isDisconnected(tailscaleStatus) && isTailnetUrl(host.url)) reachedWithoutTailscale.add(id);
+      if (originOfUrl(lastFailedUrl) === originOfUrl(host.url)) window.__onConnectionError('');
       const lan = readLan(res.lan);
       statusById.set(id, {
         state: 'online',
@@ -2351,6 +2441,10 @@ window.__onHostPingResult = (id, rawJson) => {
     settlePower(host);
     renderHosts();
     scheduleUpdatePollIfNeeded();
+    if (res?.online && connectWhenReached?.id === id && document.visibilityState === 'visible') {
+      if (Date.now() < connectWhenReached.until) openSession(host);
+      connectWhenReached = null;
+    }
   } catch {}
 };
 
@@ -2401,13 +2495,26 @@ window.__onConnectionError = (failedUrl) => {
   $('errorBanner').hidden = false;
 };
 
+/** Returns true when Tailscale went on or off since the last time. */
+function takeTailscaleStatus(rawJson) {
+  const next = JSON.parse(rawJson);
+  if (typeof next?.state !== 'string') return false;
+  const before = tailscaleStatus.state;
+  tailscaleStatus = next;
+  if (next.state === before) return false;
+  reachedWithoutTailscale.clear();
+  // Silence from before says nothing about whether a PC is off.
+  for (const host of hosts) {
+    if (isTailnetUrl(host.url) && statusById.get(host.id)?.state !== 'online') statusById.delete(host.id);
+  }
+  tailscaleSettledAt = next.state === 'on' && before !== 'unknown' ? Date.now() + TAILSCALE_SETTLE_MS : 0;
+  return true;
+}
+
 function refreshTailscaleStatus() {
   if (nativeBridge?.getTailscaleStatus) {
     try {
-      const parsed = JSON.parse(nativeBridge.getTailscaleStatus());
-      if (parsed && typeof parsed.state === 'string') {
-        tailscaleStatus = parsed;
-      }
+      takeTailscaleStatus(nativeBridge.getTailscaleStatus());
     } catch {}
   }
   renderTailscale();
@@ -2488,6 +2595,20 @@ function init() {
   $('appUpdateCheckBtn').onclick = () => checkAppUpdate(true);
   $('appUpdateInstallBtn').onclick = () => installAppUpdate();
   for (const id of REFRESH_BUTTONS) $(id).onclick = () => refreshAll();
+  document.addEventListener('pointerdown', (e) => {
+    connectWhenReached = null;
+    fingerDown = true;
+    if (openSwipeRow && !openSwipeRow.swipe.contains(e.target)) closeSwipeRow();
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    document.addEventListener(type, () => {
+      setTimeout(() => {
+        fingerDown = false;
+        // An open row waits until it closes, and a closing one until it is back in place.
+        if (!openSwipeRow) flushLists(SWIPE_CLOSE_MS);
+      }, TAP_MS);
+    }, true);
+  }
   for (const id of ['tsActionBtn', 'tsNoticeBtn']) {
     $(id).onclick = () => nativeBridge?.openTailscale?.();
   }
@@ -2521,6 +2642,8 @@ function init() {
     settings.phonePresence = !settings.phonePresence;
     saveData();
     renderPhonePresence();
+    if (settings.phonePresence) promptsScreen.askForNotifications();
+    promptsScreen.render();
   };
 
   $('customIconInput')?.addEventListener('change', async (e) => {
@@ -2583,7 +2706,7 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.11.2';
+    appUpdateState.currentVersion = '2.11.3';
   }
 
   loadData();
@@ -2612,7 +2735,10 @@ function init() {
   if (failed) window.__onConnectionError(failed);
 
   if (!failed && params.get('manual') !== '1' && settings.autoConnect && hosts.length > 0) {
-    connectToHost(autoConnectHost());
+    const host = autoConnectHost();
+    // Without Tailscale the start would only end in an error. The PC opens once it answers.
+    if (waitsForTailscale(host)) connectWhenOnline(host);
+    else openSession(host);
   }
 }
 

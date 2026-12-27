@@ -82,6 +82,13 @@ export const UI_ICONS = {
     ['circle', { cx: '8', cy: '8', r: '6', class: 'iconFill' }],
     ['path', { d: 'M6.3 6.3a1.75 1.75 0 1 1 2.6 1.55c-.55.3-.9.65-.9 1.2M8 11.2h.01' }],
   ],
+  sidebar: [
+    ['rect', { x: '1.75', y: '2.75', width: '12.5', height: '10.5', rx: '2' }],
+    ['path', { d: 'M3.75 2.75H6.25v10.5H3.75a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2Z', class: 'iconFill' }],
+  ],
+  grip: [
+    ['path', { d: 'M6 4.25h.01M10 4.25h.01M6 8h.01M10 8h.01M6 11.75h.01M10 11.75h.01' }],
+  ],
   minimize: [
     ['path', { d: 'M3.5 8h9' }],
   ],

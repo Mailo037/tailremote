@@ -30,6 +30,8 @@ struct Tailscale {
     ms: f64,
     /// `lan`, `direct` or `relay:<region>`. `None` while Tailscale does not say.
     route: Option<String>,
+    /// The internet connection the device is behind. Two devices with the same one are in one place.
+    site: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -99,11 +101,32 @@ fn is_local(address: &str) -> bool {
     }
 }
 
-/// How Tailscale itself reaches a device, from `tailscale status --json`.
-fn route(status: &Value, dns: &str) -> Option<String> {
-    let node = status["Peer"].as_object()?.values().find(|node| {
+/// A device in `tailscale status --json`.
+fn find_node<'a>(status: &'a Value, dns: &str) -> Option<&'a Value> {
+    status["Peer"].as_object()?.values().find(|node| {
         node["DNSName"].as_str().is_some_and(|name| name.trim_end_matches('.').eq_ignore_ascii_case(dns))
-    })?;
+    })
+}
+
+/// The public address a device is reached at. With IPv6 every device has its own, so only the
+/// network part (/64) counts. `None` in the local network and while a relay is used.
+fn site(status: &Value, dns: &str) -> Option<String> {
+    let address = find_node(status, dns)?["CurAddr"].as_str()?;
+    if is_local(address) {
+        return None;
+    }
+    Some(match address.parse::<SocketAddr>().ok()?.ip() {
+        IpAddr::V4(ip) => ip.to_string(),
+        IpAddr::V6(ip) => {
+            let s = ip.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+    })
+}
+
+/// How Tailscale itself reaches a device.
+fn route(status: &Value, dns: &str) -> Option<String> {
+    let node = find_node(status, dns)?;
     match (node["CurAddr"].as_str().unwrap_or_default(), node["Relay"].as_str().unwrap_or_default()) {
         ("", "") => None,
         ("", relay) => Some(format!("relay:{relay}")),
@@ -138,7 +161,7 @@ fn measure(targets: Vec<Target>) -> Vec<Paths> {
     results
         .into_iter()
         .map(|(target, ms, lan)| Paths {
-            tailscale: ms.map(|ms| Tailscale { ms, route: route(&status, &target.dns) }),
+            tailscale: ms.map(|ms| Tailscale { ms, route: route(&status, &target.dns), site: site(&status, &target.dns) }),
             lan,
             key: target.key,
         })
@@ -191,5 +214,23 @@ mod tests {
         assert_eq!(route(&status, "v6.ts.net").as_deref(), Some("lan"));
         assert_eq!(route(&status, "gone.ts.net"), None);
         assert_eq!(route(&Value::Null, "near.ts.net"), None);
+    }
+
+    #[test]
+    fn devices_behind_the_same_connection_have_the_same_site() {
+        let status = json!({ "Peer": {
+            "a": { "DNSName": "a.ts.net.", "CurAddr": "203.0.113.4:41641" },
+            "b": { "DNSName": "b.ts.net.", "CurAddr": "203.0.113.4:1025" },
+            "c": { "DNSName": "c.ts.net.", "CurAddr": "[2001:db8:1:2::7]:41641" },
+            "d": { "DNSName": "d.ts.net.", "CurAddr": "[2001:db8:1:2:9::8]:41641" },
+            "e": { "DNSName": "near.ts.net.", "CurAddr": "192.168.1.7:41641" },
+            "f": { "DNSName": "relayed.ts.net.", "CurAddr": "", "Relay": "fra" },
+        } });
+        assert_eq!(site(&status, "a.ts.net").as_deref(), Some("203.0.113.4"));
+        assert_eq!(site(&status, "a.ts.net"), site(&status, "b.ts.net"));
+        assert_eq!(site(&status, "c.ts.net").as_deref(), Some("2001:db8:1:2::/64"));
+        assert_eq!(site(&status, "c.ts.net"), site(&status, "d.ts.net"));
+        assert_eq!(site(&status, "near.ts.net"), None);
+        assert_eq!(site(&status, "relayed.ts.net"), None);
     }
 }

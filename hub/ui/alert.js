@@ -1,5 +1,6 @@
 import { createIcon } from './icons.js';
 import { getLang, setPlatform, t } from './i18n.js';
+import { installTooltips } from './tooltip.js';
 
 // The small window for approval prompts of other PCs. The field sits right below the prompt, so
 // answering needs no session.
@@ -157,6 +158,7 @@ window.addEventListener('focus', () => {
   if (entry && !list.contains(document.activeElement)) entry.code.focus();
 });
 document.addEventListener('contextmenu', (ev) => ev.preventDefault());
+installTooltips();
 
 setPlatform((await invoke('get_env_info')).platform);
 document.documentElement.lang = getLang();

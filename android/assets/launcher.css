@@ -237,6 +237,10 @@ button:disabled {
   gap: 12px;
 }
 
+.topTitle {
+  min-width: 0;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -530,6 +534,9 @@ button:disabled {
   gap: 4px;
   padding: 6px;
   pointer-events: none;
+  /* Screen readers must not find them behind the row. They stay until a closing row covers them. */
+  visibility: hidden;
+  transition: visibility 0s 0.24s;
 }
 
 .deviceActionsStart {
@@ -544,9 +551,16 @@ button:disabled {
   pointer-events: auto;
 }
 
+.deviceSwipe.showStart .deviceActionsStart,
+.deviceSwipe.showEnd .deviceActionsEnd {
+  visibility: visible;
+  transition: none;
+}
+
+/* The finger can change sides without lifting. */
 .deviceSwipe.showStart .deviceActionsEnd,
 .deviceSwipe.showEnd .deviceActionsStart {
-  visibility: hidden;
+  transition: none;
 }
 
 .deviceAction {
@@ -580,6 +594,11 @@ button:disabled {
 .deviceAction.danger {
   background: var(--danger-tint);
   color: var(--danger);
+}
+
+.deviceAction.danger.confirm {
+  background: var(--danger);
+  color: var(--accent-ink);
 }
 
 /* Icons stand on their own, without a filled tile. */
@@ -1526,6 +1545,12 @@ button.networkMapNode:active:not(:disabled) {
 
 .menuItem.danger:hover {
   background: var(--danger-tint);
+}
+
+.menuNote {
+  padding: 10px 12px;
+  color: var(--t2);
+  overflow-wrap: anywhere;
 }
 
 .menuDivider {

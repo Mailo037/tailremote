@@ -15,11 +15,17 @@
         <div id="pullIndicator" class="pullIndicator" aria-hidden="true"><span class="iconSlot" data-icon="refresh"></span></div>
         <main id="screenDevices" class="screen">
           <header class="topBar">
-            <div class="brand phoneBrand">
-              <span class="iconSlot" data-icon="brand"></span>
-              <h1 class="screenTitle">TailRemote</h1>
+            <div class="topTitle">
+              <div class="brand phoneBrand">
+                <span class="iconSlot" data-icon="brand"></span>
+                <h1 class="screenTitle">TailRemote</h1>
+              </div>
+              <h1 class="screenTitle wideTitle" data-i18n="devices.title"></h1>
+              <div id="tsLine" class="rowSub statusLine" role="status" hidden>
+                <span>Tailscale</span>
+                <span id="tsLineChip" class="stateText"></span>
+              </div>
             </div>
-            <h1 class="screenTitle wideTitle" data-i18n="devices.title"></h1>
             <div class="topActions">
               <button id="wideRefreshBtn" class="iconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
               <button id="scanBtn" class="iconBtn" type="button" data-i18n-label="action.scanQr"><span class="iconSlot" data-icon="scan"></span></button>
@@ -47,6 +53,15 @@
             <span id="errorBannerText"></span>
             <button id="errorRetryBtn" class="btn btnNeutral" type="button"></button>
           </div>
+
+          <section id="deviceSection" class="group">
+            <div class="groupHead">
+              <h2 class="groupLabel" data-i18n="devices.title"></h2>
+              <button id="refreshBtn" class="ghostIconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
+            </div>
+            <div id="hostList" class="card listCard"></div>
+          </section>
+
           <section id="devicesNetworkMap" class="networkMap" hidden aria-live="polite">
             <button id="networkMapToggle" class="networkMapHead" type="button" aria-expanded="true" aria-controls="networkMapBody">
               <span id="networkMapTitle" class="groupLabel" data-i18n="network.mapTitle"></span>
@@ -56,15 +71,6 @@
             <div id="networkMapBody" class="networkMapBody">
               <div class="networkMapClip"><div id="networkMapCanvas" class="networkMapCanvas"></div></div>
             </div>
-          </section>
-
-
-          <section id="deviceSection" class="group">
-            <div class="groupHead">
-              <h2 class="groupLabel" data-i18n="devices.title"></h2>
-              <button id="refreshBtn" class="ghostIconBtn" type="button" data-i18n-label="action.refresh"><span class="iconSlot" data-icon="refresh"></span></button>
-            </div>
-            <div id="hostList" class="card listCard"></div>
           </section>
 
           <section id="emptyState" class="card emptyState" hidden>

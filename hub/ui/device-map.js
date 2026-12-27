@@ -13,6 +13,8 @@ const DRAG_START = 4;
 const FRAME_MS = 32;
 const SETTLE_MS = 110;
 const MAX_HEIGHT = 4000;
+const DOUBLE_CLICK_MS = 400;
+const DOUBLE_CLICK_REACH = 8;
 
 function loadPlaces() {
   try {
@@ -45,10 +47,10 @@ function saveTurn(turn) {
 
 /**
  * The devices as floating nodes around this computer, with one line for each way to reach them.
- * `onSelect` and `onMenu` get the key of a device, `onPath` also the path. The key is empty beside
+ * `onSelect`, `onOpen` (a double click) and `onMenu` get the key of a device, `onPath` also the path. The key is empty beside
  * the devices. Dragging there turns the map.
  */
-export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
+export function createDeviceMap(root, { onSelect, onOpen, onMenu, onPath }) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', 'map-lines');
   svg.setAttribute('aria-hidden', 'true');
@@ -58,6 +60,22 @@ export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
     if (!svg.dataset.moved) onSelect('');
   });
   svg.addEventListener('contextmenu', (ev) => onMenu(SELF, ev.clientX, ev.clientY));
+
+  // The first click opens the details, which moves the devices. So the second one counts by where the
+  // pointer is, and not by what is below it by then.
+  let lastClick = null;
+  root.addEventListener('click', (ev) => {
+    const last = lastClick;
+    lastClick = null;
+    if (!ev.detail) return;
+    if (last && ev.timeStamp - last.time < DOUBLE_CLICK_MS && Math.hypot(ev.clientX - last.x, ev.clientY - last.y) < DOUBLE_CLICK_REACH) {
+      ev.stopPropagation();
+      onOpen(last.key);
+      return;
+    }
+    const el = ev.target.closest('.map-node');
+    if (el?.dataset.key && !el.dataset.moved) lastClick = { key: el.dataset.key, time: ev.timeStamp, x: ev.clientX, y: ev.clientY };
+  }, true);
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   /** Where the user put a device, as fractions of the free space from the middle. */
@@ -75,6 +93,7 @@ export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'map-node';
+    el.dataset.key = key;
     const icon = document.createElement('span');
     icon.className = 'row-icon';
     const name = document.createElement('span');
@@ -96,15 +115,18 @@ export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
     return node;
   }
 
-  function createLine(id, key, path) {
+  /** A line from this computer, or between two other devices if `from` is set. Only the first can be chosen. */
+  function createLine(id, key, path, from = SELF) {
     const curve = document.createElementNS(SVG_NS, 'path');
     svg.append(curve);
-    const label = document.createElement('button');
-    label.type = 'button';
+    const label = document.createElement(path ? 'button' : 'span');
     label.className = 'map-path';
-    label.addEventListener('click', () => onPath(key, path));
+    if (path) {
+      label.type = 'button';
+      label.addEventListener('click', () => onPath(key, path));
+    }
     root.append(label);
-    const line = { key, path, curve, label, goal: null, at: null, w: 0, h: 0, side: 0 };
+    const line = { key, from, curve, label, goal: null, at: null, w: 0, h: 0, side: 0 };
     lines.set(id, line);
     return line;
   }
@@ -138,8 +160,9 @@ export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
   /**
    * `self` and each device: `{ key, name, sub, icon, offline, active, selected, paths }`.
    * Each path: `{ id, label, title, used, dead }`.
+   * `links` are lines between two other devices: `{ from, to, label, title }`.
    */
-  function update(self, devices) {
+  function update(self, devices, links = []) {
     const all = [{ ...self, key: SELF, paths: [] }, ...devices];
     const wantedLines = new Set();
     root.classList.toggle('has-selection', devices.some((device) => device.selected));
@@ -170,6 +193,17 @@ export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
         line.label.setAttribute('aria-pressed', String(Boolean(path.used)));
       });
     });
+    const selected = devices.find((device) => device.selected)?.key;
+    for (const { from, to, label, title } of links) {
+      const id = `${from} ${to} link`;
+      wantedLines.add(id);
+      const line = lines.get(id) || createLine(id, to, '', from);
+      const kind = ` is-link${selected === from || selected === to ? ' is-selected' : ''}`;
+      line.curve.setAttribute('class', `map-line${kind}`);
+      line.label.className = `map-path${kind}`;
+      line.label.textContent = label;
+      line.label.title = title;
+    }
     removeMissing(nodes, new Set(all.map((d) => d.key)), ['el']);
     removeMissing(lines, wantedLines, ['curve', 'label']);
     measure();
@@ -233,7 +267,7 @@ export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
       });
     const labels = [...lines]
       .filter(([, line]) => line.w)
-      .map(([id, { key, w, h, side }]) => ({ id, key, w, h, side }));
+      .map(([id, { key, from, w, h, side }]) => ({ id, key, from, w, h, side }));
     const spots = layoutMap(bounds, wanted, labels, SELF);
     if (!spots) return false;
     for (const [key, spot] of spots.nodes) nodes.get(key).goal = spot;
@@ -260,20 +294,20 @@ export function createDeviceMap(root, { onSelect, onMenu, onPath }) {
       node.y = node.at.y + node.drift.y;
       node.el.style.transform = `translate(${(node.x - node.w / 2).toFixed(1)}px, ${(node.y - node.h / 2).toFixed(1)}px)`;
     }
-    const self = nodes.get(SELF);
     for (const line of lines.values()) {
+      const from = nodes.get(line.from);
       const node = nodes.get(line.key);
       if (!line.goal) {
-        line.curve.setAttribute('d', `M${self.x.toFixed(1)} ${self.y.toFixed(1)}L${node.x.toFixed(1)} ${node.y.toFixed(1)}`);
+        line.curve.setAttribute('d', `M${from.x.toFixed(1)} ${from.y.toFixed(1)}L${node.x.toFixed(1)} ${node.y.toFixed(1)}`);
         continue;
       }
       approach(line, share);
       const label = {
-        x: line.at.x + (self.drift.x + node.drift.x) / 2,
-        y: line.at.y + (self.drift.y + node.drift.y) / 2,
+        x: line.at.x + (from.drift.x + node.drift.x) / 2,
+        y: line.at.y + (from.drift.y + node.drift.y) / 2,
       };
-      const control = controlPoint(self, node, label);
-      const curve = [self.x, self.y, control.x, control.y, node.x, node.y].map((n) => n.toFixed(1));
+      const control = controlPoint(from, node, label);
+      const curve = [from.x, from.y, control.x, control.y, node.x, node.y].map((n) => n.toFixed(1));
       line.curve.setAttribute('d', `M${curve[0]} ${curve[1]}Q${curve[2]} ${curve[3]} ${curve[4]} ${curve[5]}`);
       line.label.style.transform = `translate(${(label.x - line.w / 2).toFixed(1)}px, ${(label.y - line.h / 2).toFixed(1)}px)`;
     }

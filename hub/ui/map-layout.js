@@ -54,7 +54,8 @@ function nearestFree(box, placed, bounds, gap) {
 /**
  * `nodes` are `{ key, w, h, x, y }` in order of importance: the first ones stay where they want to
  * be. `labels` are `{ id, key, w, h, side }`, where `side` is -1 or 1 for two lines to the same
- * device. `self` is the key of the node all lines start at. `null` means that the map is too small.
+ * device. Lines start at the node `self`, or at `from` of the label. `null` means that the map is
+ * too small.
  */
 export function layoutMap(bounds, nodes, labels, self) {
   const placed = [];
@@ -71,8 +72,8 @@ export function layoutMap(bounds, nodes, labels, self) {
     if (!spot) return null;
     nodeAt.set(node.key, spot);
   }
-  const from = nodeAt.get(self);
   for (const label of labels) {
+    const from = nodeAt.get(label.from ?? self);
     const to = nodeAt.get(label.key);
     const dx = to.x - from.x;
     const dy = to.y - from.y;
@@ -103,23 +104,4 @@ export function turnPlace({ x, y }, angle) {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return { x: x * cos - y * sin, y: x * sin + y * cos };
-}
-
-/**
- * The small network map above the device list, in percent: this computer in a row of its own, up to
- * three devices in a row below it, and with more devices another row above it.
- * The same layout as `networkMapLayout` in android/assets/launcher.js.
- */
-export function networkMapLayout(count) {
-  const above = count > 3 ? Math.ceil(count / 2) : 0;
-  const rows = above ? 3 : 2;
-  const line = (n, row) => Array.from({ length: n }, (_, i) => [
-    n === 1 ? 50 : n === 2 ? 25 + i * 50 : 17 + i * 33,
-    ((row + 0.5) * 100) / rows,
-  ]);
-  return {
-    rows,
-    self: line(1, above ? 1 : 0)[0],
-    devices: [...line(above, 0), ...line(count - above, rows - 1)],
-  };
 }

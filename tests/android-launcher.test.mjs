@@ -27,12 +27,13 @@ globalThis.window = {};
 globalThis.location = { search: '' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
-const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, isTailnetUrl, networkMapLayout, normalizeHostUrl, pickLanguage, resolveHostIconKey } = await import('../android/assets/launcher.js');
+const { DICT, HOST_ICON_KEYS, extractScannedHostUrl, networkMapLayout, normalizeHostUrl, pickLanguage, resolveHostIconKey } = await import('../android/assets/launcher.js');
 const { canHavePrompts, promptAccess, promptNote, takePrompt } = await import('../android/assets/prompts.js');
 const { gestureKind, pullDistance, PULL_TRIGGER, swipeStep } = await import('../android/assets/gestures.js');
 const { formatBytes, hostStatus, isTooOld, tailscaleView, timeAgo, uptimeText, usage } = await import('../android/assets/info.js');
 const { followRun, readLan, startRun, wakeRelays } = await import('../android/assets/power.js');
 const { readSharedPhones, shareView } = await import('../android/assets/share.js');
+const { isTailnetUrl, needsTailscale, tailscaleNotice } = await import('../android/assets/tailnet.js');
 const { isNewerVersion, lanKey, updateRow, updateTarget } = await import('../android/assets/updates.js');
 
 test('resolveHostIconKey respects explicit icon and falls back by platform', () => {
@@ -65,6 +66,37 @@ test('isTailnetUrl separates Tailscale addresses from LAN addresses', () => {
   assert.equal(isTailnetUrl('http://100.128.0.1:7443'), false);
   assert.equal(isTailnetUrl('http://192.168.1.42:7443'), false);
   assert.equal(isTailnetUrl('garbage'), false);
+});
+
+test('without Tailscale on the phone a PC is not called offline', () => {
+  const pc = { url: 'https://my-pc.tail123.ts.net:7443' };
+  const lan = { url: 'http://192.168.1.42:7443' };
+  const offline = { state: 'offline' };
+  for (const state of ['off', 'missing']) {
+    assert.equal(needsTailscale(pc, offline, { state }), true);
+    assert.equal(needsTailscale(pc, undefined, { state }), true);
+    assert.equal(needsTailscale(lan, offline, { state }), false);
+    assert.equal(needsTailscale(pc, { state: 'online' }, { state }), false);
+    // It answered before without Tailscale, so now it really is off.
+    assert.equal(needsTailscale(pc, offline, { state }, true), false);
+  }
+  assert.equal(needsTailscale(pc, offline, { state: 'on' }), false);
+  assert.equal(needsTailscale(pc, offline, { state: 'unknown' }), false);
+
+  assert.deepEqual(hostStatus(offline, { needsTailscale: true }), { key: 'status.needsTailscale', tone: '' });
+  assert.equal(hostStatus(offline, { needsTailscale: true, power: 'wake' }).key, 'power.running.wake');
+  assert.deepEqual(promptAccess(pc, 'offline', '', true), { key: 'status.needsTailscale', usable: true });
+  assert.equal(promptAccess(pc, 'ready', '', true).key, 'prompts.ready');
+});
+
+test('Devices says once whether the phone is connected to Tailscale', () => {
+  assert.deepEqual(tailscaleNotice({ state: 'on' }, false, false), { card: false, line: true, chip: { key: 'ts.on', tone: 'on' } });
+  assert.deepEqual(tailscaleNotice({ state: 'off' }, true, false), { card: true, line: false, chip: { key: 'ts.off', tone: 'off' } });
+  // Nobody needs it, so off is no problem.
+  assert.deepEqual(tailscaleNotice({ state: 'off' }, false, false), { card: false, line: true, chip: { key: 'ts.off', tone: '' } });
+  assert.equal(tailscaleNotice({ state: 'missing' }, false, true).card, true);
+  assert.equal(tailscaleNotice({ state: 'missing' }, false, false).line, false);
+  assert.deepEqual(tailscaleNotice({ state: 'unknown' }, false, true), { card: false, line: false, chip: null });
 });
 
 test('normalizeHostUrl preserves paths and rejects empty or invalid input', () => {

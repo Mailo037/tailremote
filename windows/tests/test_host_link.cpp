@@ -206,6 +206,24 @@ private:
     uint64_t number_ = 0;
 };
 
+void testPhoneAsks() {
+    PhoneAsks asks(std::chrono::milliseconds(400));
+    const uint64_t first = asks.ask("a"), second = asks.ask("a");
+    // A new question replaces the older one, and a cancelled one tells the phone at once.
+    CHECK(second > first && asks.state(first) == PhoneAskState::Gone);
+    uint64_t open = 0;
+    CHECK(asks.wait("a", 0, std::chrono::seconds(5), nullptr, open) && open == second);
+    asks.cancel(second);
+    CHECK(asks.wait("a", second, std::chrono::seconds(5), nullptr, open) && !open);
+    // It ends by itself, also for a phone that waits.
+    const uint64_t third = asks.ask("a");
+    const uint64_t started = GetTickCount64();
+    CHECK(asks.wait("a", third, std::chrono::seconds(5), nullptr, open) && !open);
+    CHECK(GetTickCount64() - started < 2000 && asks.state(third) == PhoneAskState::Gone);
+    asks.decline("a", third);
+    CHECK(asks.state(third) == PhoneAskState::Gone);
+}
+
 int code(const JsonDoc& doc) { return doc.root().i32("status"); }
 
 void testRoutes() {
@@ -268,6 +286,29 @@ void testRoutes() {
     }
     Phone other(port);
     other.hello(fingerprint);
+
+    // The PC asks the phone for its screen. Only that phone hears about it, and no consent in the Hub is needed.
+    const auto asked = [](const JsonDoc& doc) { return doc.root()["body"].str("ask"); };
+    CHECK(code(other.request("asks")) == 200 && asked(other.request("asks")).empty());
+    uint64_t question = 0;
+    std::thread asker([&] { Sleep(300); question = state.phoneAsks.ask(phone.id()); });
+    const uint64_t askedAt = GetTickCount64();
+    const std::string heard = asked(phone.request("asks", ",\"hold\":20"));
+    asker.join();
+    CHECK(question && heard == std::to_string(question) && GetTickCount64() - askedAt < 5000);
+    CHECK(state.phoneAsks.state(question) == PhoneAskState::Waiting);
+    CHECK(asked(phone.request("asks", ",\"seen\":\"" + heard + "\"")) == heard);
+    CHECK(state.phoneAsks.state(question) == PhoneAskState::Seen);
+    CHECK(asked(other.request("asks")).empty());
+    CHECK(code(other.request("decline", ",\"ask\":\"" + heard + "\"")) == 200);
+    CHECK(state.phoneAsks.state(question) == PhoneAskState::Seen);
+    CHECK(code(phone.request("decline", ",\"ask\":\"" + heard + "\"")) == 200);
+    CHECK(state.phoneAsks.state(question) == PhoneAskState::Declined);
+    CHECK(asked(phone.request("asks")).empty());
+    question = state.phoneAsks.ask(phone.id());
+    CHECK(code(phone.request("share", ",\"port\":7444,\"code\":\"A3K9M7\"")) == 200);
+    CHECK(state.phoneAsks.state(question) == PhoneAskState::Sharing);
+    CHECK(code(phone.request("share", ",\"port\":0")) == 200);
     CHECK(code(other.request("uac")) == 403);
 
     const JsonDoc idle = phone.request("uac", ",\"hold\":5");
@@ -335,6 +376,7 @@ void testRoutes() {
 
 int main() {
     testVectors();
+    testPhoneAsks();
     testRoutes();
     std::puts("test_host_link: OK");
     return 0;

@@ -1,5 +1,7 @@
 mod alerts;
 mod cli;
+#[cfg(target_os = "windows")]
+mod keys;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -456,6 +458,7 @@ fn open_url_sync(url: &str, app_mode: bool) -> Result<(), String> {
                 let mut cmd = Command::new(browser);
                 cmd.arg(format!("--app={url}"));
                 if spawn_quiet(&mut cmd).is_ok() {
+                    keys::start();
                     return Ok(());
                 }
             }
@@ -1164,6 +1167,10 @@ pub fn run() {
     let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     if args.first().is_some_and(|a| a == cli::ARGUMENT) {
         std::process::exit(cli::run(&args[1..]));
+    }
+    #[cfg(target_os = "windows")]
+    if args.first().is_some_and(|a| a == keys::ARGUMENT) {
+        std::process::exit(keys::run());
     }
     let background = args.iter().any(|a| a == alerts::BACKGROUND_FLAG);
 

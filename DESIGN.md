@@ -9,13 +9,17 @@
 - **Type**: Clean system sans-serif stack (`14px` toolbar, `14.5px` row/field labels, `12.5px` metadata), tabular numerals for resolutions and metrics, sentence case throughout, no ALL-CAPS labels.
 - **Motion**: `150–260ms` `cubic-bezier(0.22, 1, 0.36, 1)` for panels, docking snaps, and reveals; `180ms` blur cross-fade for icon state swaps. Under `prefers-reduced-motion: reduce`, transitions fall back to quick opacity fades without movement or blur.
 - **Signature**: A spacious floating toolbar that can be freely dragged across the viewport and snapped cleanly into any screen corner (flush corner geometry) or centered edge, with panels and auto-hide handle dynamically anchored to it.
-- **Never**: Pill (`999px`) buttons or badges, backdrop-filter glass blur, drop shadows, decorative gradients, outlines around cards/buttons, dead helper text lines, or native `<select>` popups.
+- **Never**: Pill (`999px`) buttons or badges, backdrop-filter glass blur, drop shadows, decorative gradients, outlines around cards/buttons, dead helper text lines, native `<select>` popups, or the tooltips of the system.
 
 ## Visual Preferences
 
 - **Corners**: Rounded (`--radius: 16px`, `--inner: 10px`, `--radius-sm: 6px`).
 - **Icons**: Custom rounded `16x16` SVGs with `stroke-linecap="round"`, `stroke-linejoin="round"`, and a half-filled (`fill-opacity: 0.28`) treatment in the toolbar.
 - **Density**: Spacious (`40px` desktop toolbar buttons, `44px` touch targets, `16px` panel padding and section gaps).
+
+## Tooltips
+
+Set `title` as usual: `tooltip.js` shows it on `--s3` with `--radius-sm`, below the element or above it if there is no room, and at the right in the sidebar of the Hub. It stays away when the element already shows the same text.
 
 ## Design Tokens
 
@@ -77,15 +81,18 @@
 
 ## Desktop Hub (`hub/ui/`)
 
-- A sidebar on the left holds the pages (Share, Devices, Access, Notifications, Settings, Info), with the sharing status and version at the bottom. It is `200px` wide and shrinks to a `52px` icon rail in narrow windows. New options go to a page, not into popups.
+- A sidebar on the left holds the pages (Share, Devices, Access, Notifications, Settings, Info), with the sharing status and version at the bottom. It is `200px` wide and shrinks to a `52px` icon rail in narrow windows, or when the user collapses it with the button beside the page title (`Ctrl+B`, `Cmd+B` on macOS). New options go to a page, not into popups.
 - Three levels, in this order: the page title (`18px`), section titles (`13.5px`, bold), and groups. A group is one `--s1` surface with `--radius` that holds rows of at least `44px` with `2px` above and below, divided by `--s2` lines. Do not put a group into a group.
 - Icons stand on their own: a plain glyph in the text colour, never on a filled tile. The one exception is the taskbar icon of a viewer window: a white glyph on the blue tile of the logo, so it stands out on light and dark taskbars.
 - Buttons with a text carry a small icon in front of it. Only plain ways out (Cancel, Close, Skip) have none.
+- Addresses and QR codes of this computer, and the addresses of connected and blocked devices, are blurred until they are pressed (`secret.js`). The first press only shows them. They are blurred again after the page changes or the window is hidden. A device that waits for access is always readable.
 - The language menu shows a flag before every language. The flags are drawn in `hub/ui/flags.js`, because Windows has no flag emojis.
 - An approval prompt of another PC opens its own `380px` window in the bottom right corner. It shows a picture of the prompt, then the field, then Deny and Allow. It never takes the focus by itself.
-- Devices can be shown as a list or as a map. The map is one `--s1` surface with this computer in the middle and the others floating around it, on `--s2` nodes that can be dragged. Every path is a line with its latency: solid for the one in use, dotted for the other, accent while that device controls this PC. The lines of the selected device are thicker and brighter and lie above the others, which step back. Nothing on the map covers or cuts off a text: boxes make room for each other, names wrap, and a full map grows. Dragging beside the devices turns the map. Clicking a path prefers it, clicking a device opens its rows below the map. Nothing floats under `prefers-reduced-motion` or while the window is not focused.
+- Devices can be shown as a list or as a map. The map is one `--s1` surface with this computer in the middle and the others floating around it, on `--s2` nodes that can be dragged. Every path is a line with its latency: solid for the one in use, dotted for the other, accent while that device controls this PC. The lines of the selected device are thicker and brighter and lie above the others, which step back. Nothing on the map covers or cuts off a text: boxes make room for each other, names wrap, and a full map grows. Dragging beside the devices turns the map. Clicking a path prefers it, clicking a device opens its rows below the map. The paths there are in the order they are tried: the preferred one is at the top, and dragging the other one above it prefers that one. Nothing floats under `prefers-reduced-motion` or while the window is not focused.
 - Sleep and Shut down sit at the end of the device menu, below a gap. Shut down is red and asks once more in the same place. The row then says what happens until the device is really off or on.
 - The selected page has an `--s2` fill. An accent dot marks a page that needs attention: a waiting request on Access, an update on Info.
+- Every device has one main action, on its button and on a double click of its row or its node on the map: **Connect**, or **Wake and connect** while it is off. The button says **Connecting…** until the new window is in front. **Wake** alone is in the device menu.
+- When Devices has nothing to list because the host or Tailscale is off, the button that fixes it is right there.
 - Devices shows the version of every other device and its update button in the same row. The update of this PC is in Settings.
 
 ## Android App (`android/assets/`)
@@ -94,7 +101,7 @@
 - Three screens behind a bottom tab bar: Devices (saved devices, QR scan, add), Requests (approval prompts of the PCs and their notifications), and Settings (Tailscale, auto-connect, sharing this screen, language, the update of this app). A PC with an update has a small accent badge on its icon, and the update is in its menu. New options go to Settings, not to the device list.
 - Uses touch-sized cards instead of the Hub's compact rows: one list card with `56px` rows, plain `20px` icons without a filled tile, `--t1` switches with a dark knob, and the same icon shapes as `hub/ui/icons.js`. Touch targets stay at `40–44px`, and menus and forms open as bottom sheets instead of popups.
 - The tab bar looks like a segmented control: solid `--s2` track that floats above the content, which stays visible around it, `--s3` active tab, the icon above its label. An accent dot on Requests means a PC is asking, on Updates that a newer version is available.
-- Swiping sideways changes the screen. The page follows the finger. On a device row it opens the actions of that row instead.
+- Swiping sideways changes the screen. The page follows the finger. On a device row it opens the actions of that row instead: Edit and Remove on the left, Info and Connect or Wake up on the right. An open row stays open while PCs answer, and closes with a tap anywhere else.
 - Pulling down at the top refreshes, on every screen. The top bar stays where it is; only the content below it moves.
 - **Info** in the device menu opens a page about one PC: status, last connection, system, processor, memory, storage, battery, Stay awake, and Tailscale. It says whether the Tailscale version is enough, and has a separate button to update it. Values the PC does not report are left out.
 - Main actions such as Connect, Wake up, and Update have an icon in front of their label.
@@ -103,9 +110,12 @@
 - Notifications carry no picture and no reply field, because they can show up on the lock screen. Tapping one opens Requests.
 - Online devices show a Connect button; tapping the row always connects. Offline devices only dim their icon.
 - A PC saved from its LAN / VPN QR code can do the same as one reached through Tailscale. When the QR code is old or missing its key, the row says to scan it again.
-- Devices shows Tailscale only when it is off or missing and a saved device needs it (or none is saved yet).
+- Devices always says in one place whether the phone is connected to Tailscale: in a small line below the title, or, when it is off or missing and a saved device needs it (or none is saved yet), in a card with the button that fixes it.
+- Without Tailscale nobody knows whether a PC is on. It then says **Needs Tailscale** in `--t3`, never Offline. Tapping it offers to open Tailscale, and the PC opens by itself once it answers.
+- The device list comes before the network map.
 - An offline PC shows **Wake up** in its row where an online one shows Connect. Sleep and Shut down form their own group in the menu, above Remove.
 - **Share this screen** is one card marked as Beta. While it runs it lists every address of the phone and the code, and shows who is watching. Stop sharing is red. Its notification has the same Stop.
+- When a PC asks for the screen, the open app goes straight to the question of Android and names the PC in a toast. With the app closed there is one notification with Decline and Share.
 - Sheets end at the edge of the screen and keep their buttons above the navigation bar of Android.
 - Android Back closes an open sheet, menu, or Info page first, then returns to Devices, then leaves the app.
 

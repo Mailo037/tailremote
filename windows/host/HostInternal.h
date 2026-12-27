@@ -8,6 +8,7 @@
 #include "updater/Updater.h"
 #include "TailHTTP.h"
 #include "SmallContainers.h"
+#include "PhoneAsks.h"
 #include "UacWatch.h"
 #include "WakeOnLAN.h"
 #include <atomic>
@@ -81,6 +82,7 @@ struct HostState {
     // Phones that used the passcode of this PC, so the Hub can offer them.
     std::vector<LanPhone> lanPhones;
     std::vector<SharedPhone> sharedPhones;
+    PhoneAsks phoneAsks;
     HostLink link;
     // Last time the Hub asked for the status, so an automatic update can open it again.
     std::atomic<uint64_t> hubSeenAtMs{0};

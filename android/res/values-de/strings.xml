@@ -7,6 +7,12 @@
     <string name="prompt_confirm">Tippen, um zuzulassen oder abzulehnen</string>
     <string name="prompt_code">Tippen, um Passwort oder PIN einzugeben</string>
     <string name="prompt_unreachable">Aktiviere „Fernentsperrung“ auf diesem PC, um von hier aus zu antworten</string>
+    <string name="channel_asks">Anfragen für den Bildschirm</string>
+    <string name="waiting_asks">Deine PCs können nach dem Bildschirm fragen</string>
+    <string name="ask_title">%1$s möchte diesen Bildschirm sehen</string>
+    <string name="ask_text">Tippen, um ihn freizugeben</string>
+    <string name="ask_share">Freigeben</string>
+    <string name="ask_decline">Ablehnen</string>
     <string name="channel_share">Bildschirm freigeben</string>
     <string name="share_title">Bildschirm ist freigegeben (Beta)</string>
     <string name="share_waiting">Gerade schaut niemand zu</string>

@@ -22,6 +22,13 @@ export function windowTitle(identity, hostName, displayName = '') {
   return [identity?.name || hostName, displayName, 'TailRemote'].filter(Boolean).join(' · ');
 }
 
+/** Marks the title while the viewer wants Alt+Tab, the Windows key and the like. The Hub on Windows
+ * looks for it (`hub/src-tauri/src/keys.rs`), so change both together. The mark is invisible. */
+export function markTitle(title, wantsKeys) {
+  const plain = title.replaceAll('\u200b', '');
+  return wantsKeys ? plain + '\u200b' : plain;
+}
+
 /** Applies the icon and the first title. Kept for the tab, because the address changes later on. */
 export function initWindowIdentity() {
   let identity = parseIdentity(location.hash);

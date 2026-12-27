@@ -10,6 +10,7 @@ namespace {
 constexpr size_t kMaxPhones = 16;
 constexpr size_t kMaxName = 64;
 constexpr uint64_t kShareLifetimeMs = 75'000; // the phone repeats itself every 25 seconds
+constexpr uint64_t kMaxHoldSeconds = 120;
 constexpr const char* kBinary = "application/octet-stream";
 
 std::string phoneName(std::string name) {
@@ -65,6 +66,10 @@ bool isIPv4(const std::string& address) {
            address.find_first_not_of("0123456789.") == std::string::npos;
 }
 
+std::string shareUrl(const SharedPhone& phone) {
+    return "http://" + phone.address + ":" + std::to_string(phone.port) + "/t/" + phone.code;
+}
+
 // The phone says that it shares its screen, or with port 0 that it stopped. The address is the one the
 // request came from, so nobody can send the user of this PC somewhere else.
 Outcome noteShare(HostState& state, const std::string& id, std::string name, const std::string& address, JsonVal body) {
@@ -79,10 +84,78 @@ Outcome noteShare(HostState& state, const std::string& id, std::string name, con
     if (port) {
         if (state.sharedPhones.size() >= kMaxPhones) return refusal(429, "too-many", "Too many phones");
         state.sharedPhones.push_back({id, std::move(name), address, code, static_cast<int>(port), now});
+        state.phoneAsks.sharing(id);
     }
     Outcome out;
     out.doc.root().set("ok", true);
     return out;
+}
+
+// Numbers travel as strings, because JSON numbers lose digits on the way.
+uint64_t numberOf(const std::string& text) {
+    uint64_t out = 0;
+    std::from_chars(text.data(), text.data() + text.size(), out);
+    return out;
+}
+
+// The phone waits here until the user of this PC wants to see its screen.
+Outcome waitForAsk(HostState& state, const std::string& id, uint64_t seen, uint64_t holdSeconds,
+                   const std::atomic<bool>* stop, const std::function<bool()>& allowed) {
+    uint64_t open = 0;
+    if (!state.phoneAsks.wait(id, seen, std::chrono::seconds(std::min(holdSeconds, kMaxHoldSeconds)), stop, open))
+        return refusal(503, "too-many", "Too many devices are waiting");
+    if (!allowed()) return refusal(403, "not-allowed", "This device may not ask this PC");
+    Outcome out;
+    out.doc.root().set("ask", open ? std::to_string(open) : std::string());
+    return out;
+}
+
+Outcome declineAsk(HostState& state, const std::string& id, JsonVal body) {
+    state.phoneAsks.decline(id, numberOf(body.str("ask")));
+    Outcome out;
+    out.doc.root().set("ok", true);
+    return out;
+}
+
+const char* askStateName(PhoneAskState state) {
+    switch (state) {
+    case PhoneAskState::Waiting: return "waiting";
+    case PhoneAskState::Seen: return "seen";
+    case PhoneAskState::Declined: return "declined";
+    case PhoneAskState::Sharing: return "sharing";
+    case PhoneAskState::Gone: break;
+    }
+    return "gone";
+}
+
+struct TailnetPhone {
+    std::string id, name, address;
+};
+
+// Tailscale proves which device asks. An empty id for everything that is not an Android device.
+TailnetPhone tailnetPhone(HostState& state, const Req& req) {
+    const std::string from = peerIP(req);
+    TailnetPhone out;
+    std::lock_guard lock(state.mutex);
+    if (from.empty() || tr_access_blocked(&state.access, from.c_str())) return out;
+    for (const auto& peer : state.net.peers) {
+        if (std::find(peer.ips.begin(), peer.ips.end(), from) == peer.ips.end()) continue;
+        if (_stricmp(peer.os.c_str(), "android") != 0) break;
+        out.id = peer.id;
+        out.name = peer.name;
+        const auto ip = std::find_if(peer.ips.begin(), peer.ips.end(), isIPv4);
+        if (ip != peer.ips.end()) out.address = *ip;
+        break;
+    }
+    return out;
+}
+
+bool knownPhone(HostState& state, const std::string& id) {
+    std::lock_guard lock(state.mutex);
+    return std::any_of(state.lanPhones.begin(), state.lanPhones.end(), [&](const LanPhone& p) { return p.id == id; }) ||
+           std::any_of(state.net.peers.begin(), state.net.peers.end(), [&](const TailnetPeer& p) {
+               return p.id == id && _stricmp(p.os.c_str(), "android") == 0;
+           });
 }
 
 Outcome hostStatus(HostState& state, const std::string& phone) {
@@ -138,6 +211,16 @@ Outcome dispatch(HostState& state, const Req& req, const std::atomic<bool>* stop
     if (action == "system") return systemInfo();
     if (action == "share") return noteShare(state, id, phoneName(body.str("name")), directPeerIP(req), body);
 
+    // Showing its own screen gives the phone no power over this PC, so the passcode is enough.
+    if (action == "asks") {
+        return waitForAsk(state, id, numberOf(body.str("seen")),
+                          static_cast<uint64_t>(std::max<int64_t>(0, body.i64("hold"))), stop, [&] {
+            std::lock_guard lock(state.mutex);
+            return state.directCfg.enabled && state.directCfg.token == token;
+        });
+    }
+    if (action == "decline") return declineAsk(state, id, body);
+
     const auto allowed = [&] {
         std::lock_guard lock(state.mutex);
         // A new passcode or switching off Direct Network also ends requests that already wait.
@@ -145,10 +228,7 @@ Outcome dispatch(HostState& state, const Req& req, const std::atomic<bool>* stop
     };
     remember(state, id, phoneName(body.str("name")));
     if (action == "uac") {
-        uint64_t seen = 0; // a string, because JSON numbers lose digits on the way
-        const std::string text = body.str("seen");
-        std::from_chars(text.data(), text.data() + text.size(), seen);
-        return waitForUac(state, seen, static_cast<uint64_t>(std::max<int64_t>(0, body.i64("hold"))), stop, allowed);
+        return waitForUac(state, numberOf(body.str("seen")), static_cast<uint64_t>(std::max<int64_t>(0, body.i64("hold"))), stop, allowed);
     }
     if (!allowed()) return refusal(403, "uac-not-allowed", "This device may not control this PC");
     if (action == "answer") return answerUac(state, body);
@@ -167,34 +247,68 @@ void writeSharedPhones(HostState& state, MutJsonVal arr, const std::string& exce
     for (const auto& phone : state.sharedPhones) {
         if (phone.id == except || now - phone.seenAtMs > kShareLifetimeMs) continue;
         arr.pushObj().set("id", phone.id).set("name", phone.name).set("lan", phone.id.starts_with("lan:"))
-            .set("url", "http://" + phone.address + ":" + std::to_string(phone.port) + "/t/" + phone.code);
+            .set("url", shareUrl(phone));
     }
 }
 
 // The same for phones that reach this PC through Tailscale, which proves who is asking.
 void registerPhoneRoutes(http::Server& srv, HostState& state) {
     srv.Post("/api/phone/share", [&state](const Req& req, Res& res) {
-        const std::string from = peerIP(req);
-        std::string id, name, address;
-        {
-            std::lock_guard lock(state.mutex);
-            if (!from.empty() && !tr_access_blocked(&state.access, from.c_str())) {
-                for (const auto& peer : state.net.peers) {
-                    if (std::find(peer.ips.begin(), peer.ips.end(), from) == peer.ips.end()) continue;
-                    if (_stricmp(peer.os.c_str(), "android") != 0) break;
-                    id = peer.id;
-                    name = peer.name;
-                    const auto ip = std::find_if(peer.ips.begin(), peer.ips.end(), isIPv4);
-                    if (ip != peer.ips.end()) address = *ip;
-                    break;
-                }
-            }
-        }
-        if (id.empty()) return replyError(res, "Only for phones", 403);
+        const TailnetPhone phone = tailnetPhone(state, req);
+        if (phone.id.empty()) return replyError(res, "Only for phones", 403);
         const auto body = parseBody(req.body);
         if (!body || !body.root().isObject()) return replyError(res, "Invalid request", 400);
-        Outcome out = noteShare(state, id, phoneName(name), address, body.root());
+        Outcome out = noteShare(state, phone.id, phoneName(phone.name), phone.address, body.root());
         reply(res, out.doc, out.status);
+    });
+    srv.Get("/api/phone/asks", [&state](const Req& req, Res& res) {
+        const TailnetPhone phone = tailnetPhone(state, req);
+        if (phone.id.empty()) return replyError(res, "Only for phones", 403);
+        Outcome out = waitForAsk(state, phone.id, numberOf(req.get_param_value("seen")),
+                                 numberOf(req.get_param_value("hold")), res.stopFlag,
+                                 [&] { return tailnetPhone(state, req).id == phone.id; });
+        res.set_header("Cache-Control", "no-store");
+        reply(res, out.doc, out.status);
+    });
+    srv.Post("/api/phone/decline", [&state](const Req& req, Res& res) {
+        const TailnetPhone phone = tailnetPhone(state, req);
+        if (phone.id.empty()) return replyError(res, "Only for phones", 403);
+        const auto body = parseBody(req.body);
+        if (!body || !body.root().isObject()) return replyError(res, "Invalid request", 400);
+        Outcome out = declineAsk(state, phone.id, body.root());
+        reply(res, out.doc, out.status);
+    });
+
+    // For the Hub: asks a phone to share its screen, and tells how that goes.
+    srv.Post("/api/phone/ask", [&state](const Req& req, Res& res) {
+        if (!state.local(req)) return replyError(res, "Local access required", 403);
+        const auto body = parseBody(req.body);
+        if (!body || !body.root().isObject()) return replyError(res, "Invalid request", 400);
+        auto doc = MutJsonDoc::object();
+        if (const uint64_t cancelled = numberOf(body.root().str("cancel"))) {
+            state.phoneAsks.cancel(cancelled);
+            doc.root().set("ok", true);
+            return reply(res, doc);
+        }
+        const std::string id = body.root().str("id");
+        if (!knownPhone(state, id)) return replyError(res, "Unknown phone", 404);
+        const uint64_t ask = state.phoneAsks.ask(id);
+        if (!ask) return replyError(res, "Too many open questions", 429);
+        doc.root().set("ask", std::to_string(ask));
+        reply(res, doc);
+    });
+    srv.Get("/api/phone/ask", [&state](const Req& req, Res& res) {
+        if (!state.local(req)) return replyError(res, "Local access required", 403);
+        std::string id;
+        const PhoneAskState now = state.phoneAsks.state(numberOf(req.get_param_value("ask")), &id);
+        auto doc = MutJsonDoc::object();
+        doc.root().set("state", askStateName(now));
+        if (now == PhoneAskState::Sharing) {
+            std::lock_guard lock(state.mutex);
+            for (const auto& phone : state.sharedPhones)
+                if (phone.id == id) doc.root().set("url", shareUrl(phone));
+        }
+        reply(res, doc);
     });
 }
 

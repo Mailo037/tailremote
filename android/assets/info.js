@@ -7,11 +7,12 @@ const FIRST_TAILSCALE = '1.52.0';
 const TAILSCALE_UPDATE_MS = 5 * 60 * 1000;
 const TAILSCALE_POLL_MS = 5000;
 
-/** `{ key, tone }`: `on` and `busy` are blue, `off` is red. */
-export function hostStatus(state, { power = '', updating = false } = {}) {
+/** `{ key, tone }`: `on` and `busy` are blue, `off` is red, nothing is grey. */
+export function hostStatus(state, { power = '', updating = false, needsTailscale = false } = {}) {
   if (power) return { key: 'power.running.' + power, tone: 'busy' };
   if (updating) return { key: 'update.installing', tone: 'busy' };
   if (state?.state === 'online') return { key: 'status.online', tone: 'on' };
+  if (needsTailscale) return { key: 'status.needsTailscale', tone: '' };
   if (state?.state === 'checking') return { key: 'status.checking', tone: 'busy' };
   return { key: 'status.offline', tone: 'off' };
 }

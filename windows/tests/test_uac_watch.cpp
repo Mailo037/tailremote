@@ -107,6 +107,7 @@ void testRoutes() {
         TailnetPeer peer;
         peer.id = id;
         peer.ips = {ip};
+        peer.os = peer.id == "phone" ? "android" : "windows";
         state.net.peers.push_back(peer);
     }
     state.tailscaleProxyVerifier = [](int, int) { return true; };
@@ -118,6 +119,7 @@ void testRoutes() {
     registerTailnetAuth(srv, state);
     registerAccessRoutes(srv, false, state);
     registerUacRoutes(srv, state);
+    registerPhoneRoutes(srv, state);
     std::thread serving([&] { srv.listen_after_bind(); });
 
     // Full control over sessions is not enough. The device has to be on the list.
@@ -167,6 +169,20 @@ void testRoutes() {
     }
     CHECK(ask(port, "GET", "/api/uac", kLaptop).status == 403);
     CHECK(tr_access_unblock(&state.access, kLaptop));
+
+    // The user of this PC asks the phone for its screen, also when viewers have to ask for access.
+    state.access.mode = TR_ASK;
+    CHECK(ask(port, "GET", "/api/phone/asks", kLaptop).status == 403);
+    CHECK(ask(port, "POST", "/api/phone/ask", kPhone, "{\"id\":\"phone\"}").status == 403);
+    CHECK(ask(port, "GET", "/api/phone/ask?ask=1", kPhone).status == 403);
+    const std::string question = std::to_string(state.phoneAsks.ask("phone"));
+    const Reply heard = ask(port, "GET", "/api/phone/asks?hold=20", kPhone);
+    CHECK(heard.status == 200 && heard.json.root().str("ask") == question);
+    CHECK(ask(port, "POST", "/api/phone/share", kPhone, "{\"port\":7444,\"code\":\"A3K9M7\"}").status == 200);
+    CHECK(state.phoneAsks.state(std::stoull(question)) == PhoneAskState::Sharing);
+    const std::string again = std::to_string(state.phoneAsks.ask("phone"));
+    CHECK(ask(port, "POST", "/api/phone/decline", kPhone, "{\"ask\":\"" + again + "\"}").status == 200);
+    CHECK(state.phoneAsks.state(std::stoull(again)) == PhoneAskState::Declined);
 
     // A waiting device must not hold up the shutdown.
     std::thread waiting([&] {

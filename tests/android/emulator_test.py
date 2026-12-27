@@ -3,7 +3,7 @@
 
 Covers what the JavaScript tests cannot: the background service, the notification, the reply to an
 approval prompt, updating a PC, turning it off and on again from the phone, through Tailscale and in
-the local network, and sharing the screen of the phone, which it then watches itself. Needs a
+the local network, sharing the screen of the phone, which it then watches itself, and a PC that asks for that screen. Needs a
 booted emulator that allows `adb root`, and the Python package `cryptography`.
 
 Usage: emulator_test.py <apk> <folder for screenshots>
@@ -151,7 +151,17 @@ class LanPc(Pc):
         self.sessions: dict[bytes, tuple[str, bytes, bytes, set[bytes]]] = {}
         self.allowed = False
         self.phones: set[tuple[str, str]] = set()
+        self.question = ""
+        self.seen = ""
+        self.declined: list[str] = []
+        self.shared: list[dict] = []
         self.subnet = "10.0.2.0/24"
+
+    def want(self, question: str) -> None:
+        """The user of the PC clicks Connect at the phone, or the question ends."""
+        with self.changed:
+            self.question = question
+            self.changed.notify_all()
 
     @staticmethod
     def point(key) -> bytes:
@@ -201,6 +211,20 @@ class LanPc(Pc):
             return 401, {"error": "Wrong passcode", "code": "wrong-passcode"}
         if action == "status":
             return 200, {**self.status(), "name": "Studio"}
+        if action == "asks":
+            self.seen = request["seen"]
+            with self.changed:
+                self.changed.wait_for(lambda: self.question != request["seen"], timeout=20)
+                return 200, {"ask": self.question}
+        if action == "decline":
+            self.declined.append(request["ask"])
+            self.want("")
+            return 200, {"ok": True}
+        if action == "share":
+            self.shared.append({"port": request["port"], "code": request.get("code")})
+            if request["port"]:
+                self.want("")
+            return 200, {"ok": True}
         self.phones.add((phone, request["name"]))
         self.calls.append(action)
         if not self.allowed:
@@ -481,6 +505,61 @@ def share_screen(save, shot) -> None:
     shell("cmd statusbar collapse")
 
 
+def asked_by_pc(save, shot) -> None:
+    """Connect on the PC brings up the question of Android, or a notification while the app is closed."""
+    shell(f"am force-stop {APP}")
+    LAN.allowed, LAN.asleep, LAN.passcode = False, False, "A3K9M7"
+    save({"id": "h-2", "url": LAN.url(), "name": "Studio", "customName": True, "platform": "windows"},
+         settings=json.dumps({"phonePresence": True}))
+    shell(f"am start -W -n {APP}/.MainActivity")
+    until("the app is open", lambda: find("Settings"), 60)
+    sharing = lambda: "ScreenShareService" in shell(f"dumpsys activity services {APP}")
+    note = lambda: "Studio wants to see this screen" in shell("dumpsys notification --noredact")
+    button = lambda pattern: next((n for n in nodes() if re.fullmatch(pattern, n[0], re.I) and "Button" in n[1]), None)
+
+    LAN.want("101")
+    until("the open app shows the question of Android", lambda: button("start( now)?"), 20)
+    until("the PC knows that the question arrived", lambda: LAN.seen == "101", 10)
+    shot("20-asked")
+    cancel = button("cancel")
+    shell(f"input tap {cancel[2]} {cancel[3]}")
+    until("a no reaches the PC", lambda: LAN.declined == ["101"], 15)
+    assert not sharing() and not note()
+
+    LAN.want("102")
+    until("the question comes again", lambda: button("start( now)?"), 20)
+    LAN.want("")
+    until("and goes when the PC gives up", lambda: not button("start( now)?"), 20)
+
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+    LAN.want("103")
+    until("the closed app shows a notification", note, 20)
+    shell("cmd statusbar expand-notifications")
+    shot("21-asked-notification")
+    decline = until("it can be declined there", lambda: button("decline"))
+    shell(f"input tap {decline[2]} {decline[3]}")
+    until("that no reaches the PC", lambda: LAN.declined[-1] == "103", 15)
+    until("the notification is gone", lambda: not note(), 10)
+    shell("cmd statusbar collapse")
+
+    LAN.want("104")
+    until("the next notification", note, 20)
+    shell("cmd statusbar expand-notifications")
+    tap("Studio wants to see this screen")
+    start = until("one tap leads to the question of Android", lambda: button("start( now)?"), 30)
+    shell(f"input tap {start[2]} {start[3]}")
+    until("the phone tells the PC where to connect", lambda: any(s["port"] for s in LAN.shared), 20)
+    assert sharing() and not note()
+    shot("22-asked-sharing")
+    # A second click while the phone shares needs no question.
+    before = len(LAN.shared)
+    LAN.want("105")
+    until("a phone that shares answers by itself", lambda: len(LAN.shared) > before and not LAN.question, 15)
+    assert not button("start( now)?")
+    shell(f"am force-stop {APP}")
+
+
 def swipe(x1: float, y1: float, x2: float, y2: float) -> None:
     """A quick swipe between two points, given as parts of the screen."""
     width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
@@ -561,7 +640,8 @@ def main() -> int:
             if shows("v2.7.0 → v9.9.9"):
                 return True
             # The first question can take too long while the emulator still starts, and the app asks only once.
-            if shows("Offline"):
+            # Tailscale is not installed here, so a PC that did not answer yet needs it.
+            if shows("Offline") or shows("Needs Tailscale"):
                 tap("Refresh", "Button")
             return False
 
@@ -724,6 +804,7 @@ def main() -> int:
         shot("14-asleep")
 
         share_screen(save, shot)
+        asked_by_pc(save, shot)
 
         stored = shell(f"grep -r {CODE} {data} || true")
         assert not stored.strip(), f"The code was saved: {stored}"

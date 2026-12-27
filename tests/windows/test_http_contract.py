@@ -261,6 +261,9 @@ class HTTPContract(unittest.TestCase):
         body = json.dumps({'port': 7444, 'code': 'A3K9M7'}).encode()
         self.assertEqual(self.post('/api/phone/share', body)[0], 403)
         self.assertEqual(json.loads(self.request('/api/status')[2])['sharedPhones'], [])
+        self.assertEqual(self.request('/api/phone/asks')[0], 403)
+        self.assertEqual(self.post('/api/phone/ask', b'{"id":"nobody"}')[0], 404)
+        self.assertEqual(json.loads(self.request('/api/phone/ask?ask=1')[2]), {'state': 'gone'})
         port, _ = self.enable()
         self.assertNotIn(b'sharedPhones', self.request('/api/status', port=port)[2])
     def test_loopback_security(self):

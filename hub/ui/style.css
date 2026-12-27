@@ -55,6 +55,11 @@ button {
   cursor: pointer;
 }
 
+/* The icon and label can be replaced while the button is held down, which would lose the click. */
+button > * {
+  pointer-events: none;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: default;
@@ -103,7 +108,29 @@ svg.ic .iconFill {
   display: flex;
   flex-direction: column;
   padding: 0 8px 8px;
+  overflow: hidden;
   background: var(--s1);
+  transition: width 200ms var(--ease);
+}
+
+/* Only the icons: chosen by the user, and always in narrow windows (app.js). */
+.is-rail .sidebar {
+  width: 52px;
+}
+
+.is-rail .brand-name,
+.is-rail .nav-label,
+.is-rail .status-text {
+  display: none;
+}
+
+.is-rail .nav-count,
+.is-rail .nav-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  font-size: 10px;
+  line-height: 1;
 }
 
 .sidebar-head {
@@ -118,6 +145,10 @@ svg.ic .iconFill {
 /* macOS draws its own window buttons over the top left corner. */
 [data-platform='macos'] .sidebar-head {
   padding-left: 78px;
+}
+
+[data-platform='macos'] .is-rail .titlebar {
+  padding-left: 34px;
 }
 
 [data-platform='macos'] .brand-icon,
@@ -239,7 +270,7 @@ svg.ic .iconFill {
 
 .titlebar {
   height: 48px;
-  padding: 0 10px 0 24px;
+  padding: 0 10px 0 12px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -325,161 +356,6 @@ svg.ic .iconFill {
   color: var(--t1);
 }
 
-.network-map {
-  margin-bottom: 16px;
-  padding: 0 14px 14px;
-  border-radius: var(--radius);
-  background: var(--s1);
-}
-
-.network-map.is-closed {
-  padding-bottom: 0;
-}
-
-.network-map-head {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--t1);
-  text-align: left;
-}
-
-.network-map-head .section-title {
-  flex: 1;
-  margin-bottom: 0;
-}
-
-.network-map-head .icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--t3);
-  transition: transform 200ms var(--ease);
-}
-
-.network-map-head:hover .icon {
-  color: var(--t1);
-}
-
-.network-map.is-closed .network-map-head .icon {
-  transform: rotate(180deg);
-}
-
-.network-map-body {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 200ms var(--ease), opacity 200ms var(--ease), visibility 200ms;
-}
-
-.network-map.is-closed .network-map-body {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-}
-
-.network-map-clip {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.network-map.is-closed .network-map-legend {
-  opacity: 0;
-}
-
-.network-map-legend {
-  color: var(--t3);
-  font-size: 11.5px;
-  white-space: nowrap;
-  transition: opacity 200ms var(--ease);
-}
-
-.network-map-canvas {
-  position: relative;
-  height: 176px;
-  overflow: hidden;
-  border-radius: var(--inner);
-  background: var(--bg);
-}
-
-.network-map-canvas.is-tall {
-  height: 264px;
-}
-
-.network-map-canvas > svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.network-map-edge {
-  stroke: var(--t4);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
-.network-map-edge.is-same {
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-
-.network-map-edge.is-offline {
-  stroke-dasharray: 3 3;
-}
-
-/* The middles of three boxes are 33% apart, so they shrink before they touch. */
-.network-map-node {
-  position: absolute;
-  width: min(116px, 30%);
-  min-height: 58px;
-  padding: 7px 5px 6px;
-  transform: translate(-50%, -50%);
-  border-radius: var(--inner);
-  background: var(--s2);
-  color: var(--t1);
-  text-align: center;
-  transition: background 150ms var(--ease), opacity 150ms var(--ease);
-}
-
-button.network-map-node:hover {
-  background: var(--s3);
-}
-
-.network-map-node.is-offline {
-  color: var(--t3);
-}
-
-.network-map-node.is-local {
-  background: var(--s3);
-}
-
-.network-map-node .node-icon {
-  display: flex;
-  justify-content: center;
-}
-
-.network-map-node .node-name {
-  display: block;
-  margin-top: 2px;
-  overflow: hidden;
-  font-size: 11.5px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.network-map-node .node-state {
-  display: block;
-  overflow: hidden;
-  color: var(--t3);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .section-sub {
   margin: -4px 0 10px;
   font-size: 12.5px;
@@ -527,6 +403,11 @@ button.network-map-node:hover {
 
 .rows:not([hidden]) ~ .rows {
   margin-top: 10px;
+}
+
+/* An empty list is only its padding. */
+.rows:empty {
+  display: none;
 }
 
 .rows > .row:not(:first-child) {
@@ -781,6 +662,37 @@ button.network-map-node:hover {
   stroke-dasharray: 2 6;
 }
 
+/* The ways to reach a device, in the order they are tried. Dragged by row-drag.js. */
+.is-draggable {
+  position: relative;
+  background: var(--s1);
+  cursor: grab;
+  touch-action: none;
+}
+
+.is-draggable .row-grip {
+  color: var(--t3);
+}
+
+.is-draggable:hover .row-grip {
+  color: var(--t1);
+}
+
+.is-draggable.is-moving {
+  transition: transform 180ms var(--ease);
+}
+
+.is-draggable.is-held {
+  z-index: 1;
+  cursor: grabbing;
+}
+
+/* Two other devices in the same network. */
+.map-line.is-link {
+  stroke: var(--t4);
+  stroke-dasharray: none;
+}
+
 /* The lines of the selected device stand out, all others step back. */
 .has-selection .map-line.is-used:not(.is-dead) {
   stroke: var(--t4);
@@ -877,6 +789,11 @@ button.network-map-node:hover {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: background 150ms var(--ease), color 150ms var(--ease);
+}
+
+.map-path.is-link {
+  display: flex;
+  align-items: center;
 }
 
 .map-path.is-used {
@@ -1219,6 +1136,11 @@ button.network-map-node:hover {
   gap: 7px 24px;
   padding: 12px 14px;
   font-size: 13px;
+}
+
+.facts dd > span {
+  display: block;
+  width: fit-content;
 }
 
 .facts dt {
@@ -1696,10 +1618,55 @@ button.network-map-node:hover {
   display: none;
 }
 
-/* Narrow windows keep only the icons in the sidebar. */
+/* Every `title`, shown by tooltip.js. */
+.tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--s3);
+  color: var(--t1);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: tooltipIn 150ms var(--ease);
+}
+
+.tooltip[hidden] {
+  display: none;
+}
+
+@keyframes tooltipIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Pressed once to read it, see secret.js. */
+.is-secret {
+  cursor: pointer;
+  user-select: none;
+}
+
+.is-secret:not(button),
+.qr-box.is-secret > svg,
+.custom-select-btn.is-secret > .custom-select-label {
+  filter: blur(6px);
+}
+
+.is-secret:not(button):hover,
+.is-secret:not(button):focus-visible {
+  filter: blur(4.5px);
+}
+
+/* The sidebar is a rail here, so there is nothing to collapse. */
 @media (max-width: 619px) {
-  .sidebar {
-    width: 52px;
+  #sidebarToggle {
+    display: none;
   }
 
   .map {
@@ -1709,21 +1676,6 @@ button.network-map-node:hover {
   .map-node {
     max-width: 128px;
     padding: 8px 8px 6px;
-  }
-
-  .sidebar .brand-name,
-  .nav-label,
-  .status-text {
-    display: none;
-  }
-
-  .nav-count,
-  .nav-dot {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    font-size: 10px;
-    line-height: 1;
   }
 
   .titlebar {

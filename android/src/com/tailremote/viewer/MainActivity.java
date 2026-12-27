@@ -14,8 +14,11 @@ import android.graphics.Color;
 import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
@@ -54,12 +57,10 @@ import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.net.NetworkInterface;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -73,6 +74,7 @@ public class MainActivity extends Activity {
     static final String PREFS_NAME = "tailremote_viewer";
     static final String KEY_HOSTS = "hosts";
     static final String ACTION_REQUESTS = "com.tailremote.viewer.REQUESTS";
+    static final String ACTION_SHARE = "com.tailremote.viewer.SHARE";
     static final String KEY_SETTINGS = "settings";
     private static final String KEY_VIEWER_KEY = "viewer_key";
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
@@ -100,8 +102,14 @@ public class MainActivity extends Activity {
     private volatile String activeHostOrigin = "";
     private volatile String insets = "{}";
     private boolean started = false;
+    private ConnectivityManager.NetworkCallback vpnWatcher;
+    private final Runnable tailscaleChanged = this::deliverTailscale;
     private PromptWatcher prompts;
     private final PromptWatcher.Listener promptListener = () -> runOnUiThread(this::deliverPrompts);
+    private ShareAsks shareAsks;
+    private final ShareAsks.Listener askListener = () -> runOnUiThread(this::answerAsks);
+    private ShareAsks.Ask currentAsk; // the PC whose user waits for the question of Android
+    private boolean shareQuestionOpen;
     private String pendingExternalUrl = null;
     private long lastBackPressAt = 0L;
 
@@ -123,11 +131,16 @@ public class MainActivity extends Activity {
         configureWebView();
         prompts = PromptWatcher.get(this);
         prompts.addListener(promptListener);
+        shareAsks = ShareAsks.get(this);
+        shareAsks.addListener(askListener);
         PromptService.sync(this);
         ScreenShareService.setOnChange(() -> runOnUiThread(this::deliverShare));
         pendingExternalUrl = extractIncomingUrl(getIntent());
         if (savedInstanceState == null && asksForRequests(getIntent())) {
             openLauncher("manual=1&screen=requests");
+        } else if (savedInstanceState == null && getIntent() != null && ACTION_SHARE.equals(getIntent().getAction())) {
+            // Without connecting to a PC by itself, which would cover the question.
+            openLauncher("manual=1");
         } else {
             loadLauncher(false, null);
         }
@@ -137,14 +150,18 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         started = true;
+        watchVpn();
         syncPromptsOnScreen();
+        shareAsks.setVisible(true);
         syncPhonePresenceSchedule();
     }
 
     @Override
     protected void onStop() {
         started = false;
+        unwatchVpn();
         syncPromptsOnScreen();
+        shareAsks.setVisible(false);
         super.onStop();
     }
 
@@ -170,13 +187,54 @@ public class MainActivity extends Activity {
         callLauncher("__onShare", ScreenShareService.stateJson(this));
     }
 
+    /** Someone clicked Connect on a PC: shows the question of Android at once. */
+    private void answerAsks() {
+        if (!started || isFinishing()) return;
+        List<ShareAsks.Ask> open = shareAsks.open();
+        if (currentAsk != null) {
+            if (open.stream().anyMatch(currentAsk::same)) return;
+            // The PC does not wait any more, so the question goes away as well.
+            currentAsk = null;
+            if (shareQuestionOpen) {
+                finishActivity(REQ_SHARE_SCREEN);
+                return;
+            }
+        }
+        if (open.isEmpty() || shareQuestionOpen) return;
+        if (ScreenShareService.announce()) {
+            for (ShareAsks.Ask ask : open) shareAsks.settle(ask, true);
+            return;
+        }
+        currentAsk = open.get(0);
+        Toast.makeText(this, AppLanguage.texts(this).getString(R.string.ask_title, currentAsk.host.name),
+                Toast.LENGTH_LONG).show();
+        askToShareScreen();
+    }
+
+    private void takeShareAnswer(int resultCode, Intent data) {
+        shareQuestionOpen = false;
+        boolean yes = resultCode == RESULT_OK && data != null;
+        ShareAsks.Ask asked = currentAsk;
+        currentAsk = null;
+        if (yes) {
+            ScreenShareService.start(this, resultCode, data);
+            // One yes is enough for every PC that waits.
+            for (ShareAsks.Ask ask : shareAsks.open()) shareAsks.settle(ask, true);
+        } else {
+            if (asked != null) shareAsks.settle(asked, false);
+            answerAsks(); // another PC may wait as well
+        }
+    }
+
     // Android asks each time. Only the whole screen makes sense here, a single app could close.
     private void askToShareScreen() {
+        if (shareQuestionOpen) return;
         MediaProjectionManager screens = getSystemService(MediaProjectionManager.class);
         try {
             startActivityForResult(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                     ? screens.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
                     : screens.createScreenCaptureIntent(), REQ_SHARE_SCREEN);
+            shareQuestionOpen = true;
         } catch (Exception ignored) {}
     }
 
@@ -291,10 +349,7 @@ public class MainActivity extends Activity {
             }
         }
         if (onLauncher && webView != null) {
-            String tsJson = probeTailscaleStatusJson();
-            webView.evaluateJavascript(
-                    "window.__onTailscaleStatus && window.__onTailscaleStatus(" + JSONObject.quote(tsJson) + ");",
-                    null);
+            deliverTailscale();
             deliverAlertsSetup();
             deliverShare();
         }
@@ -316,6 +371,7 @@ public class MainActivity extends Activity {
             pendingCameraRequest = null;
         }
         prompts.removeListener(promptListener);
+        shareAsks.removeListener(askListener);
         ScreenShareService.setOnChange(null);
         // The page goes first, because it can still ask for something until then.
         if (webView != null) {
@@ -385,7 +441,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_SHARE_SCREEN) {
-            if (resultCode == RESULT_OK && data != null) ScreenShareService.start(this, resultCode, data);
+            takeShareAnswer(resultCode, data);
             return;
         }
         if (requestCode != REQ_FILE_CHOOSER || fileUploadCallback == null) return;
@@ -715,12 +771,7 @@ public class MainActivity extends Activity {
 
     /** Whether this phone should announce itself to the saved PCs over their encrypted LAN link. */
     private boolean phonePresenceEnabled() {
-        try {
-            return new JSONObject(prefs.getString(KEY_SETTINGS, "{}"))
-                    .optBoolean("phonePresence", false);
-        } catch (Exception ignored) {
-            return false;
-        }
+        return ShareAsks.phoneShown(prefs);
     }
 
     private synchronized void syncPhonePresenceSchedule() {
@@ -769,65 +820,79 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String findTailscaleIp() {
-        try {
-            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
-            if (ifaces == null) return "";
-            String v6Fallback = "";
-            while (ifaces.hasMoreElements()) {
-                NetworkInterface nif = ifaces.nextElement();
-                if (!nif.isUp() || nif.isLoopback()) continue;
-                Enumeration<InetAddress> addrs = nif.getInetAddresses();
-                while (addrs.hasMoreElements()) {
-                    InetAddress addr = addrs.nextElement();
-                    if (addr instanceof Inet4Address) {
-                        byte[] b = addr.getAddress();
-                        int b0 = b[0] & 0xff;
-                        int b1 = b[1] & 0xff;
-                        // Tailscale CGNAT range: 100.64.0.0/10
-                        if (b0 == 100 && (b1 & 0xC0) == 64) {
-                            return addr.getHostAddress();
-                        }
-                    } else if (addr instanceof Inet6Address && v6Fallback.isEmpty()) {
-                        byte[] b = addr.getAddress();
-                        // Tailscale ULA range: fd7a:115c:a1e0::/48
-                        if ((b[0] & 0xff) == 0xfd && (b[1] & 0xff) == 0x7a
-                                && (b[2] & 0xff) == 0x11 && (b[3] & 0xff) == 0x5c
-                                && (b[4] & 0xff) == 0xa1 && (b[5] & 0xff) == 0xe0) {
-                            String host = addr.getHostAddress();
-                            int pct = host.indexOf('%');
-                            v6Fallback = pct > 0 ? host.substring(0, pct) : host;
-                        }
-                    }
-                }
-            }
-            return v6Fallback;
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
+    /**
+     * The address of this phone in Tailscale, or an empty string without a connection. Only VPNs count:
+     * mobile networks use the same addresses, and another VPN does not reach the PCs.
+     */
     // getAllNetworks() has no synchronous replacement and is needed for VPNs that are not the default network.
     @SuppressWarnings("deprecation")
-    private boolean isAnyVpnActive() {
+    private String findTailscaleIp() {
+        String v6 = "";
         try {
-            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) return false;
-            Network active = cm.getActiveNetwork();
-            if (active != null) {
-                NetworkCapabilities caps = cm.getNetworkCapabilities(active);
-                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                    return true;
-                }
-            }
-            for (Network n : cm.getAllNetworks()) {
-                NetworkCapabilities caps = cm.getNetworkCapabilities(n);
-                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                    return true;
+            ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+            for (Network network : networks.getAllNetworks()) {
+                NetworkCapabilities can = networks.getNetworkCapabilities(network);
+                LinkProperties link = networks.getLinkProperties(network);
+                if (can == null || link == null || !can.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+                for (LinkAddress card : link.getLinkAddresses()) {
+                    InetAddress address = card.getAddress();
+                    String ip = address.getHostAddress();
+                    if (address instanceof Inet4Address && ShareNetwork.isTailscale(ip)) return ip;
+                    if (address instanceof Inet6Address && isTailscaleV6(address.getAddress())) v6 = ip;
                 }
             }
         } catch (Exception ignored) {}
-        return false;
+        return v6;
+    }
+
+    /** fd7a:115c:a1e0::/48 */
+    private static boolean isTailscaleV6(byte[] b) {
+        return (b[0] & 0xff) == 0xfd && b[1] == 0x7a && b[2] == 0x11 && b[3] == 0x5c
+                && (b[4] & 0xff) == 0xa1 && (b[5] & 0xff) == 0xe0;
+    }
+
+    private void deliverTailscale() {
+        callLauncher("__onTailscaleStatus", probeTailscaleStatusJson());
+    }
+
+    /** Tells the launcher at once when Tailscale goes on or off, also from the quick settings of Android. */
+    private void watchVpn() {
+        if (vpnWatcher != null) return;
+        ConnectivityManager.NetworkCallback watcher = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onLinkPropertiesChanged(Network network, LinkProperties link) {
+                changed();
+            }
+
+            @Override
+            public void onLost(Network network) {
+                changed();
+            }
+
+            private void changed() {
+                runOnUiThread(() -> {
+                    if (webView == null) return;
+                    // The network that was lost can still be in the list for a moment.
+                    webView.removeCallbacks(tailscaleChanged);
+                    webView.postDelayed(tailscaleChanged, 300);
+                });
+            }
+        };
+        try {
+            getSystemService(ConnectivityManager.class).registerNetworkCallback(new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build(), watcher);
+            vpnWatcher = watcher;
+        } catch (Exception ignored) {}
+    }
+
+    private void unwatchVpn() {
+        if (vpnWatcher == null) return;
+        try {
+            getSystemService(ConnectivityManager.class).unregisterNetworkCallback(vpnWatcher);
+        } catch (Exception ignored) {}
+        vpnWatcher = null;
     }
 
     private String probeTailscaleStatusJson() {
@@ -835,9 +900,8 @@ public class MainActivity extends Activity {
         try {
             boolean installed = isTailscaleInstalled();
             String tsIp = findTailscaleIp();
-            boolean vpnActive = isAnyVpnActive();
             String state;
-            if (!tsIp.isEmpty() || (installed && vpnActive)) {
+            if (!tsIp.isEmpty()) {
                 state = "on";
             } else if (installed) {
                 state = "off";
@@ -1250,6 +1314,7 @@ public class MainActivity extends Activity {
             if (!onLauncher || json == null) return;
             prefs.edit().putString(KEY_HOSTS, json).apply();
             prompts.sync();
+            shareAsks.sync();
             PromptService.sync(MainActivity.this);
             if (phonePresenceEnabled() && presencePool != null) presencePool.execute(MainActivity.this::syncPhonePresenceNow);
         }
@@ -1319,8 +1384,9 @@ public class MainActivity extends Activity {
             String before = AppLanguage.chosen(MainActivity.this);
             prefs.edit().putString(KEY_SETTINGS, json).apply();
             syncPhonePresenceSchedule();
-            if (before.equals(AppLanguage.chosen(MainActivity.this))) return;
+            shareAsks.sync();
             PromptService.sync(MainActivity.this);
+            if (before.equals(AppLanguage.chosen(MainActivity.this))) return;
             ScreenShareService.languageChanged();
         }
 

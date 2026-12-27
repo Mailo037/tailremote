@@ -6,6 +6,8 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 
 - **[ui/](ui/)** — Single shared UI codebase following [DESIGN.md](../DESIGN.md) tokens, including Tailscale & LAN/VPN sharing, QR codes, device management, custom icons, and viewer access. A sidebar switches between Share, Devices, Access, Notifications, and Settings. Device versions and update actions are shown in Devices. The local app update is in Settings → About.
   - `ui/alert.html` and `ui/alert.js`: the small window for approval prompts of other PCs.
+  - `ui/tooltip.js` shows every `title` as our own tooltip (the same file as `web/tooltip.js`). `ui/secret.js` blurs addresses and QR codes until they are pressed.
+  - `ui/row-drag.js` lets the paths of a device trade places.
   - `ui/device-map.js` draws the map on the Devices page. `ui/map-layout.js` places everything so that nothing covers anything else. `ui/paths.js` holds the rules: which addresses of a device are in the same network, and which path a connection takes.
   - `ui/window-icon.js` adds the chosen name and icon of a device to the address of its viewer window, for the title and the taskbar.
   - `ui/versions.js` holds the version rules used by the Devices list: which device has an update, and what its update is doing.
@@ -13,6 +15,7 @@ Cross-platform desktop Hub UI for TailRemote (Windows, macOS, Linux) built with 
 - **[src-tauri/](src-tauri/)** — Thin cross-platform Rust bridge that reads the host `local.key`, proxies requests to the local host, renders crisp SVG QR codes, probes Tailscale status, opens peer sessions, and shows a tray icon when no host is installed next to it.
   - `src/alerts.rs`: waits for approval prompts of other PCs and opens the window for them.
   - `src/paths.rs`: measures how long a device takes to answer, through Tailscale and in the local network.
+  - `src/keys.rs` (Windows): gives Alt+Tab, the Windows key and the like to the viewer window in front. It runs as its own process (`tailremote-hub viewer-keys`), started with every viewer window, and ends when none has been open for two minutes. The page asks for the keys with an invisible mark in its title (`markTitle` in `web/window-identity.js`).
   - `src/peer.rs`: asks other devices for their version and updates them. It uses the system's `curl` and only accepts HTTPS addresses.
   - `src/unix.rs`: one Hub at a time on macOS and Linux. A second launch raises the first window.
   - `src/linux.rs`: remote-input guard, finding and waking devices without a running host (`tailremote peers`, `tailremote wake`), autostart through the `tailremote-host.service` user unit, viewer app windows, AI helper.
@@ -37,6 +40,8 @@ On Windows, `POST /api/settings` also takes `{"autoUpdate": bool}`. `GET /api/st
 
 Connections use Tailscale unless the user prefers the local network for a device on the map. The Hub then opens `http://<ip>:<port>/` of its Direct Network, and the viewer asks for the passcode the first time. The address comes from the device's `/api/status`, and only counts if both computers report the same subnet. Before every connection the Hub checks that the address answers, and uses Tailscale if it does not. The choice is stored per device on this computer.
 
+The map also links two other devices that share a network this computer is not in. Many routers use the same subnet, so they must also be behind the same public address (`CurAddr` in `tailscale status --json`, a /64 for IPv6). There is no link while Tailscale has only reached one of them through a relay.
+
 ## Approval prompts of other PCs
 
 A Windows host lets chosen devices answer its approval prompts (UAC) without a session. Both sides have to agree:
@@ -56,6 +61,19 @@ There the Android app uses `POST /api/link/hello` and `POST /api/link`, which en
 ## Phones that share their screen
 
 While an Android phone shares its screen, it tells every saved Windows PC so every 25 seconds: with the action `share` through `POST /api/link`, or with `POST /api/phone/share` through Tailscale. Both carry `{"port", "code"}`, and port `0` ends it. The PC takes the address from the connection, keeps the phone only in memory, and forgets it after 75 seconds of silence. `/api/status` then has `sharedPhones` as `{"id", "name", "lan", "url"}`, only for the Hub, which lists the phone with **Connect**. Other phones that use the encrypted link get the same list as `phones` in their `status` answer.
+
+### Asking a phone for its screen
+
+**Connect** at a phone that does not share its screen yet asks the phone first. The Hub polls until the phone agrees and then opens the viewer. All numbers are strings.
+
+| Route | Who | Answer |
+| --- | --- | --- |
+| `POST /api/phone/ask` `{"id"}` | Hub | `{"ask": "<number>"}`. A new question replaces the older one. `{"cancel": "<number>"}` ends it. |
+| `GET /api/phone/ask?ask=<number>` | Hub | `{"state": "waiting" \| "seen" \| "declined" \| "sharing" \| "gone", "url"}`. `seen` means that the phone got the question, `url` comes with `sharing`. |
+| `GET /api/phone/asks?seen=<number>&hold=<seconds>` | Phone, Tailscale | Waits for a change. `{"ask": "<number>"}`, empty without a question. In the local network: action `asks`. |
+| `POST /api/phone/decline` `{"ask"}` | Phone, Tailscale | In the local network: action `decline`. |
+
+A question ends after two minutes and is only kept in memory. The phone needs no consent in the Hub for this, because it only shows its own screen. While the app is open, it brings up Android's question at once (`ShareAsks.java`). In the background `PromptService` shows a notification, if **Show this phone** or the notifications for this PC are on. Android always asks before it hands out the screen, so there is no connection without a tap on the phone.
 
 ## Updating other devices
 
