@@ -29,7 +29,7 @@ This fork started from TailRemote 2.4.0.
 - **One desktop window:** the Hub has the same design and the same code on Windows, macOS and Linux.
 - **Viewer access:** choose between full control, view only and ask first. You can change or disconnect a viewer at any time.
 - **Android app:** save your computers, scan QR codes, see who is online and whether your phone is connected to Tailscale, answer Windows approval prompts, turn computers off and wake them, and update your computers and the app.
-- **Watch your phone (beta):** share the screen of an Android phone and watch it on another device in the same Wi-Fi or through Tailscale. Click **Connect** at the phone in the list of your Windows PC, and the phone asks you to allow it. View only and without sound for now.
+- **Watch your phone (beta):** share the screen of an Android phone and watch it on another device in the same Wi-Fi or through Tailscale. Click **Connect** at the phone in the list of your Windows PC, and the phone asks you to allow it. Enable Android Accessibility on the phone to send taps, swipes, text and clipboard actions back to it. Android 10 and newer can also share playback sound.
 - **Network map:** see which saved computers share the same LAN as the phone or this PC, in the Android app and the desktop Hub.
 - **Phone presence (beta):** let saved Windows PCs show the phone in their device list and network map, and ask for its screen with a notification while the app is closed.
 - **New viewer design:** calm grey and black, with a toolbar you can move or dock to any edge.

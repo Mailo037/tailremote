@@ -29,7 +29,7 @@ Dieser Fork basiert auf TailRemote 2.4.0.
 - **Ein Desktop-Fenster:** Der Hub hat unter Windows, macOS und Linux das gleiche Design und den gleichen Code.
 - **Zugriff für Zuschauer:** Wähle zwischen Vollzugriff, Nur zuschauen und Erst fragen. Du kannst einen Zuschauer jederzeit ändern oder trennen.
 - **Android-App:** Computer speichern, QR-Codes scannen, sehen, wer online ist und ob dein Handy mit Tailscale verbunden ist, Admin-Abfragen von Windows beantworten, Computer ausschalten und aufwecken und Computer sowie App aktualisieren.
-- **Handy ansehen (Beta):** Gib den Bildschirm eines Android-Handys frei und sieh ihn auf einem anderen Gerät im selben WLAN oder über Tailscale. Klicke in der Liste deines Windows-PCs beim Handy auf **Verbinden**, und das Handy fragt dich, ob du es erlaubst. Vorerst nur zum Ansehen und ohne Ton.
+- **Handy ansehen (Beta):** Gib den Bildschirm eines Android-Handys frei und sieh ihn auf einem anderen Gerät im selben WLAN oder über Tailscale. Klicke in der Liste deines Windows-PCs beim Handy auf **Verbinden**, und das Handy fragt dich, ob du es erlaubst. Nach dem Einschalten der Android-Bedienungshilfe kannst du es auch steuern. Ab Android 10 kann auch der Wiedergabeton geteilt werden.
 - **Netzwerkkarte:** Sieh in der Android-App und im Desktop-Hub, welche gespeicherten Computer im selben LAN sind wie das Handy oder dieser PC.
 - **Handy anzeigen (Beta):** Gespeicherte Windows-PCs können das Handy in ihrer Geräteliste und Netzwerkkarte zeigen und mit einer Benachrichtigung nach seinem Bildschirm fragen, auch wenn die App geschlossen ist.
 - **Neues Viewer-Design:** ruhiges Grau und Schwarz, mit einer Werkzeugleiste, die du verschieben oder an jeden Rand andocken kannst.

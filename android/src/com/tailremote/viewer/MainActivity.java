@@ -1355,6 +1355,14 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void openRemoteControlSettings() {
+            if (!onLauncher) return;
+            try {
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
         public void answerPrompt(String hostId, String promptId, boolean allow, String code) {
             if (!onLauncher || hostId == null || promptId == null || code == null) return;
             pingPool.execute(() -> {

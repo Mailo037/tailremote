@@ -1,4 +1,4 @@
-import { api, apiPath, prepareDownload } from './api.js';
+import { api, apiPath, prepareDownload, viewerHeaders } from './api.js';
 import { copyTextViaExecCommand, extractClipboardData, hasHtmlMedia, mimeToExt } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { formatBytes, uploadPastedFiles } from './transfer-queue.js';
@@ -698,13 +698,27 @@ export function installClipboard({
       const label = files.length === 1
         ? t('transfer.downloadLabel', { name: files[0].name, size: formatBytes(files[0].size) })
         : `${t('transfer.download')} · ${t('transfer.fileCount', { count: files.length })} (${formatBytes(totalSize)})`;
+      const copyableImage = files.length === 1 && /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(files[0].name || '') &&
+        typeof ClipboardItem === 'function' && Boolean(navigator.clipboard?.write);
       clipboardToastActive = true;
       showTransferToast(label, {
-        actionLabel: t('transfer.download'),
-        onAction: () => {
+        actionLabel: copyableImage ? t('transfer.copy') : t('transfer.download'),
+        onAction: async () => {
           clipboardToastActive = false;
           hideTransferToast();
           if (activeSessionKey() !== sessKey) return;
+          if (copyableImage) {
+            try {
+              const response = await fetch(apiPath('/api/files/download?token=') + encodeURIComponent(files[0].token), {
+                headers: viewerHeaders(),
+              });
+              if (!response.ok) throw new Error('download failed');
+              const blob = await response.blob();
+              await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+              showTransferToast(t('transfer.copiedToClipboard'), { autoHideMs: 2500 });
+              return;
+            } catch {}
+          }
           prepareDownload();
           for (const file of files) {
             const link = document.createElement('a');

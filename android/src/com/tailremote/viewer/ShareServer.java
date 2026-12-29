@@ -28,8 +28,10 @@ final class ShareServer {
     static final class Request {
         String method;
         String path;
+        String query = "";
         final Map<String, String> headers = new HashMap<>();
         String body = "";
+        byte[] bytes = new byte[0];
         InetAddress remote;
         InetAddress local;
         int port;
@@ -84,7 +86,7 @@ final class ShareServer {
 
     private static final int MAX_CONNECTIONS = 32;
     private static final int MAX_HEAD = 16 * 1024;
-    private static final int MAX_BODY = 256 * 1024;
+    private static final int MAX_BODY = 16 * 1024 * 1024;
     private static final int READ_TIMEOUT_MS = 10_000;
 
     private final Handler handler;
@@ -183,6 +185,7 @@ final class ShareServer {
         request.method = first[0];
         int query = first[1].indexOf('?');
         request.path = query < 0 ? first[1] : first[1].substring(0, query);
+        request.query = query < 0 ? "" : first[1].substring(query + 1);
         for (int i = 1; i < lines.length; i++) {
             int colon = lines[i].indexOf(':');
             if (colon <= 0) throw new BadRequest(400);
@@ -204,6 +207,7 @@ final class ShareServer {
                 if (count < 0) throw new BadRequest(400);
                 done += count;
             }
+            request.bytes = body;
             request.body = new String(body, StandardCharsets.UTF_8);
         }
         return request;

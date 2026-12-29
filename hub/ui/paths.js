@@ -115,6 +115,14 @@ export function mergeNearby(reports) {
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** A LAN announcement is the same device when a Tailscale peer has the same name. */
+export function withoutKnownDevices(nearby, peers) {
+  const known = new Set((peers || [])
+    .map((peer) => String(peer?.name || '').trim().toLocaleLowerCase())
+    .filter(Boolean));
+  return (nearby || []).filter((device) => !known.has(String(device?.name || '').trim().toLocaleLowerCase()));
+}
+
 /**
  * The two ways between two other devices: `{ id, ms, used, dead }`. `told` is what one of them measured,
  * or nothing if neither can. Then the way they use is unknown. `reachable` says that both answer over

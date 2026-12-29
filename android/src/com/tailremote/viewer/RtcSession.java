@@ -23,7 +23,7 @@ final class RtcSession {
 
         void onChannelOpen(RtcSession session, String label);
 
-        void onMessage(RtcSession session, String text);
+        void onMessage(RtcSession session, byte[] data);
     }
 
     static final int MIN_BITRATE = 300_000;
@@ -60,6 +60,11 @@ final class RtcSession {
 
     synchronized void send(byte[] message) {
         if (handle != 0) nativeSend(handle, message, true);
+    }
+
+    synchronized void sendAudio(byte[] packet, long timeUs) {
+        if (handle != 0) nativeSendAudio(handle, packet, (int) Math.max(0, Math.min(0x7fffffffL,
+                timeUs * 48L / 1000L)));
     }
 
     synchronized void setMaxBitrate(int maxBitrate) {
@@ -106,9 +111,8 @@ final class RtcSession {
     }
 
     private void onMessage(byte[] data) {
-        // Mouse and key messages are binary and start with a small number. This phone can only be watched.
-        if (data.length == 0 || data[0] < ' ') return;
-        report(() -> listener.onMessage(this, new String(data, StandardCharsets.UTF_8)));
+        if (data.length == 0) return;
+        report(() -> listener.onMessage(this, data));
     }
 
     private native long nativeCreate(int maxBitrate, int minBitrate);
@@ -121,6 +125,8 @@ final class RtcSession {
             long handle, ByteBuffer frame, int offset, int size, int rtpTime, boolean keyframe);
 
     private static native int nativeSend(long handle, byte[] message, boolean binary);
+
+    private static native int nativeSendAudio(long handle, byte[] packet, int rtpTime);
 
     private static native void nativeSetBitrateLimits(long handle, int minBitrate, int maxBitrate);
 

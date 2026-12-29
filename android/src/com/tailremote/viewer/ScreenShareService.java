@@ -15,6 +15,7 @@ import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
+import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Build;
@@ -34,10 +35,15 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLDecoder;
+import java.net.URLConnection;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -45,8 +51,9 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Shares the screen of this phone (beta). Another device opens the viewer page from here and watches.
- * It cannot control anything, and there is no sound yet.
+ * Shares the screen of this phone (beta). Another device opens the viewer page from here.
+ * Control is opt-in through Android's Accessibility service. Android 10 and newer can also send
+ * captured playback audio when the viewer asks for it.
  *
  * <p>One viewer at a time. The connection, the encoder and the viewer belong to the "share" thread, the
  * requests of the page come in on the threads of {@link ShareServer}.
@@ -109,6 +116,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
     private volatile int port;
     private MediaProjection projection;
     private ScreenEncoder encoder;
+    private AudioEncoder audio;
     private PowerManager.WakeLock screenOn;
     private volatile Viewer viewer;
     private volatile int screenWidth;
@@ -201,6 +209,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
             ScreenShareService service = running;
             boolean active = service != null && service.port != 0;
             out.put("supported", supported());
+            out.put("control", RemoteControlService.enabled());
             out.put("active", active);
             out.put("failed", failed);
             if (active) {
@@ -279,6 +288,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         readScreenSize();
         encoder = new ScreenEncoder(projection, screenWidth, screenHeight,
                 getResources().getDisplayMetrics().densityDpi, share, this);
+        audio = new AudioEncoder(projection, this::onAudio);
         // A dark phone shows nothing, and newer ones end the sharing when they lock. Works in services too.
         screenOn = getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.SCREEN_DIM_WAKE_LOCK, "tailremote:watched");
@@ -307,6 +317,7 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
                 stopped = true;
                 closeViewer(viewer);
                 if (encoder != null) encoder.release();
+                if (audio != null) audio.stop();
                 projection.stop();
             });
             thread.quitSafely();
@@ -402,13 +413,15 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         share.postDelayed(() -> {
             if (!next.connected) closeViewer(next);
         }, CONNECT_TIMEOUT_MS);
-        return new JSONObject().put("sessionID", next.id).put("sdp", answer).put("viewOnly", true);
+        return new JSONObject().put("sessionID", next.id).put("sdp", answer)
+                .put("viewOnly", !RemoteControlService.enabled());
     }
 
     private void closeViewer(Viewer which) {
         if (which == null || which != viewer) return;
         viewer = null;
         encoder.stop();
+        if (audio != null) audio.stop();
         which.rtc.close();
         if (screenOn.isHeld()) screenOn.release();
         if (!stopped) showNotification(false);
@@ -443,6 +456,9 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         screenOn.acquire();
         readScreenSize();
         startEncoder(now);
+        if (audio != null && AudioEncoder.supported() && !audio.start()) {
+            Log.i(TAG, "playback audio is not available on this phone");
+        }
         if (viewer == now) showNotification(false);
         changed();
     }
@@ -472,8 +488,142 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
     }
 
     @Override
-    public void onMessage(RtcSession session, String text) {
-        if (viewerOf(session) != null && "request-keyframe".equals(text)) encoder.requestKeyframe();
+    public void onMessage(RtcSession session, byte[] data) {
+        if (viewerOf(session) == null || data.length == 0) return;
+        if ((data[0] & 0xff) >= 0x20) {
+            if ("request-keyframe".equals(new String(data, StandardCharsets.UTF_8))) encoder.requestKeyframe();
+            return;
+        }
+        if (RemoteControlService.enabled()) handleInput(session, data);
+    }
+
+    private void handleInput(RtcSession session, byte[] data) {
+        int op = data[0] & 0xff;
+        try {
+            switch (op) {
+                case 0x01: // pointer move
+                    if (data.length >= 6) RemoteControlService.pointerMove(u16(data, 2), u16(data, 4));
+                    break;
+                case 0x02: // pointer down
+                    if (data.length >= 7) RemoteControlService.pointerDown(u16(data, 3), u16(data, 5));
+                    break;
+                case 0x03: // pointer up
+                    if (data.length >= 8) RemoteControlService.pointerUp(u16(data, 3), u16(data, 5), data[2] & 0xff);
+                    break;
+                case 0x04: // wheel
+                    if (data.length >= 15) {
+                        float x = u16(data, 3), y = u16(data, 5);
+                        float dy = ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN).getFloat(11);
+                        RemoteControlService.scroll(x, y, Math.max(-900, Math.min(900, dy)));
+                    }
+                    break;
+                case 0x05: // key down
+                case 0x06: // key up
+                    if (data.length >= 4) {
+                        int size = Math.min(data[3] & 0xff, data.length - 4);
+                        String code = new String(data, 4, size, StandardCharsets.UTF_8);
+                        int modifiers = data[1] & 0xff;
+                        RemoteControlService.key(code, op == 0x05, modifiers);
+                        if (op == 0x05 && "KeyC".equals(code) && (modifiers & 10) != 0 && (modifiers & 4) == 0) {
+                            share.postDelayed(() -> sendClipboard(session), 120);
+                        }
+                    }
+                    break;
+                case 0x07: // text
+                    if (data.length >= 3) {
+                        int size = Math.min((data[1] & 0xff) | ((data[2] & 0xff) << 8), data.length - 3);
+                        RemoteControlService.text(new String(data, 3, size, StandardCharsets.UTF_8));
+                    }
+                    break;
+                default:
+                    break;
+            }
+        } catch (RuntimeException ignored) {
+            // A malformed input packet must not end the sharing service.
+        }
+    }
+
+    private static float u16(byte[] data, int offset) {
+        return ((data[offset] & 0xff) | ((data[offset + 1] & 0xff) << 8)) / 65535f;
+    }
+
+    private void sendClipboard(RtcSession session) {
+        if (viewerOf(session) == null) return;
+        Uri image = RemoteControlService.clipboardUri(this);
+        if (image != null && sendClipboardImage(session, image)) return;
+        byte[] text = RemoteControlService.clipboardText(this).getBytes(StandardCharsets.UTF_8);
+        if (text.length > 4 * 1024 * 1024) return;
+        ByteBuffer packet = ByteBuffer.allocate(6 + text.length).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        packet.put((byte) 0x12).put((byte) 0).putInt(text.length).put(text);
+        session.send(packet.array());
+    }
+
+    private boolean sendClipboardImage(RtcSession session, Uri source) {
+        String mime = getContentResolver().getType(source);
+        String extension = mime != null && mime.equals("image/jpeg") ? ".jpg"
+                : mime != null && mime.equals("image/webp") ? ".webp" : ".png";
+        String name = "clipboard-" + UUID.randomUUID().toString().replace("-", "") + extension;
+        File file = ApkFileProvider.getClipboardFile(this, name);
+        if (file == null) return false;
+        long size = 0;
+        try (InputStream in = getContentResolver().openInputStream(source);
+             FileOutputStream out = new FileOutputStream(file)) {
+            if (in == null) return false;
+            byte[] chunk = new byte[16 * 1024];
+            for (int count; (count = in.read(chunk)) > 0; ) {
+                size += count;
+                if (size > 16L * 1024 * 1024) return false;
+                out.write(chunk, 0, count);
+            }
+        } catch (IOException | SecurityException e) {
+            return false;
+        }
+        byte[] token = name.getBytes(StandardCharsets.UTF_8);
+        byte[] display = name.getBytes(StandardCharsets.UTF_8);
+        if (token.length > 255 || display.length > 255) return false;
+        ByteBuffer packet = ByteBuffer.allocate(3 + 8 + 2 + token.length + 2 + display.length)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        packet.put((byte) 0x13).putShort((short) 1).putLong(size)
+                .putShort((short) token.length).put(token)
+                .putShort((short) display.length).put(display);
+        session.send(packet.array());
+        return true;
+    }
+
+    private ShareServer.Response uploadClipboardFile(ShareServer.Request request) throws Exception {
+        String rawName = request.header("X-Filename");
+        String name = rawName.isEmpty() ? "clipboard-file" : URLDecoder.decode(rawName, StandardCharsets.UTF_8.name());
+        name = new File(name).getName().replaceAll("[^A-Za-z0-9._-]", "_");
+        if (name.isEmpty() || name.equals(".") || name.equals("..")) name = "clipboard-file";
+        String token = UUID.randomUUID().toString().replace("-", "") + "-" + name;
+        File file = ApkFileProvider.getClipboardFile(this, token);
+        if (file == null) throw new Refused(400, "Invalid clipboard file name", null);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(request.bytes);
+        }
+        return json(new JSONObject().put("name", name).put("path", token));
+    }
+
+    private ShareServer.Response downloadClipboardFile(ShareServer.Request request) throws Exception {
+        String token = query(request.query, "token");
+        File file = ApkFileProvider.getClipboardFile(this, token);
+        if (file == null || !file.isFile() || file.length() > 16L * 1024 * 1024) {
+            throw new Refused(404, "File not found", null);
+        }
+        byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
+        String type = URLConnection.guessContentTypeFromName(file.getName());
+        return new ShareServer.Response(200, type == null ? "application/octet-stream" : type, bytes);
+    }
+
+    private static String query(String raw, String wanted) {
+        for (String part : raw.split("&")) {
+            String[] pair = part.split("=", 2);
+            if (pair.length == 2 && wanted.equals(pair[0])) {
+                try { return URLDecoder.decode(pair[1], StandardCharsets.UTF_8.name()); }
+                catch (Exception ignored) { return ""; }
+            }
+        }
+        return "";
     }
 
     @Override
@@ -483,6 +633,11 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
         if (now.firstTimeUs < 0) now.firstTimeUs = timeUs;
         now.frames++;
         now.rtc.sendFrame(data, offset, size, (int) ((timeUs - now.firstTimeUs) * 9 / 100), keyframe);
+    }
+
+    private void onAudio(byte[] packet, long timeUs) {
+        Viewer now = viewer;
+        if (now != null && now.connected) now.rtc.sendAudio(packet, timeUs);
     }
 
     @Override
@@ -575,6 +730,37 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
             default:
         }
         if (!access.hasPage(from, page)) throw new Refused(403, "Viewer access required", "access-denied");
+        if (what.equals("GET /api/clipboard")) {
+            return json(new JSONObject().put("text", RemoteControlService.clipboardText(this)));
+        }
+        if (what.equals("GET /api/files/download")) return downloadClipboardFile(request);
+        if (what.equals("POST /api/files/upload")) {
+            if (!"clipboard".equalsIgnoreCase(request.header("X-Destination"))) {
+                throw new Refused(400, "Only clipboard files are supported on Android", null);
+            }
+            return uploadClipboardFile(request);
+        }
+        if (what.equals("POST /api/clipboard")) {
+            JSONObject body = request.body.isEmpty() ? new JSONObject() : new JSONObject(request.body);
+            if (body.has("files")) {
+                JSONArray files = body.optJSONArray("files");
+                List<Uri> uris = new ArrayList<>();
+                if (files != null) {
+                    for (int i = 0; i < files.length(); i++) {
+                        File file = ApkFileProvider.getClipboardFile(this, files.optString(i, ""));
+                        if (file != null && file.isFile()) uris.add(ApkFileProvider.getClipboardUri(file.getName()));
+                    }
+                }
+                if (uris.isEmpty()) throw new Refused(400, "No valid clipboard files", null);
+                RemoteControlService.setClipboardFiles(this, uris);
+                return json(new JSONObject());
+            }
+            if (body.has("text") || body.has("html")) {
+                RemoteControlService.setClipboardText(this, body.optString("text", ""));
+                return json(new JSONObject());
+            }
+            throw new Refused(400, "Expected clipboard text, html, or files", null);
+        }
         if (what.equals("POST /api/offer")) {
             JSONObject body = new JSONObject(request.body);
             Viewer next = new Viewer();
@@ -669,10 +855,10 @@ public class ScreenShareService extends Service implements RtcSession.Listener, 
                 .put("name", name())
                 .put("platform", "android")
                 .put("deviceType", "phone")
-                .put("audio", false)
+                .put("audio", AudioEncoder.supported())
                 .put("codecs", new JSONArray().put("H264"))
                 .put("sameDevice", false).put("localSettings", false).put("viewerAccess", true)
-                .put("screenRecording", true).put("accessibility", false)
+                .put("screenRecording", true).put("accessibility", RemoteControlService.enabled())
                 .put("displays", new JSONArray().put(screen))
                 .put("displayModes", false).put("virtualDisplays", false)
                 .put("connections", viewer == null ? 0 : 1)

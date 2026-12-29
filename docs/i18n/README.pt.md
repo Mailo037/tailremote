@@ -29,7 +29,7 @@ Este fork começou a partir do TailRemote 2.4.0.
 - **Uma única janela de desktop:** o Hub tem o mesmo design e o mesmo código no Windows, macOS e Linux.
 - **Acesso dos espectadores:** escolha entre Controle total, Somente ver e Perguntar antes. Você pode alterar ou desconectar um espectador a qualquer momento.
 - **App para Android:** salve seus computadores, escaneie códigos QR, veja quem está online e se o seu celular está conectado ao Tailscale, responda às confirmações do Windows, desligue e acorde seus computadores e atualize seus computadores e o app.
-- **Ver seu celular (beta):** compartilhe a tela de um celular Android e veja-a em outro dispositivo na mesma rede Wi-Fi ou pelo Tailscale. Clique em **Conectar** no celular na lista do seu PC com Windows, e o celular pede que você permita. Por enquanto, só para ver e sem som.
+- **Ver seu celular (beta):** compartilhe a tela de um celular Android e veja-a em outro dispositivo na mesma rede Wi-Fi ou pelo Tailscale. Clique em **Conectar** no celular na lista do seu PC com Windows, e o celular pede que você permita. Ative a acessibilidade do Android para controlar o celular. O Android 10 ou mais recente também pode compartilhar o som reproduzido.
 - **Mapa de rede:** veja quais computadores salvos estão na mesma LAN que o celular ou este PC, no app para Android e no Hub de desktop.
 - **Presença do celular (beta):** deixe seus PCs com Windows salvos mostrarem o celular na lista de dispositivos e no mapa de rede, e pedirem a tela dele com uma notificação enquanto o app está fechado.
 - **Novo design do visualizador:** cinza e preto tranquilos, com uma barra de ferramentas que você pode mover ou encaixar em qualquer borda.

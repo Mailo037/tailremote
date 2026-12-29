@@ -221,7 +221,10 @@
           </div>
           <div class="rows" id="devicesList"></div>
           <div class="map" id="devicesMapEl" role="group" hidden></div>
-          <div class="rows" id="mapDetails" hidden></div>
+          <div class="rows map-details" id="mapDetails" hidden>
+            <button class="sheet-grip" id="mapDetailsGrip" type="button" aria-label="Resize device details" title="Drag to resize"></button>
+            <div class="map-details-body" id="mapDetailsBody"></div>
+          </div>
           <div class="hidden-devices" id="hiddenDevices" hidden>
             <span id="hiddenDevicesText"></span>
             <button class="btn btn-neutral" id="hiddenDevicesBtn" type="button"></button>

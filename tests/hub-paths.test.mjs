@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addSample, autoPath, labelSpread, lanAddresses, lanUrl, linkPaths, mergeNearby, readNearby, readPeerNetwork, readPeerPaths, rememberSites, ringPosition, sharedNetworks, usedPath, visibleMiddle } from '../hub/ui/paths.js';
+import { addSample, autoPath, labelSpread, lanAddresses, lanUrl, linkPaths, mergeNearby, readNearby, readPeerNetwork, readPeerPaths, rememberSites, ringPosition, sharedNetworks, usedPath, visibleMiddle, withoutKnownDevices } from '../hub/ui/paths.js';
 import { controlPoint, layoutMap, turnPlace } from '../hub/ui/map-layout.js';
 
 const card = (ip, subnet) => ({ mac: 'aa:bb:cc:dd:ee:ff', ip, broadcast: '', subnet });
@@ -204,4 +204,8 @@ test('a computer without Tailscale is listed once, with the shortest way to it',
   // This computer needs no detour, however long the way is.
   assert.equal(mergeNearby([at('b', 1), at('', 9), at('c', 1)])[0].relay, '');
   assert.equal(mergeNearby([at('b', 1), { key: 'c' }]).length, 1);
+  assert.deepEqual(
+    withoutKnownDevices([{ id: 'lan', name: 'Studio' }, { id: 'other', name: 'Phone' }], [{ name: 'studio' }]),
+    [{ id: 'other', name: 'Phone' }],
+  );
 });

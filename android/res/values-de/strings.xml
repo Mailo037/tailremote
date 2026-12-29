@@ -18,4 +18,5 @@
     <string name="share_waiting">Gerade schaut niemand zu</string>
     <string name="share_watched">%1$s schaut zu</string>
     <string name="share_stop">Beenden</string>
+    <string name="remote_control_description">Erlaubt TailRemote beim Teilen des Bildschirms Tippen, Wischen und Text an dieses Handy zu senden</string>
 </resources>

@@ -19,4 +19,5 @@
     <string name="share_waiting">Nobody is watching right now</string>
     <string name="share_watched">%1$s is watching</string>
     <string name="share_stop">Stop</string>
+    <string name="remote_control_description">Lets TailRemote send taps, swipes and text to this phone when screen sharing</string>
 </resources>

@@ -83,7 +83,7 @@ export const DICT = {
     'share.group': 'This phone',
     'share.title': 'Share this screen',
     'share.beta': 'Beta',
-    'share.idle': 'Your PCs then list this phone, ready to connect. View only, without sound for now.',
+    'share.idle': 'Your PCs can connect to this phone. Control needs one Android permission.',
     'share.told': 'Now in the list on {names}. Press Connect there.',
     'share.manual': 'Address and code for other devices',
     'share.phone': 'Shares its screen',
@@ -96,6 +96,7 @@ export const DICT = {
     'share.kind.tailscale': 'Tailscale',
     'share.kind.vpn': 'VPN',
     'share.start': 'Share screen',
+    'share.control': 'Allow control',
     'share.stop': 'Stop sharing',
     'share.newCode': 'New code',
     'setting.about': 'About',
@@ -301,7 +302,7 @@ export const DICT = {
     'share.group': 'Dieses Handy',
     'share.title': 'Bildschirm freigeben',
     'share.beta': 'Beta',
-    'share.idle': 'Deine PCs zeigen dieses Handy dann in der Liste, bereit zum Verbinden. Vorerst nur zum Ansehen und ohne Ton.',
+    'share.idle': 'Deine PCs können dieses Handy verbinden. Zum Steuern braucht Android eine Berechtigung.',
     'share.told': 'Steht jetzt in der Liste auf {names}. Klicke dort auf Verbinden.',
     'share.manual': 'Adresse und Code für andere Geräte',
     'share.phone': 'Teilt den Bildschirm',
@@ -314,6 +315,7 @@ export const DICT = {
     'share.kind.tailscale': 'Tailscale',
     'share.kind.vpn': 'VPN',
     'share.start': 'Freigeben',
+    'share.control': 'Steuern erlauben',
     'share.stop': 'Freigabe beenden',
     'share.newCode': 'Neuer Code',
     'setting.about': 'Über TailRemote',
@@ -2706,7 +2708,7 @@ function init() {
       appUpdateState.currentVersion = nativeBridge.getAppVersion() || '1.0.0';
     } catch {}
   } else {
-    appUpdateState.currentVersion = '2.11.4';
+    appUpdateState.currentVersion = '2.12.0';
   }
 
   loadData();

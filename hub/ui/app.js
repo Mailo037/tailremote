@@ -4,7 +4,7 @@ import { LANGUAGES, getLang, getLangChoice, setLang, setPlatform, t } from './i1
 import { hasWakeRoute } from './power.js';
 import { phoneAskStep } from './phone-ask.js';
 import { createDeviceMap } from './device-map.js';
-import { addSample, autoPath, lanAddresses, lanUrl, linkPaths, loadPreferred, mergeNearby, readNearby, readPeerNetwork, readPeerPaths, rememberSites, savePreferred, sharedNetworks, usedPath } from './paths.js';
+import { addSample, autoPath, lanAddresses, lanUrl, linkPaths, loadPreferred, mergeNearby, readNearby, readPeerNetwork, readPeerPaths, rememberSites, savePreferred, sharedNetworks, usedPath, withoutKnownDevices } from './paths.js';
 import { hostTheme, isExpectedTailscaleError } from './platform.js';
 import { isNewerVersion, isUpdateRunning, peerUpdateTarget, readPeerStatus, versionLabel } from './versions.js';
 import { hideSecret, hideSecrets, installSecrets, markSecret, secretText } from './secret.js';
@@ -413,6 +413,11 @@ function peerKey(peer) {
   return peer.dns || peer.id || peer.name || '';
 }
 
+function isSelfPeer(peer) {
+  const ownName = String(state.status?.name || '').trim().toLocaleLowerCase();
+  return Boolean(ownName) && String(peer?.name || '').trim().toLocaleLowerCase() === ownName;
+}
+
 function peerOverride(peer) {
   return state.overrides[peerKey(peer)] || null;
 }
@@ -445,7 +450,7 @@ function nearbyPeers({ hidden = false } = {}) {
   const reports = [...state.peerReports]
     .filter(([key]) => !key || online.has(key))
     .map(([key, { nearby }]) => ({ key, nearby }));
-  return mergeNearby(reports)
+  return withoutKnownDevices(mergeNearby(reports), [...state.peers, { name: state.status?.name }])
     .map(({ id, name, ms, url, relay }) => ({
       id: `via:${id}`,
       name,
@@ -489,7 +494,7 @@ function devicePeers() {
     else phones.push({ ...shared, phone: true, deviceType: 'phone', available: true, online: true, networkPath: shared.lan ? 'LAN' : 'Tailscale' });
   }
   const known = new Set(state.peers.map((peer) => peerKey(peer)));
-  return [...state.peers, ...nearbyPeers(), ...phones.filter((phone) => !known.has(peerKey(phone)))];
+  return [...state.peers.filter((peer) => !isSelfPeer(peer)), ...nearbyPeers(), ...phones.filter((phone) => !known.has(peerKey(phone)))];
 }
 
 function controllingPeerIds() {
@@ -1181,7 +1186,7 @@ function mapLinks() {
     to: peerKey(peer),
     paths: [{ id: 'lan', label: `LAN ${formatMs(peer.latencyMs)}`, title: t('networkSame'), used: true, dead: false }],
   }));
-  const devices = state.peers.filter((peer) => peer.available !== false).map((peer) => {
+  const devices = state.peers.filter((peer) => peer.available !== false && !isSelfPeer(peer)).map((peer) => {
     const key = peerKey(peer);
     return { key, network: state.peerInfo.get(key)?.network, sites: state.peerSites.get(key) };
   });
@@ -1204,12 +1209,14 @@ function toldPath(from, to) {
 
 function renderDeviceMap() {
   const controlling = controllingPeerIds();
-  const peers = [...state.peers, ...nearbyPeers()];
+  const peers = [...state.peers.filter((peer) => !isSelfPeer(peer)), ...nearbyPeers()];
   const selected = peers.find((peer) => peerKey(peer) === state.mapSelected);
   const details = $('mapDetails');
   details.hidden = !selected;
   if (selected) {
-    details.replaceChildren(buildDeviceRow(selected, { edit: true }), ...(selected.available === false || selected.nearby ? [] : buildPathRows(selected)));
+    const body = $('mapDetailsBody');
+    details.replaceChildren($('mapDetailsGrip'), body);
+    body.replaceChildren(buildDeviceRow(selected, { edit: true }), ...(selected.available === false || selected.nearby ? [] : buildPathRows(selected)));
   }
   deviceMap?.update(
     {
@@ -3217,6 +3224,32 @@ function wireEvents() {
       state.mapSelected = key;
       preferPath(mapPeer(key), path);
     },
+  });
+
+  const sheet = $('mapDetails');
+  const grip = $('mapDetailsGrip');
+  let sheetDrag = null;
+  grip.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    grip.setPointerCapture(ev.pointerId);
+    sheetDrag = { startY: ev.clientY, startHeight: sheet.offsetHeight };
+    const move = (next) => {
+      if (!sheetDrag) return;
+      const page = $('devicesPage');
+      const max = Math.max(180, page.clientHeight - 120);
+      const height = Math.max(120, Math.min(max, sheetDrag.startHeight + sheetDrag.startY - next.clientY));
+      sheet.style.height = `${height}px`;
+    };
+    const end = () => {
+      sheetDrag = null;
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', end);
+      grip.removeEventListener('pointercancel', end);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
   });
 
   // Notifications

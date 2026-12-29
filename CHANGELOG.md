@@ -3,6 +3,15 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## v2.12.0 (2026-12-29)
+
+> A cleaner device map and the latest desktop, Android, and viewer updates.
+
+### Highlights
+- Device details now open in a separate bottom card with its own scrolling area and resize handle.
+- The device map no longer shows the current PC twice when a LAN announcement has the same name.
+- Includes all current desktop, Android, viewer, documentation, and UI updates.
+
 ## v2.11.4 (2026-12-27)
 
 > Reach computers without Tailscale through another PC, and let TailRemote choose the best path.

@@ -51,6 +51,7 @@ export function createShareCard({ t, $, native }) {
       return [label, value];
     }));
     $('shareStart').hidden = view.active;
+    $('shareControl').hidden = !view.active || Boolean(state?.control);
     $('shareStop').hidden = !view.active;
     $('shareNewCode').hidden = !view.active || (view.told && !manual);
   }
@@ -61,6 +62,7 @@ export function createShareCard({ t, $, native }) {
     relabel: () => update(last),
     start() {
       $('shareStart').onclick = () => native?.startShare?.();
+      $('shareControl').onclick = () => native?.openRemoteControlSettings?.();
       $('shareManual').onclick = () => {
         manual = !manual;
         update(last);

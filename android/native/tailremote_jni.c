@@ -187,6 +187,18 @@ static jint native_send(JNIEnv *env, jclass type, jlong handle, jbyteArray messa
     return rc;
 }
 
+static jint native_send_audio(JNIEnv *env, jclass type, jlong handle, jbyteArray packet, jint rtp_time) {
+    (void)type;
+    jsize len = (*env)->GetArrayLength(env, packet);
+    if (len <= 0 || len > 1200) return -1;
+    jbyte *data = (*env)->GetByteArrayElements(env, packet, NULL);
+    if (!data) return -1;
+    int rc = tailrtc_send_audio_packet(session_of(handle)->rtc, (const uint8_t *)data, (size_t)len,
+                                       (uint32_t)rtp_time);
+    (*env)->ReleaseByteArrayElements(env, packet, data, JNI_ABORT);
+    return rc;
+}
+
 static void native_set_max_bitrate(JNIEnv *env, jclass type, jlong handle, jint min_bps, jint max_bps) {
     (void)env;
     (void)type;
@@ -207,6 +219,7 @@ static const JNINativeMethod k_methods[] = {
     {"nativeAnswer", "(JLjava/lang/String;[Ljava/lang/String;)Ljava/lang/String;", (void *)native_answer},
     {"nativeSendFrame", "(JLjava/nio/ByteBuffer;IIIZ)I", (void *)native_send_frame},
     {"nativeSend", "(J[BZ)I", (void *)native_send},
+    {"nativeSendAudio", "(J[BI)I", (void *)native_send_audio},
     {"nativeSetBitrateLimits", "(JII)V", (void *)native_set_max_bitrate},
     {"nativeProfile", "(J)Ljava/lang/String;", (void *)native_profile},
 };
